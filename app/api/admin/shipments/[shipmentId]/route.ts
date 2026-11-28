@@ -98,6 +98,7 @@ export async function GET(request: Request, context: RouteContext) {
       };
     };
 
+    const customerData = customerSnapshot?.exists ? customerSnapshot.data() ?? {} : {};
     const resolutions = new Map<string, RecordValue>();
     resolutionsSnapshot.docs.forEach((document: { data(): RecordValue }) => {
       const record = document.data();
@@ -109,15 +110,12 @@ export async function GET(request: Request, context: RouteContext) {
       shipment: {
         ...shipment,
         shipmentId,
-        customer: customerSnapshot?.exists ? (() => {
-          const customer = customerSnapshot.data() ?? {};
-          return {
-            customerId: shipment.customerId ?? null,
-            displayName: typeof customer.displayName === "string" ? customer.displayName : "",
-            email: typeof customer.email === "string" ? customer.email : "",
-            phone: typeof customer.phone === "string" ? customer.phone : "",
-          };
-        })() : { customerId: shipment.customerId ?? null, displayName: "", email: "", phone: "" },
+        customer: {
+          customerId: shipment.customerId ?? null,
+          displayName: typeof customerData.displayName === "string" ? customerData.displayName : "",
+          email: typeof customerData.email === "string" ? customerData.email : "",
+          phone: typeof customerData.phone === "string" ? customerData.phone : "",
+        },
         origin: displayEndpoint(shipment.origin, originPudoSnapshot),
         destination: displayEndpoint(shipment.destination, destinationPudoSnapshot),
         submittedAt: asIso(shipment.submittedAt) ?? asIso(shipment.createdAt),
