@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ shipmentId: string }> };
 type Row = Record<string, unknown>;
-function safeText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
+function assertMatchingFirebaseEnvironment(projectId: string) {\n  if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== projectId) {\n    throw new Error("Customer authentication and shipment data must use the same explicitly configured Firebase project.");\n  }\n}\nfunction safeText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function stableId(scope: string, actor: string, shipment: string, key: string) {
   return createHash("sha256").update([scope, actor, shipment, key].join(":")).digest("hex");
 }
