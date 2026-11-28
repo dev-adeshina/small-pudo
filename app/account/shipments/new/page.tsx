@@ -78,8 +78,8 @@ export default function NewShipmentPage() {
   const submissionKey = useRef<string | null>(null);
 
   const kinds = useMemo(() => endpointKinds(serviceType), [serviceType]);
-  const originPudos = useMemo(() => pudos.filter(p => originCity && sameLocation(p.city ?? "", originCity.city) && sameLocation(p.state ?? "", originCity.state)), [pudos, originCity]);
-  const destinationPudos = useMemo(() => pudos.filter(p => destinationCity && sameLocation(p.city ?? "", destinationCity.city) && sameLocation(p.state ?? "", destinationCity.state)), [pudos, destinationCity]);
+  const originPudos = useMemo(() => pudos.filter(p => originCity && sameLocation(p.city ?? "", originCity.city) && sameLocation(p.state ?? "", originCity.state) && p.locationId !== destinationPudoId), [pudos, originCity]);
+  const destinationPudos = useMemo(() => pudos.filter(p => destinationCity && sameLocation(p.city ?? "", destinationCity.city) && sameLocation(p.state ?? "", destinationCity.state) && p.locationId !== originPudoId), [pudos, destinationCity]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async currentUser => {
@@ -278,7 +278,7 @@ export default function NewShipmentPage() {
               <label className="shipment-field"><span>Quantity</span><input required type="number" min="1" max="1000" step="1" value={quantity} onChange={e => setQuantity(e.target.value)}/></label>
               <label className="shipment-field"><span>Declared weight (exact)</span><div className="shipment-input-unit"><input required type="number" min="0.01" step="0.01" value={weight} onChange={e => setWeight(e.target.value)} placeholder="Enter weight"/><select aria-label="Weight unit" value={weightUnit} onChange={e => setWeightUnit(e.target.value)}><option value="kg">kg</option><option value="g">g</option></select></div><small>Enter the best available measured weight for quotation.</small></label>
             </div>
-            <label className="shipment-field shipment-field-full"><span>Item description</span><textarea required maxLength={500} rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Briefly describe the contents of the parcel."/></label>
+            <label className="shipment-field shipment-field-full"><span>Item description</span><textarea required maxLength={400} rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Briefly describe the contents of the parcel."/></label>
             <div className="shipment-measurements-heading"><strong>Parcel dimensions</strong><span>Enter the length, width and height.</span></div>
             <div className="shipment-parcel-grid shipment-dimensions-grid">
               <label className="shipment-field"><span>Length</span><input required type="number" min="0.01" step="0.01" value={length} onChange={e => setLength(e.target.value)} placeholder="Length"/></label>
