@@ -112,8 +112,11 @@ export async function POST(request: Request, context: Context) {
           evidenceRefs: [issueId], idempotencyKey: key,
         });
       } else {
-        const issue = await tx.get(issueRef);
+        const [issue, existingResolutions] = await Promise.all([
+          tx.get(issueRef), tx.get(issueRef.collection("resolutions").limit(1)),
+        ]);
         if (!issue.exists) throw new Error("ISSUE_NOT_FOUND");
+        if (existingResolutions.docs.length) return { alreadyApplied: true };
         tx.create(recordRef, {
           issueId: issueRef.id, shipmentId, resolution,
           resolvedAt: occurredAt, resolvedBy: { type: "admin", id: auth.uid }, idempotencyKey: key,
