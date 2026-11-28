@@ -333,6 +333,12 @@ export default function AdminShipmentDetailPage() {
               </article>) : <p className="vl-admin-shipment-muted">No review decisions have been recorded.</p>}
             </section>
 
+            <section className="vl-admin-shipment-card">
+              <h2>Quotation handoff</h2>
+              <StatusBadge label="Independent eligibility and pricing gate required" tone="warning" />
+              <p className="vl-admin-shipment-muted">A completed Admin review is not transportation acceptance or quotation approval. This shipment can move to quotation only after its service/endpoint combination has an independently approved DEC-047 eligibility decision and the service has an approved pricing model, rates, charge treatment and quote terms. Those prerequisites are not currently available, so quotation issuance remains disabled here and is handled in M5.3.</p>
+            </section>
+
             <div className="vl-admin-shipment-detail-grid">
               <section className="vl-admin-shipment-card">
                 <h2>Customer information</h2>
