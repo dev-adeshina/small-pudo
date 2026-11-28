@@ -12,7 +12,8 @@ function assertMatchingFirebaseEnvironment(projectId: string) {
   if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== projectId) {
     throw new Error("Customer authentication and shipment data must use the same explicitly configured Firebase project.");
   }
-}\nfunction safeText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
+}
+function safeText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function stableId(scope: string, actor: string, shipment: string, key: string) {
   return createHash("sha256").update([scope, actor, shipment, key].join(":")).digest("hex");
 }
