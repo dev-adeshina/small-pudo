@@ -177,8 +177,9 @@ export async function PATCH(request: Request, context: RouteContext) {
     record_review_decision: ["action", "decision", "reason"],
     resolve_flag: ["action", "flagId", "resolution"],
   };
-  if (typeof action !== "string" || !allowedKeys[action] || Object.keys(input).some((key) => !allowedKeys[action].includes(key)) ||
-      allowedKeys[action].some((key) => !(key in input))) {
+  const actionKeys = typeof action === "string" ? allowedKeys[action] : undefined;
+  if (typeof action !== "string" || !actionKeys || Object.keys(input).some((key) => !actionKeys.includes(key)) ||
+      actionKeys.some((key) => !(key in input))) {
     return NextResponse.json({ error: "The review action payload is invalid." }, { status: 400 });
   }
 
