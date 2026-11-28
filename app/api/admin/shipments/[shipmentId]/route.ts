@@ -157,13 +157,19 @@ export async function PATCH(request: Request, context: RouteContext) {
       .digest("hex");
     const eventRef = shipmentRef.collection("events").doc(eventId);
 
-    const alreadyApplied = await shipmentRuntime.db.runTransaction(async (transaction) => {
+    const reviewResult = await shipmentRuntime.db.runTransaction(async (transaction) => {
       const [snapshot, existingEvent] = await Promise.all([
         transaction.get(shipmentRef),
         transaction.get(eventRef),
       ]);
       if (!snapshot.exists) throw new Error("SHIPMENT_NOT_FOUND");
-      if (existingEvent.exists) return true;
+      if (existingEvent.exists) {
+        const existing = existingEvent.data() ?? {};
+        return {
+          alreadyApplied: true,
+          reviewStartedAt: asIso(existing.occurredAt) ?? occurredAt,
+        };
+      }
 
       const shipment = snapshot.data() ?? {};
       if (shipment.status !== "Submitted") throw new Error("REVIEW_NOT_ALLOWED");
@@ -186,15 +192,14 @@ export async function PATCH(request: Request, context: RouteContext) {
         evidenceRefs: [],
         idempotencyKey,
       });
-      return false;
+      return { alreadyApplied: false, reviewStartedAt: occurredAt };
     });
 
     return NextResponse.json({
       success: true,
       shipmentId,
       status: "Under Review",
-      reviewStartedAt: occurredAt,
-      alreadyApplied,
+      ...reviewResult,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
