@@ -48,7 +48,9 @@ function formatDate(value: unknown) {
 }
 
 function text(value: unknown, fallback = "—") {
-  return typeof value === "string" && value.trim() ? value : fallback;
+  if (typeof value === "string" && value.trim()) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return fallback;
 }
 
 function endpointDescription(value: unknown) {
