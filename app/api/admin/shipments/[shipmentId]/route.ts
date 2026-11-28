@@ -231,7 +231,9 @@ export async function PATCH(request: Request, context: RouteContext) {
       const flagRef = shipmentRef.collection("reviewFlags").doc(flagId);
       const eventRef = shipmentRef.collection("events").doc(idempotentId("shipment-review-flag-event", authorization.uid, shipmentId, idempotencyKey));
       const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
-        const existing = await transaction.get(flagRef);
+        const [currentShipment, existing] = await Promise.all([transaction.get(shipmentRef), transaction.get(flagRef)]);
+        if (!currentShipment.exists) throw new Error("SHIPMENT_NOT_FOUND");
+        if (currentShipment.data()?.status !== "Under Review") throw new Error("REVIEW_ACTION_NOT_ALLOWED");
         if (existing.exists) return { alreadyApplied: true };
         transaction.create(flagRef, { flagId, shipmentId, category, reason, status: "open", createdAt: occurredAt, createdBy: { type: "admin", id: authorization.uid }, idempotencyKey });
         transaction.create(eventRef, { eventId: eventRef.id, shipmentId, eventType: "shipment_review_flagged", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["admin"], summary: `Shipment flagged: ${category.replace(/_/g, " ")}.`, evidenceRefs: [], idempotencyKey });
@@ -246,7 +248,9 @@ export async function PATCH(request: Request, context: RouteContext) {
       const decisionRef = shipmentRef.collection("reviewDecisions").doc(decisionId);
       const eventRef = shipmentRef.collection("events").doc(idempotentId("shipment-review-decision-event", authorization.uid, shipmentId, idempotencyKey));
       const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
-        const existing = await transaction.get(decisionRef);
+        const [currentShipment, existing] = await Promise.all([transaction.get(shipmentRef), transaction.get(decisionRef)]);
+        if (!currentShipment.exists) throw new Error("SHIPMENT_NOT_FOUND");
+        if (currentShipment.data()?.status !== "Under Review") throw new Error("REVIEW_ACTION_NOT_ALLOWED");
         if (existing.exists) return { alreadyApplied: true };
         transaction.create(decisionRef, { decisionId, shipmentId, decision, reason, createdAt: occurredAt, createdBy: { type: "admin", id: authorization.uid }, idempotencyKey });
         transaction.create(eventRef, { eventId: eventRef.id, shipmentId, eventType: "shipment_review_decision_recorded", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["admin"], summary: `Admin recorded review decision: ${decision.replace(/_/g, " ")}.`, evidenceRefs: [], idempotencyKey });
@@ -257,7 +261,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const flagId = safeText(input.flagId, 64);
     const flagRef = shipmentRef.collection("reviewFlags").doc(flagId);
-    const resolutionRef = shipmentRef.collection("reviewFlagResolutions").doc(idempotentId("shipment-review-flag-resolution", authorization.uid, shipmentId, idempotencyKey));
+    const resolutionRef = shipmentRef.collection("reviewFlagResolutions").doc(flagId);
     const eventRef = shipmentRef.collection("events").doc(idempotentId("shipment-review-flag-resolution-event", authorization.uid, shipmentId, idempotencyKey));
     const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
       const [flagSnapshot, existing] = await Promise.all([transaction.get(flagRef), transaction.get(resolutionRef)]);
@@ -273,6 +277,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (code === "SHIPMENT_NOT_FOUND") return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
     if (code === "REVIEW_NOT_ALLOWED") return NextResponse.json({ error: "Only newly submitted shipments can be moved into review." }, { status: 409 });
     if (code === "FLAG_NOT_FOUND") return NextResponse.json({ error: "The selected review flag was not found." }, { status: 404 });
+    if (code === "REVIEW_ACTION_NOT_ALLOWED") return NextResponse.json({ error: "This shipment is no longer under review; the action was not recorded." }, { status: 409 });
     console.error("Admin shipment review action failed:", error);
     return NextResponse.json({ error: "Unable to save the shipment review action." }, { status: 503 });
   }
