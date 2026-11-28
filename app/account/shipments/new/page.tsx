@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import type { User } from "firebase/auth";
-import { ArrowLeft, CheckCircle2, Package, UserRound, MapPin, MapPinned } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Package, UserRound, MapPinned } from "lucide-react";
 
 import { auth } from "@/lib/firebase";
 import { signOutCustomer } from "@/lib/customer-auth";
@@ -178,10 +178,10 @@ export default function NewShipmentPage() {
   }
 
   async function signOut() { await signOutCustomer(); router.replace("/account/sign-in"); }
-  const addressOptions = (selectedId: string, onSelect: (id: string) => void, label: string) => (
+  const addressOptions = (selectedId: string, onSelect: (id: string) => void, label: string, required = false) => (
     <label className="shipment-field">
       <span>{label}</span>
-      <select required value={selectedId} onChange={event => onSelect(event.target.value)}>
+      <select required={required} value={selectedId} onChange={event => onSelect(event.target.value)}>
         <option value="">Choose saved address</option>
         {addresses.map(a => <option key={a.addressId} value={a.addressId}>{a.label} — {a.city}, {a.state}</option>)}
       </select>
@@ -251,7 +251,7 @@ export default function NewShipmentPage() {
                     {originPudos.map(p => <option key={p.locationId} value={p.locationId}>{p.name} — {p.address}</option>)}
                   </select></label>
                   {originCity && !originPudos.length && !loadingReferences && <p className="shipment-no-pudo">No PUDO locations are currently available in {originCity.city}, {originCity.state}.</p>}
-                </> : addressOptions(senderAddressId, prefillSender, "Sender address")}
+                </> : addressOptions(senderAddressId, prefillSender, "Sender address", true)}
               </div>
               <div className="shipment-endpoint-card">
                 <div className="shipment-endpoint-heading"><span>DESTINATION</span><strong>{kinds.destination === "pudo" ? "Choose a collection PUDO" : "Recipient's delivery address"}</strong></div>
@@ -262,7 +262,7 @@ export default function NewShipmentPage() {
                     {destinationPudos.map(p => <option key={p.locationId} value={p.locationId}>{p.name} — {p.address}</option>)}
                   </select></label>
                   {destinationCity && !destinationPudos.length && !loadingReferences && <p className="shipment-no-pudo">No PUDO locations are currently available in {destinationCity.city}, {destinationCity.state}.</p>}
-                </> : addressOptions(recipientAddressId, prefillRecipient, "Recipient address")}
+                </> : addressOptions(recipientAddressId, prefillRecipient, "Recipient address", true)}
               </div>
             </div>
             {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
