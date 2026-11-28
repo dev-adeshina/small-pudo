@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { MapPin, LoaderCircle } from 'lucide-react';
+import { MapPin, LoaderCircle, ChevronDown } from 'lucide-react';
 
 type NigerianLocation = { city: string; state: string; country: 'Nigeria' };
 
@@ -20,6 +20,7 @@ export default function NigerianLocationField({
   const [query, setQuery] = useState(initialValue?.city ?? '');
   const [selected, setSelected] = useState<NigerianLocation | null>(initialValue ?? null);
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -56,9 +57,12 @@ export default function NigerianLocationField({
       .filter((item) => item.city.toLocaleLowerCase().includes(term)
         || item.state.toLocaleLowerCase().includes(term))
       .sort((a, b) => {
-        const aStarts = a.city.toLocaleLowerCase().startsWith(term) ? 0 : 1;
-        const bStarts = b.city.toLocaleLowerCase().startsWith(term) ? 0 : 1;
-        return aStarts - bStarts || a.city.localeCompare(b.city);
+        const rank = (item: NigerianLocation) => {
+          const city = item.city.toLocaleLowerCase();
+          const state = item.state.toLocaleLowerCase();
+          return city === term ? 0 : city.startsWith(term) ? 1 : state.startsWith(term) ? 2 : 3;
+        };
+        return rank(a) - rank(b) || a.city.localeCompare(b.city);
       })
       .slice(0, 8);
   }, [locations, query]);
@@ -67,6 +71,7 @@ export default function NigerianLocationField({
     setSelected(location);
     setQuery(location.city);
     setOpen(false);
+    setActiveIndex(0);
     onChange?.(location);
     if (inputRef.current) {
       inputRef.current.dataset.locationValid = 'true';
@@ -78,64 +83,93 @@ export default function NigerianLocationField({
     setQuery(value);
     setSelected(null);
     setOpen(true);
+    setActiveIndex(0);
+    onChange?.({ city: '', state: '', country: 'Nigeria' });
     if (inputRef.current) {
       inputRef.current.dataset.locationValid = 'false';
       inputRef.current.setCustomValidity('');
     }
   }
 
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' && suggestions.length) {
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex(index => (index + 1) % suggestions.length);
+    } else if (event.key === 'ArrowUp' && suggestions.length) {
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex(index => (index - 1 + suggestions.length) % suggestions.length);
+    } else if (event.key === 'Enter' && open && suggestions.length) {
+      event.preventDefault();
+      choose(suggestions[activeIndex] ?? suggestions[0]);
+    } else if (event.key === 'Escape') {
+      setOpen(false);
+    }
+  }
+
   return (
     <div className="vl-location-field" ref={rootRef}>
-      <label className="vl-location-city-label">
-        {label} · City
-        <span className="vl-location-input-wrap">
-          <MapPin size={15} aria-hidden="true" />
-          <input
-            ref={inputRef}
-            data-location-input="true"
-            data-location-valid={selected ? 'true' : 'false'}
-            required
-            autoComplete="off"
-            value={query}
-            placeholder={placeholder}
-            onFocus={() => setOpen(true)}
-            onChange={(event) => edit(event.target.value)}
-            onBlur={() => {
-              if (!selected && query.trim()) {
-                inputRef.current?.setCustomValidity('Select a city from the suggestions.');
-              }
-            }}
-            role="combobox"
-            aria-expanded={open && suggestions.length > 0}
-            aria-controls={listboxId}
-            aria-autocomplete="list"
-          />
-          {loading && <LoaderCircle className="vl-location-spinner" size={15} aria-label="Loading locations" />}
-        </span>
-      </label>
+      <div className="vl-location-grid">
+        <label className="vl-location-city-label">
+          <span>{label} · City</span>
+          <span className="vl-location-input-wrap">
+            <MapPin size={15} aria-hidden="true" />
+            <input
+              ref={inputRef}
+              data-location-input="true"
+              data-location-valid={selected ? 'true' : 'false'}
+              required
+              autoComplete="off"
+              value={query}
+              placeholder={placeholder}
+              onFocus={() => setOpen(true)}
+              onChange={(event) => edit(event.target.value)}
+              onKeyDown={handleKeyDown}
+              onBlur={() => {
+                if (!selected && query.trim()) {
+                  inputRef.current?.setCustomValidity('Select a city from the suggestions.');
+                }
+              }}
+              role="combobox"
+              aria-expanded={open && suggestions.length > 0}
+              aria-controls={listboxId}
+              aria-autocomplete="list"
+            />
+            {loading ? <LoaderCircle className="vl-location-spinner" size={15} aria-label="Loading locations" /> : <ChevronDown size={15} aria-hidden="true" />}
+          </span>
+        </label>
+        <label className="vl-location-readonly">
+          <span>State</span>
+          <input readOnly value={selected?.state ?? ''} placeholder="Auto-filled" aria-label="State (automatically filled)" />
+        </label>
+        <label className="vl-location-readonly">
+          <span>Country</span>
+          <input readOnly value={selected?.country ?? ''} placeholder="Nigeria" aria-label="Country (automatically filled)" />
+        </label>
+      </div>
       {open && query.trim().length >= 2 && (
         <div id={listboxId} className="vl-location-suggestions" role="listbox" aria-label={`${label} city suggestions`}>
-          {suggestions.length ? suggestions.map((item) => (
+          {suggestions.length ? suggestions.map((item, index) => (
             <button
               type="button"
               role="option"
-              aria-selected={selected?.city === item.city && selected?.state === item.state}
+              aria-selected={activeIndex === index}
+              className={activeIndex === index ? 'is-active' : ''}
               key={`${item.city}-${item.state}`}
+              onMouseEnter={() => setActiveIndex(index)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(item)}
             >
-              <strong>{item.city}</strong><span>{item.state}</span>
+              <span><strong>{item.city}</strong><small>{item.state}, Nigeria</small></span>
+              <MapPin size={15} aria-hidden="true" />
             </button>
           )) : (
-            <p>{loading ? 'Loading Nigerian cities…' : loadError ? 'Location list is temporarily unavailable. Please try again shortly.' : 'No matching city found. Try another spelling.'}</p>
+            <p>{loading ? 'Loading Nigerian cities…' : loadError ? 'Location suggestions are temporarily unavailable. Please try again shortly.' : 'No matching city found. Try another spelling.'}</p>
           )}
         </div>
       )}
-      <div className="vl-location-meta">
-        <label>State<input readOnly value={selected?.state ?? ''} placeholder="Auto-filled after city selection" /></label>
-        <label>Country<input readOnly value={selected?.country ?? ''} placeholder="Nigeria" /></label>
-      </div>
-      {selected && <span className="vl-location-confirmed">Location selected</span>}
+      {selected && <span className="vl-location-confirmed">Location selected · {selected.state}, Nigeria</span>}
     </div>
   );
 }
