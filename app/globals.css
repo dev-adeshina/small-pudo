@@ -8137,3 +8137,168 @@ footer {
   }
 }
 
+/* Customer shipment detail cards — consistent inner alignment and spacing.
+   The timeline is intentionally excluded from these refinements. */
+.shipment-detail-shell {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+.shipment-detail-shell > .shipment-heading {
+  margin: 4px 0 2px;
+}
+.shipment-detail-card {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e3e9e5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(20, 38, 35, .045);
+}
+.shipment-detail-card > .customer-panel-heading {
+  min-height: 88px;
+  align-items: center;
+  padding: 22px 28px;
+  border-bottom: 1px solid #edf0ed;
+  background: #fcfdfc;
+}
+.shipment-detail-card > .customer-panel-heading h2 {
+  margin: 6px 0 0;
+  color: #203438;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.15rem, 2vw, 1.4rem);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+.shipment-detail-card > .customer-panel-heading > svg {
+  flex: 0 0 auto;
+  color: #9b791d;
+}
+.shipment-detail-endpoints > p {
+  margin: 0;
+  padding: 17px 28px;
+  color: #52615c;
+  font-size: .9rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.shipment-detail-endpoints > p + p {
+  border-top: 1px solid #f0f2f0;
+}
+.shipment-detail-endpoints > p:last-child {
+  padding-bottom: 22px;
+}
+.shipment-detail-endpoints > p strong {
+  display: inline-block;
+  min-width: 104px;
+  color: #263a3d;
+  font-weight: 750;
+}
+.shipment-detail-parties .customer-content-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 22px 28px 26px;
+}
+.shipment-detail-parties .customer-content-grid > div {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid #e8ede9;
+  border-radius: 13px;
+  background: #fcfdfc;
+}
+.shipment-detail-parties .customer-content-grid h3 {
+  margin: 0 0 12px;
+  color: #263a3d;
+  font-size: .9rem;
+}
+.shipment-detail-parties .customer-content-grid p {
+  margin: 7px 0 0;
+  color: #65716c;
+  font-size: .84rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.shipment-detail-parcels .shipment-draft-row,
+.shipment-detail-documents .shipment-draft-row {
+  margin: 18px 28px;
+  padding: 19px 21px;
+  border: 1px solid #e8ede9;
+  border-radius: 13px;
+  background: #fcfdfc;
+}
+.shipment-detail-parcels .shipment-draft-row > div,
+.shipment-detail-documents .shipment-draft-row > div {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+.shipment-detail-parcels .shipment-draft-row strong,
+.shipment-detail-documents .shipment-draft-row strong {
+  color: #263a3d;
+  font-size: .9rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.shipment-detail-parcels .shipment-draft-row p {
+  margin: 0;
+  color: #68756f;
+  font-size: .82rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.shipment-detail-documents > p {
+  margin: 0;
+  padding: 22px 28px 25px;
+  color: #68756f;
+  font-size: .86rem;
+  line-height: 1.6;
+}
+.shipment-detail-documents .shipment-draft-row {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 18px;
+  margin-bottom: 18px;
+}
+.shipment-detail-documents .shipment-draft-row small {
+  color: #87918d;
+  font-size: .74rem;
+  line-height: 1.5;
+}
+@media (max-width: 700px) {
+  .shipment-detail-shell {
+    gap: 15px;
+  }
+  .shipment-detail-card {
+    border-radius: 15px;
+  }
+  .shipment-detail-card > .customer-panel-heading {
+    min-height: 76px;
+    padding: 18px 19px;
+  }
+  .shipment-detail-endpoints > p {
+    padding: 14px 19px;
+    font-size: .84rem;
+  }
+  .shipment-detail-endpoints > p strong {
+    min-width: 88px;
+  }
+  .shipment-detail-parties .customer-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 11px;
+    padding: 17px 19px 20px;
+  }
+  .shipment-detail-parties .customer-content-grid > div {
+    padding: 16px;
+  }
+  .shipment-detail-parcels .shipment-draft-row,
+  .shipment-detail-documents .shipment-draft-row {
+    margin: 14px 19px;
+    padding: 16px;
+  }
+  .shipment-detail-documents > p {
+    padding: 18px 19px 21px;
+  }
+}
+
