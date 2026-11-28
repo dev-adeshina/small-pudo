@@ -89,6 +89,9 @@ export default function AdminShipmentsPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [serviceFilter, setServiceFilter] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -164,6 +167,11 @@ export default function AdminShipmentsPage() {
     const term = search.trim().toLowerCase();
     return shipments.filter((shipment) => {
       const statusMatches = statusFilter === "all" || shipment.status.toLowerCase() === statusFilter;
+      const serviceMatches = serviceFilter === "all" || shipment.serviceType === serviceFilter;
+      const submitted = shipment.submittedAt ? new Date(shipment.submittedAt).getTime() : NaN;
+      const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
+      const to = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
+      const dateMatches = Number.isFinite(submitted) && submitted >= from && submitted <= to;
       const searchable = [
         shipment.shipmentReference,
         shipment.shipmentId,
@@ -176,9 +184,9 @@ export default function AdminShipmentsPage() {
         endpointLabel(shipment.origin),
         endpointLabel(shipment.destination),
       ].filter(Boolean).join(" ").toLowerCase();
-      return statusMatches && (!term || searchable.includes(term));
+      return statusMatches && serviceMatches && dateMatches && (!term || searchable.includes(term));
     });
-  }, [search, shipments, statusFilter]);
+  }, [fromDate, search, serviceFilter, shipments, statusFilter, toDate]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -228,6 +236,9 @@ export default function AdminShipmentsPage() {
           <div className="vl-admin-shipments-toolbar">
             <label className="vl-admin-shipments-search"><Search size={17} /><span className="sr-only">Search shipments</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search reference, customer, sender or recipient" /></label>
             <label className="vl-admin-shipments-filter"><span className="sr-only">Filter shipment status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="under review">Under review</option><option value="quoted">Quoted</option><option value="awaiting payment">Awaiting payment</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option><option value="rejected">Rejected</option></select></label>
+            <label className="vl-admin-shipments-filter"><span className="sr-only">Filter shipment service</span><select value={serviceFilter} onChange={(event) => { setServiceFilter(event.target.value); setPage(1); }}><option value="all">All services</option><option value="pudo_to_pudo">PUDO to PUDO</option><option value="door_to_pudo">Door to PUDO</option><option value="pudo_to_door">PUDO to Door</option><option value="door_to_door">Door to Door</option></select></label>
+            <label className="vl-admin-shipments-filter"><span className="sr-only">Submitted from</span><input aria-label="Submitted from" type="date" value={fromDate} max={toDate || undefined} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} /></label>
+            <label className="vl-admin-shipments-filter"><span className="sr-only">Submitted to</span><input aria-label="Submitted to" type="date" value={toDate} min={fromDate || undefined} onChange={(event) => { setToDate(event.target.value); setPage(1); }} /></label>
           </div>
 
           {error ? (
