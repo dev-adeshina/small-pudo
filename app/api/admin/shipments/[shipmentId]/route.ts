@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
@@ -176,7 +175,6 @@ export async function PATCH(request: Request, context: RouteContext) {
         idempotencyKey,
       });
 
-      transaction.set(shipmentRef, { updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     });
 
     return NextResponse.json({
