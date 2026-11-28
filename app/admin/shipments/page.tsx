@@ -239,12 +239,12 @@ export default function AdminShipmentsPage() {
           ) : (
             <div className="vl-admin-shipments-table-wrap">
               <table className="vl-admin-shipments-table">
-                <thead><tr><th>Shipment</th><th>Customer</th><th>Service</th><th>Route</th><th>Submitted</th><th>Status</th><th>Payment</th><th><span className="sr-only">Open</span></th></tr></thead>
+                <thead><tr><th>Shipment</th><th>Sender</th><th>Service</th><th>Route</th><th>Submitted</th><th>Status</th><th>Payment</th><th><span className="sr-only">Open</span></th></tr></thead>
                 <tbody>
                   {visible.map((shipment) => (
                     <tr key={shipment.shipmentId}>
                       <td data-label="Shipment"><Link className="vl-admin-shipment-reference" href={`/admin/shipments/${encodeURIComponent(shipment.shipmentId)}`}>{shipment.shipmentReference}<ArrowUpRight size={14} /></Link><small>{shipment.shipmentId}</small></td>
-                      <td data-label="Customer"><strong>{shipment.sender?.fullName || "Customer"}</strong><small>{shipment.sender?.email || shipment.sender?.phone || "Contact not provided"}</small></td>
+                      <td data-label="Sender"><strong>{shipment.sender?.fullName || "Customer"}</strong><small>{shipment.sender?.email || shipment.sender?.phone || "Contact not provided"}</small></td>
                       <td data-label="Service">{SERVICE_LABELS[shipment.serviceType] ?? readable(shipment.serviceType)}</td>
                       <td data-label="Route"><span>{endpointLabel(shipment.origin)}</span><small>to {endpointLabel(shipment.destination)}</small></td>
                       <td data-label="Submitted">{formatDate(shipment.submittedAt)}</td>
