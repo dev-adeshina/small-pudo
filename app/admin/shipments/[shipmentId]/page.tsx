@@ -314,6 +314,8 @@ export default function AdminShipmentDetailPage() {
               <p className="vl-admin-shipment-muted">These records document the Admin review only. They do not approve transportation, establish service eligibility, issue a quotation or record physical custody.</p>
             </section>}
 
+            {admin && shipment.status === "Under Review" && <CustomerIssuePanel shipmentId={shipmentId} user={admin} mode="admin" />}
+
             <section className="vl-admin-shipment-card">
               <h2>Review flags</h2>
               {shipment.reviewFlags?.length ? shipment.reviewFlags.map((flag) => <article className="vl-admin-shipment-parcel" key={String(flag.flagId)}>
@@ -334,7 +336,6 @@ export default function AdminShipmentDetailPage() {
               </article>) : <p className="vl-admin-shipment-muted">No review decisions have been recorded.</p>}
             </section>
 
-            {admin && <CustomerIssuePanel shipmentId={shipmentId} user={admin} mode="admin" />}
 
             <section className="vl-admin-shipment-card">
               <h2>Quotation handoff</h2>
