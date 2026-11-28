@@ -55,7 +55,7 @@ export async function GET(request: Request, context: RouteContext) {
     if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
 
     const shipment = shipmentSnapshot.data() ?? {};
-    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot] = await Promise.all([
+    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot, customerSnapshot, originPudoSnapshot, destinationPudoSnapshot] = await Promise.all([
       root.collection("parcels").where("shipmentId", "==", shipmentId).get(),
       shipmentRef.collection("events").orderBy("occurredAt", "asc").get(),
       shipmentRef.collection("documents").orderBy("generatedAt", "asc").get(),
@@ -64,6 +64,9 @@ export async function GET(request: Request, context: RouteContext) {
       shipmentRef.collection("reviewFlags").orderBy("createdAt", "asc").get(),
       shipmentRef.collection("reviewDecisions").orderBy("createdAt", "asc").get(),
       shipmentRef.collection("reviewFlagResolutions").orderBy("createdAt", "asc").get(),
+      typeof shipment.customerId === "string" ? shipmentRuntime.db.collection("users").doc(shipment.customerId).get() : Promise.resolve(null),
+      shipment.origin?.type === "pudo" && typeof shipment.origin.pudoLocationId === "string" ? shipmentRuntime.db.collection("pudoLocations").doc(shipment.origin.pudoLocationId).get() : Promise.resolve(null),
+      shipment.destination?.type === "pudo" && typeof shipment.destination.pudoLocationId === "string" ? shipmentRuntime.db.collection("pudoLocations").doc(shipment.destination.pudoLocationId).get() : Promise.resolve(null),
     ]);
 
     let quote: RecordValue | null = null;
@@ -74,6 +77,20 @@ export async function GET(request: Request, context: RouteContext) {
         if (revisionSnapshot.exists) quote = { ...revisionSnapshot.data(), revisionId: revisionSnapshot.id, quoteId: quoteLineageSnapshot.id };
       }
     }
+
+    const displayEndpoint = (endpoint: unknown, locationSnapshot: { exists: boolean; data(): RecordValue | undefined } | null) => {
+      if (!endpoint || typeof endpoint !== "object" || Array.isArray(endpoint)) return endpoint;
+      const value = endpoint as RecordValue;
+      if (value.type !== "pudo" || !locationSnapshot?.exists) return value;
+      const location = locationSnapshot.data() ?? {};
+      return {
+        ...value,
+        locationName: typeof location.name === "string" ? location.name : "PUDO location",
+        address: typeof location.address === "string" ? location.address : "",
+        city: typeof location.city === "string" ? location.city : "",
+        state: typeof location.state === "string" ? location.state : "",
+      };
+    };
 
     const resolutions = new Map<string, RecordValue>();
     resolutionsSnapshot.docs.forEach((document: { data(): RecordValue }) => {
@@ -86,6 +103,17 @@ export async function GET(request: Request, context: RouteContext) {
       shipment: {
         ...shipment,
         shipmentId,
+        customer: customerSnapshot?.exists ? (() => {
+          const customer = customerSnapshot.data() ?? {};
+          return {
+            customerId: shipment.customerId ?? null,
+            displayName: typeof customer.displayName === "string" ? customer.displayName : "",
+            email: typeof customer.email === "string" ? customer.email : "",
+            phone: typeof customer.phone === "string" ? customer.phone : "",
+          };
+        })() : { customerId: shipment.customerId ?? null, displayName: "", email: "", phone: "" },
+        origin: displayEndpoint(shipment.origin, originPudoSnapshot),
+        destination: displayEndpoint(shipment.destination, destinationPudoSnapshot),
         submittedAt: asIso(shipment.submittedAt) ?? asIso(shipment.createdAt),
         updatedAt: asIso(shipment.updatedAt),
         quoteAcceptedAt: asIso(shipment.quoteAcceptedAt),
