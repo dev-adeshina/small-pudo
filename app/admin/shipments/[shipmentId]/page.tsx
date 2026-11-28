@@ -339,7 +339,7 @@ export default function AdminShipmentDetailPage() {
             <section className="vl-admin-shipment-card">
               <h2>Quotation handoff</h2>
               <StatusBadge label="Independent eligibility and pricing gate required" tone="warning" />
-              <p className="vl-admin-shipment-muted">A completed Admin review is not transportation acceptance or quotation approval. This shipment can move to quotation only after its service/endpoint combination has an independently approved DEC-047 eligibility decision and the service has an approved pricing model, rates, charge treatment and quote terms. Those prerequisites are not currently available, so quotation issuance remains disabled here and is handled in M5.3.</p>
+              <p className="vl-admin-shipment-muted">A completed Admin review is not transportation acceptance or quotation approval. This shipment can move to quotation only after its service/endpoint combination has an independently approved DEC-047 eligibility decision and the service has a current approved version in the shared pricing authority, approved commercial terms and complete operational evidence. The current owner-approved M2 readiness specification explicitly keeps quote calculation, issuance and acceptance disabled until those prerequisites and their technical acceptance contracts are approved. M5.3 therefore remains gated; this workspace must not accept manually entered prices or issue a quote from unapproved values.</p>
             </section>
 
             <div className="vl-admin-shipment-detail-grid">
