@@ -103,7 +103,7 @@ export default function CustomerShipmentDetailPage() {
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="Customer" navigation={customerWorkspaceNavigation}
       breadcrumbs={[{ label: "Customer", href: "/account" }, { label: "Shipment history", href: "/account/shipment-history" }, { label: shipment?.shipmentReference ?? "Shipment details" }]}
       topbarContent={<div className="vl-workspace__account-actions"><span>{user.email}</span><Button variant="outline" size="sm" onClick={signOut}>Sign out</Button></div>}>
-      <div className="customer-page"><div className="customer-shell shipment-shell">
+      <div className="customer-page"><div className="customer-shell shipment-shell shipment-detail-shell">
         <p><Link href="/account/shipment-history" className="customer-secondary-action"><ArrowLeft size={15}/> Back to shipment history</Link></p>
         {error && <p className="customer-error" role="alert">{error}</p>}
         {loading ? <section className="customer-panel"><p>Loading shipment details...</p></section> : shipment ? <>
@@ -116,19 +116,19 @@ export default function CustomerShipmentDetailPage() {
             {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
             {paymentError && <p className="customer-error" role="alert">{paymentError}</p>}
           </section>}
-          <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">01 / ROUTE</span><h2>Shipment endpoints</h2></div><MapPin size={22}/></div>
+          <section className="customer-panel shipment-detail-card shipment-detail-endpoints"><div className="customer-panel-heading"><div><span className="section-label">01 / ROUTE</span><h2>Shipment endpoints</h2></div><MapPin size={22}/></div>
             <p><strong>Origin:</strong> {endpoint(shipment.origin)}</p><p><strong>Destination:</strong> {endpoint(shipment.destination)}</p>
           </section>
-          <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">02 / PARTIES</span><h2>Sender and recipient</h2></div><UserRound size={22}/></div>
+          <section className="customer-panel shipment-detail-card shipment-detail-parties"><div className="customer-panel-heading"><div><span className="section-label">02 / PARTIES</span><h2>Sender and recipient</h2></div><UserRound size={22}/></div>
             <div className="customer-content-grid"><div><h3>Sender</h3><p>{shipment.sender.fullName}</p><p>{shipment.sender.phone}</p><p>{shipment.sender.email}</p></div><div><h3>Recipient</h3><p>{shipment.recipient.fullName}</p><p>{shipment.recipient.phone}</p><p>{shipment.recipient.email}</p></div></div>
           </section>
-          <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">03 / PARCELS</span><h2>Parcel information</h2></div><Package size={22}/></div>
+          <section className="customer-panel shipment-detail-card shipment-detail-parcels"><div className="customer-panel-heading"><div><span className="section-label">03 / PARCELS</span><h2>Parcel information</h2></div><Package size={22}/></div>
             {(shipment.parcels ?? []).map((parcel, index) => <article className="shipment-draft-row" key={String(parcel.parcelId ?? index)}><div><strong>{String(parcel.description ?? "Parcel")}</strong><p>Quantity: {String(parcel.quantity ?? 1)} · Declared weight: {String(parcel.declaredWeight ?? "—")} {String(parcel.weightUnit ?? "")}</p><p>Dimensions: {String((parcel.dimensions as Record<string, unknown> | undefined)?.length ?? "—")} × {String((parcel.dimensions as Record<string, unknown> | undefined)?.width ?? "—")} × {String((parcel.dimensions as Record<string, unknown> | undefined)?.height ?? "—")} {String((parcel.dimensions as Record<string, unknown> | undefined)?.unit ?? "")}</p></div></article>)}
           </section>
           <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">04 / TRACKING</span><h2>Shipment timeline</h2></div><Truck size={22}/></div>
             {(shipment.events ?? []).length === 0 ? <p>No tracking events have been recorded yet.</p> : <div className="shipment-draft-list">{shipment.events.map(event => <article className="shipment-draft-row" key={event.eventId}><div><span className="shipment-draft-status">{pretty(event.eventType)}</span><strong>{event.summary}</strong><small>{date(event.occurredAt)}</small></div></article>)}</div>}
           </section>
-          <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">05 / DOCUMENTS</span><h2>Shipment documents</h2></div><FileText size={22}/></div>
+          <section className="customer-panel shipment-detail-card shipment-detail-documents"><div className="customer-panel-heading"><div><span className="section-label">05 / DOCUMENTS</span><h2>Shipment documents</h2></div><FileText size={22}/></div>
             {(shipment.documents ?? []).length === 0 ? <p>Documents will appear here when they are issued for your shipment.</p> : (shipment.documents ?? []).map(document => <article className="shipment-draft-row" key={document.documentId}><div><strong>{pretty(document.documentType)}</strong><small>Version {document.version} · {date(document.generatedAt)}</small></div></article>)}
           </section>
         </> : <section className="customer-panel"><h2>Shipment not found</h2><p>This shipment is unavailable or does not belong to your customer account.</p></section>}
