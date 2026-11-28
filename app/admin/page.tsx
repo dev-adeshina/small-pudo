@@ -38,6 +38,8 @@ import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { SurfaceCard } from "@/components/design-system/SurfaceCard";
 
+type ShipmentDashboardRecord = { status: string };
+
 type StoreOrder = {
   id: string;
   customer: { name?: string; email?: string; phone?: string } | null;
@@ -101,6 +103,9 @@ export default function AdminDashboard() {
   const [adminEmail, setAdminEmail] = useState("");
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [shipments, setShipments] = useState<ShipmentDashboardRecord[]>([]);
+  const [shipmentsLoading, setShipmentsLoading] = useState(true);
+  const [shipmentsError, setShipmentsError] = useState("");
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -130,6 +135,25 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const loadShipments = useCallback(async (currentUser: User) => {
+    setShipmentsLoading(true);
+    setShipmentsError("");
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/admin/shipments", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to load shipment overview.");
+      setShipments(Array.isArray(data?.shipments) ? data.shipments : []);
+    } catch (cause) {
+      setShipmentsError(cause instanceof Error ? cause.message : "Unable to load shipment overview.");
+    } finally {
+      setShipmentsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -150,6 +174,7 @@ export default function AdminDashboard() {
         setAdminEmail(email);
         setCheckingAuth(false);
         void loadOrders(user);
+        void loadShipments(user);
       } catch (error) {
         if (!active) return;
         if (error instanceof Error && error.name === "NotAdmin") {
@@ -164,7 +189,7 @@ export default function AdminDashboard() {
       active = false;
       unsubscribe();
     };
-  }, [loadOrders, router]);
+  }, [loadOrders, loadShipments, router]);
 
   async function handleLogout() {
     setSigningOut(true);
@@ -185,6 +210,16 @@ export default function AdminDashboard() {
     ).size;
     return { awaitingPayment, paid, inProgress, customers };
   }, [orders]);
+
+  const shipmentSummary = useMemo(() => {
+    const count = (status: string) => shipments.filter((shipment) => shipment.status.toLowerCase() === status.toLowerCase()).length;
+    return {
+      submitted: count("Submitted"),
+      underReview: count("Under Review"),
+      quoted: count("Quoted"),
+      awaitingPayment: count("Awaiting Payment"),
+    };
+  }, [shipments]);
 
   const firstName = admin?.displayName?.trim().split(/\s+/)[0] || adminEmail.split("@")[0] || "Administrator";
   const today = new Intl.DateTimeFormat("en-NG", { dateStyle: "full" }).format(new Date());
@@ -233,12 +268,12 @@ export default function AdminDashboard() {
         <PageHeader
           eyebrow="ADMINISTRATION"
           title={`Good to see you, ${firstName}.`}
-          description="A clear view of the store operations already available and the operational workspaces being brought online."
+          description="Monitor the customer shipment pipeline alongside the existing storefront operations."
           actions={
             <Button
               variant="secondary"
               leadingIcon={<Activity size={16} />}
-              onClick={() => admin && void loadOrders(admin, true)}
+              onClick={() => { if (admin) { void loadOrders(admin, true); void loadShipments(admin); } }}
               loading={refreshing}
             >
               Refresh overview
@@ -277,6 +312,14 @@ export default function AdminDashboard() {
             <Users size={19} />
           </article>
         </section>
+
+        <section className="vl-admin-shipment-metrics" aria-label="Canonical shipment overview">
+          <article><span>SUBMITTED SHIPMENTS</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.submitted}</strong><small>Awaiting initial Admin review</small></article>
+          <article><span>UNDER REVIEW</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.underReview}</strong><small>Being reviewed by Admin</small></article>
+          <article><span>QUOTED</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.quoted}</strong><small>Quotation issued to customer</small></article>
+          <article><span>AWAITING PAYMENT</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.awaitingPayment}</strong><small>Customer accepted a quotation</small></article>
+        </section>
+        {shipmentsError && <p className="vl-admin-boundary-note" role="status">Shipment overview is temporarily unavailable: {shipmentsError}</p>}
 
         <section className="vl-admin-main-grid">
           <SurfaceCard className="vl-admin-recent-orders">
