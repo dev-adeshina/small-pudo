@@ -78,8 +78,8 @@ export default function NewShipmentPage() {
   const submissionKey = useRef<string | null>(null);
 
   const kinds = useMemo(() => endpointKinds(serviceType), [serviceType]);
-  const originPudos = useMemo(() => pudos.filter(p => originCity && sameLocation(p.city ?? "", originCity.city) && sameLocation(p.state ?? "", originCity.state) && p.locationId !== destinationPudoId), [pudos, originCity]);
-  const destinationPudos = useMemo(() => pudos.filter(p => destinationCity && sameLocation(p.city ?? "", destinationCity.city) && sameLocation(p.state ?? "", destinationCity.state) && p.locationId !== originPudoId), [pudos, destinationCity]);
+  const originPudos = useMemo(() => pudos.filter(p => originCity && sameLocation(p.city ?? "", originCity.city) && sameLocation(p.state ?? "", originCity.state) && p.locationId !== destinationPudoId), [pudos, originCity, destinationPudoId]);
+  const destinationPudos = useMemo(() => pudos.filter(p => destinationCity && sameLocation(p.city ?? "", destinationCity.city) && sameLocation(p.state ?? "", destinationCity.state) && p.locationId !== originPudoId), [pudos, destinationCity, originPudoId]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async currentUser => {
