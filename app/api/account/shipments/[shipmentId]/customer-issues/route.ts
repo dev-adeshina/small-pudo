@@ -8,7 +8,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ shipmentId: string }> };
 type Row = Record<string, unknown>;
-function assertMatchingFirebaseEnvironment(projectId: string) {\n  if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== projectId) {\n    throw new Error("Customer authentication and shipment data must use the same explicitly configured Firebase project.");\n  }\n}\nfunction safeText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
+function assertMatchingFirebaseEnvironment(projectId: string) {
+  if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== projectId) {
+    throw new Error("Customer authentication and shipment data must use the same explicitly configured Firebase project.");
+  }
+}\nfunction safeText(value: unknown, max: number) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function stableId(scope: string, actor: string, shipment: string, key: string) {
   return createHash("sha256").update([scope, actor, shipment, key].join(":")).digest("hex");
 }
@@ -31,6 +35,7 @@ export async function GET(request: Request, context: Context) {
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(shipmentId)) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
   try {
     const runtime = createShipmentFirestoreRuntime();
+    assertMatchingFirebaseEnvironment(runtime.config.projectId);
     const shipmentRef = runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(shipmentId);
     const shipment = await shipmentRef.get();
     if (!shipment.exists || shipment.data()?.customerId !== customer.uid) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
@@ -76,6 +81,7 @@ export async function POST(request: Request, context: Context) {
   if (key.length > 160 || /[\r\n]/.test(key)) return NextResponse.json({ error: "The idempotency key is invalid." }, { status: 400 });
   try {
     const runtime = createShipmentFirestoreRuntime();
+    assertMatchingFirebaseEnvironment(runtime.config.projectId);
     const shipmentRef = runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(shipmentId);
     const issueRef = shipmentRef.collection("customerIssues").doc(issueId);
     const responseRef = issueRef.collection("responses").doc(stableId("customer-issue-response", customer.uid, shipmentId, key));
