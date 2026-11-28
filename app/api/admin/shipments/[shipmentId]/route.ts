@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ shipmentId: string }> };
+type RecordValue = Record<string, unknown>;
 
 function assertMatchingFirebaseEnvironment(projectId: string) {
   const authProjectId = process.env.FIREBASE_PROJECT_ID;
@@ -28,11 +29,16 @@ function asIso(value: unknown): string | null {
   return null;
 }
 
+function safeText(value: unknown, max = 1000): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function idempotentId(scope: string, actorId: string, shipmentId: string, key: string) {
+  return createHash("sha256").update(`${scope}:${actorId}:${shipmentId}:${key}`).digest("hex");
+}
+
 export async function GET(request: Request, context: RouteContext) {
-  const authorization = await authorizeAdminRequest(
-    request,
-    "You are not authorized to review shipments."
-  );
+  const authorization = await authorizeAdminRequest(request, "You are not authorized to review shipments.");
   if (!authorization.ok) return authorization.response;
 
   const { shipmentId } = await context.params;
@@ -46,37 +52,34 @@ export async function GET(request: Request, context: RouteContext) {
     const root = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const shipmentSnapshot = await shipmentRef.get();
-
-    if (!shipmentSnapshot.exists) {
-      return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
-    }
+    if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
 
     const shipment = shipmentSnapshot.data() ?? {};
-    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot] = await Promise.all([
+    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot] = await Promise.all([
       root.collection("parcels").where("shipmentId", "==", shipmentId).get(),
       shipmentRef.collection("events").orderBy("occurredAt", "asc").get(),
       shipmentRef.collection("documents").orderBy("generatedAt", "asc").get(),
       typeof shipment.quoteId === "string" ? root.collection("quoteLineages").doc(shipment.quoteId).get() : Promise.resolve(null),
       typeof shipment.paymentId === "string" ? root.collection("payments").doc(shipment.paymentId).get() : Promise.resolve(null),
+      shipmentRef.collection("reviewFlags").orderBy("createdAt", "asc").get(),
+      shipmentRef.collection("reviewDecisions").orderBy("createdAt", "asc").get(),
+      shipmentRef.collection("reviewFlagResolutions").orderBy("createdAt", "asc").get(),
     ]);
 
-    let quote: Record<string, unknown> | null = null;
+    let quote: RecordValue | null = null;
     if (quoteLineageSnapshot?.exists) {
       const lineage = quoteLineageSnapshot.data() ?? {};
       if (lineage.status === "active" && typeof lineage.currentRevisionId === "string") {
-        const revisionSnapshot = await quoteLineageSnapshot.ref
-          .collection("revisions")
-          .doc(lineage.currentRevisionId)
-          .get();
-        if (revisionSnapshot.exists) {
-          quote = { ...revisionSnapshot.data(), revisionId: revisionSnapshot.id, quoteId: quoteLineageSnapshot.id };
-        }
+        const revisionSnapshot = await quoteLineageSnapshot.ref.collection("revisions").doc(lineage.currentRevisionId).get();
+        if (revisionSnapshot.exists) quote = { ...revisionSnapshot.data(), revisionId: revisionSnapshot.id, quoteId: quoteLineageSnapshot.id };
       }
     }
 
-    const payment = paymentSnapshot?.exists
-      ? { ...paymentSnapshot.data(), paymentId: paymentSnapshot.id }
-      : null;
+    const resolutions = new Map<string, RecordValue>();
+    resolutionsSnapshot.docs.forEach((document: { data(): RecordValue }) => {
+      const record = document.data();
+      if (typeof record.flagId === "string") resolutions.set(record.flagId, record);
+    });
 
     return NextResponse.json({
       success: true,
@@ -87,28 +90,26 @@ export async function GET(request: Request, context: RouteContext) {
         updatedAt: asIso(shipment.updatedAt),
         quoteAcceptedAt: asIso(shipment.quoteAcceptedAt),
         bookingConfirmedAt: asIso(shipment.bookingConfirmedAt),
-        parcels: parcelSnapshot.docs.map((document: { id: string; data(): Record<string, unknown> }) => ({
-          ...document.data(),
-          parcelId: document.id,
-        })),
-        events: eventSnapshot.docs.map((document: { id: string; data(): Record<string, unknown> }) => {
+        parcels: parcelSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({ ...document.data(), parcelId: document.id })),
+        events: eventSnapshot.docs.map((document: { id: string; data(): RecordValue }) => {
           const event = document.data();
-          return {
-            ...event,
-            eventId: document.id,
-            occurredAt: asIso(event.occurredAt),
-          };
+          return { ...event, eventId: document.id, occurredAt: asIso(event.occurredAt) };
         }),
-        documents: documentSnapshot.docs.map((document: { id: string; data(): Record<string, unknown> }) => {
+        documents: documentSnapshot.docs.map((document: { id: string; data(): RecordValue }) => {
           const record = document.data();
-          return {
-            ...record,
-            documentId: document.id,
-            generatedAt: asIso(record.generatedAt),
-          };
+          return { ...record, documentId: document.id, generatedAt: asIso(record.generatedAt) };
+        }),
+        reviewFlags: flagsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => {
+          const record = document.data();
+          const resolution = resolutions.get(document.id);
+          return { ...record, flagId: document.id, createdAt: asIso(record.createdAt), resolution: resolution ? { ...resolution, createdAt: asIso(resolution.createdAt) } : null };
+        }),
+        reviewDecisions: decisionsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => {
+          const record = document.data();
+          return { ...record, decisionId: document.id, createdAt: asIso(record.createdAt) };
         }),
         quote,
-        payment,
+        payment: paymentSnapshot?.exists ? { ...paymentSnapshot.data(), paymentId: paymentSnapshot.id } : null,
       },
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
@@ -118,10 +119,7 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const authorization = await authorizeAdminRequest(
-    request,
-    "You are not authorized to review shipments."
-  );
+  const authorization = await authorizeAdminRequest(request, "You are not authorized to review shipments.");
   if (!authorization.ok) return authorization.response;
 
   const { shipmentId } = await context.params;
@@ -130,82 +128,118 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
+  try { body = await request.json(); } catch {
     return NextResponse.json({ error: "A valid JSON request is required." }, { status: 400 });
   }
-
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).length !== 1 || (body as Record<string, unknown>).action !== "start_review") {
-    return NextResponse.json({ error: "The only supported review action is start_review." }, { status: 400 });
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "A valid review action is required." }, { status: 400 });
   }
+
+  const input = body as RecordValue;
+  const action = input.action;
+  const allowedKeys: Record<string, string[]> = {
+    start_review: ["action"],
+    flag_shipment: ["action", "category", "reason"],
+    record_review_decision: ["action", "decision", "reason"],
+    resolve_flag: ["action", "flagId", "resolution"],
+  };
+  if (typeof action !== "string" || !allowedKeys[action] || Object.keys(input).some((key) => !allowedKeys[action].includes(key)) ||
+      allowedKeys[action].some((key) => !(key in input))) {
+    return NextResponse.json({ error: "The review action payload is invalid." }, { status: 400 });
+  }
+
+  const reason = safeText(input.reason);
+  const resolution = safeText(input.resolution);
+  const category = safeText(input.category, 80);
+  const decision = safeText(input.decision, 80);
+  if (action === "flag_shipment" && (!["missing_information", "inconsistent_information", "document_problem", "operational_concern", "other"].includes(category) || reason.length < 10)) {
+    return NextResponse.json({ error: "Choose a valid issue category and provide a reason of at least 10 characters." }, { status: 400 });
+  }
+  if (action === "record_review_decision" && (!["information_requested", "review_completed"].includes(decision) || reason.length < 10)) {
+    return NextResponse.json({ error: "Choose a valid review decision and provide the review rationale (at least 10 characters)." }, { status: 400 });
+  }
+  if (action === "resolve_flag" && (!/^[a-f0-9]{64}$/.test(safeText(input.flagId, 64)) || resolution.length < 10)) {
+    return NextResponse.json({ error: "A valid flag and resolution explanation are required." }, { status: 400 });
+  }
+
+  const suppliedKey = request.headers.get("idempotency-key")?.trim();
+  if (suppliedKey && (suppliedKey.length > 160 || /[\r\n]/.test(suppliedKey))) {
+    return NextResponse.json({ error: "The idempotency key is invalid." }, { status: 400 });
+  }
+  const idempotencyKey = suppliedKey || randomUUID();
+  const occurredAt = new Date().toISOString();
 
   try {
     const shipmentRuntime = createShipmentFirestoreRuntime();
     assertMatchingFirebaseEnvironment(shipmentRuntime.config.projectId);
-    const root = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1");
-    const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const occurredAt = new Date().toISOString();
-    const suppliedKey = request.headers.get("idempotency-key")?.trim();
-    if (suppliedKey && (suppliedKey.length > 160 || /[\\r\\n]/.test(suppliedKey))) {
-      return NextResponse.json({ error: "The idempotency key is invalid." }, { status: 400 });
+    const shipmentRef = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(shipmentId);
+    const shipmentSnapshot = await shipmentRef.get();
+    if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
+
+    if (action === "start_review") {
+      const eventId = idempotentId("admin-review-start", authorization.uid, shipmentId, idempotencyKey);
+      const eventRef = shipmentRef.collection("events").doc(eventId);
+      const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
+        const [snapshot, existing] = await Promise.all([transaction.get(shipmentRef), transaction.get(eventRef)]);
+        if (!snapshot.exists) throw new Error("SHIPMENT_NOT_FOUND");
+        if (existing.exists) return { alreadyApplied: true };
+        if (snapshot.data()?.status !== "Submitted") throw new Error("REVIEW_NOT_ALLOWED");
+        transaction.update(shipmentRef, { status: "Under Review", reviewStartedAt: occurredAt, reviewStartedBy: { type: "admin", id: authorization.uid }, updatedAt: occurredAt });
+        transaction.create(eventRef, { eventId, shipmentId, eventType: "shipment_review_started", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["customer", "admin"], summary: "Shipment review has started.", evidenceRefs: [], idempotencyKey });
+        return { alreadyApplied: false };
+      });
+      return NextResponse.json({ success: true, shipmentId, status: "Under Review", ...result }, { headers: { "Cache-Control": "private, no-store" } });
     }
-    const idempotencyKey = suppliedKey || randomUUID();
-    const eventId = createHash("sha256")
-      .update(`admin-review:${authorization.uid}:${shipmentId}:${idempotencyKey}`)
-      .digest("hex");
-    const eventRef = shipmentRef.collection("events").doc(eventId);
 
-    const reviewResult = await shipmentRuntime.db.runTransaction(async (transaction) => {
-      const [snapshot, existingEvent] = await Promise.all([
-        transaction.get(shipmentRef),
-        transaction.get(eventRef),
-      ]);
-      if (!snapshot.exists) throw new Error("SHIPMENT_NOT_FOUND");
-      if (existingEvent.exists) {
-        const existing = existingEvent.data() ?? {};
-        return {
-          alreadyApplied: true,
-          reviewStartedAt: asIso(existing.occurredAt) ?? occurredAt,
-        };
-      }
-
-      const shipment = snapshot.data() ?? {};
-      if (shipment.status !== "Submitted") throw new Error("REVIEW_NOT_ALLOWED");
-
-      transaction.update(shipmentRef, {
-        status: "Under Review",
-        reviewStartedAt: occurredAt,
-        reviewStartedBy: { type: "admin", id: authorization.uid },
-        updatedAt: occurredAt,
+    if (action === "flag_shipment") {
+      if (shipmentSnapshot.data()?.status !== "Under Review") return NextResponse.json({ error: "Start review before flagging a shipment." }, { status: 409 });
+      const flagId = idempotentId("shipment-review-flag", authorization.uid, shipmentId, idempotencyKey);
+      const flagRef = shipmentRef.collection("reviewFlags").doc(flagId);
+      const eventRef = shipmentRef.collection("events").doc(idempotentId("shipment-review-flag-event", authorization.uid, shipmentId, idempotencyKey));
+      const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
+        const existing = await transaction.get(flagRef);
+        if (existing.exists) return { alreadyApplied: true };
+        transaction.create(flagRef, { flagId, shipmentId, category, reason, status: "open", createdAt: occurredAt, createdBy: { type: "admin", id: authorization.uid }, idempotencyKey });
+        transaction.create(eventRef, { eventId: eventRef.id, shipmentId, eventType: "shipment_review_flagged", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["admin"], summary: `Shipment flagged: ${category.replace(/_/g, " ")}.`, evidenceRefs: [], idempotencyKey });
+        return { alreadyApplied: false };
       });
+      return NextResponse.json({ success: true, flagId, ...result }, { headers: { "Cache-Control": "private, no-store" } });
+    }
 
-      transaction.create(eventRef, {
-        eventId,
-        shipmentId,
-        eventType: "shipment_review_started",
-        actor: { type: "admin", id: authorization.uid },
-        occurredAt,
-        visibility: ["customer", "admin"],
-        summary: "Shipment review has started.",
-        evidenceRefs: [],
-        idempotencyKey,
+    if (action === "record_review_decision") {
+      if (shipmentSnapshot.data()?.status !== "Under Review") return NextResponse.json({ error: "Only shipments under review can receive a review decision." }, { status: 409 });
+      const decisionId = idempotentId("shipment-review-decision", authorization.uid, shipmentId, idempotencyKey);
+      const decisionRef = shipmentRef.collection("reviewDecisions").doc(decisionId);
+      const eventRef = shipmentRef.collection("events").doc(idempotentId("shipment-review-decision-event", authorization.uid, shipmentId, idempotencyKey));
+      const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
+        const existing = await transaction.get(decisionRef);
+        if (existing.exists) return { alreadyApplied: true };
+        transaction.create(decisionRef, { decisionId, shipmentId, decision, reason, createdAt: occurredAt, createdBy: { type: "admin", id: authorization.uid }, idempotencyKey });
+        transaction.create(eventRef, { eventId: eventRef.id, shipmentId, eventType: "shipment_review_decision_recorded", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["admin"], summary: `Admin recorded review decision: ${decision.replace(/_/g, " ")}.`, evidenceRefs: [], idempotencyKey });
+        return { alreadyApplied: false };
       });
-      return { alreadyApplied: false, reviewStartedAt: occurredAt };
+      return NextResponse.json({ success: true, decisionId, ...result }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+
+    const flagId = safeText(input.flagId, 64);
+    const flagRef = shipmentRef.collection("reviewFlags").doc(flagId);
+    const resolutionRef = shipmentRef.collection("reviewFlagResolutions").doc(idempotentId("shipment-review-flag-resolution", authorization.uid, shipmentId, idempotencyKey));
+    const eventRef = shipmentRef.collection("events").doc(idempotentId("shipment-review-flag-resolution-event", authorization.uid, shipmentId, idempotencyKey));
+    const result = await shipmentRuntime.db.runTransaction(async (transaction) => {
+      const [flagSnapshot, existing] = await Promise.all([transaction.get(flagRef), transaction.get(resolutionRef)]);
+      if (!flagSnapshot.exists) throw new Error("FLAG_NOT_FOUND");
+      if (existing.exists) return { alreadyApplied: true };
+      transaction.create(resolutionRef, { flagId, shipmentId, resolution, createdAt: occurredAt, createdBy: { type: "admin", id: authorization.uid }, idempotencyKey });
+      transaction.create(eventRef, { eventId: eventRef.id, shipmentId, eventType: "shipment_review_flag_resolved", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["admin"], summary: "An Admin review flag was resolved.", evidenceRefs: [], idempotencyKey });
+      return { alreadyApplied: false };
     });
-
-    return NextResponse.json({
-      success: true,
-      shipmentId,
-      status: "Under Review",
-      ...reviewResult,
-    }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ success: true, flagId, ...result }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     if (code === "SHIPMENT_NOT_FOUND") return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
     if (code === "REVIEW_NOT_ALLOWED") return NextResponse.json({ error: "Only newly submitted shipments can be moved into review." }, { status: 409 });
-    console.error("Admin shipment review transition failed:", error);
-    return NextResponse.json({ error: "Unable to start shipment review." }, { status: 503 });
+    if (code === "FLAG_NOT_FOUND") return NextResponse.json({ error: "The selected review flag was not found." }, { status: 404 });
+    console.error("Admin shipment review action failed:", error);
+    return NextResponse.json({ error: "Unable to save the shipment review action." }, { status: 503 });
   }
 }
