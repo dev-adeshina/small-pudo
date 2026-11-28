@@ -13,6 +13,7 @@ export const customerWorkspaceNavigation: WorkspaceNavigationItem[] = [
 
 export const adminWorkspaceNavigation: WorkspaceNavigationItem[] = [
   { label: "Dashboard", href: "/admin", section: "OVERVIEW" },
+  { label: "Shipments", href: "/admin/shipments", section: "OPERATIONS" },
   { label: "Store orders", href: "/admin/orders", section: "STORE" },
   { label: "Products", href: "/admin/products", section: "STORE" },
   { label: "Categories", href: "/admin/categories", section: "STORE" },
