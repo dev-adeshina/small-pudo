@@ -33,6 +33,7 @@ type ShipmentDetail = RecordValue & {
   quote?: RecordValue | null;
   payment?: RecordValue | null;
   customerId?: string;
+  customer?: RecordValue;
   reviewFlags?: RecordValue[];
   reviewDecisions?: RecordValue[];
 };
@@ -59,7 +60,7 @@ function text(value: unknown, fallback = "—") {
 function endpointDescription(value: unknown) {
   if (!value || typeof value !== "object") return "—";
   const endpoint = value as RecordValue;
-  if (endpoint.type === "pudo") return `PUDO location · ${text(endpoint.pudoLocationId)}`;
+  if (endpoint.type === "pudo") return [text(endpoint.locationName, "PUDO location"), text(endpoint.address, ""), text(endpoint.city, ""), text(endpoint.state, "")].filter(Boolean).join(" · ");
   return [
     text(endpoint.addressDescription, ""),
     text(endpoint.city, ""),
@@ -335,7 +336,10 @@ export default function AdminShipmentDetailPage() {
             <div className="vl-admin-shipment-detail-grid">
               <section className="vl-admin-shipment-card">
                 <h2>Customer information</h2>
-                <p>Customer account: {text(shipment.customerId)}</p>
+                <strong>{text(shipment.customer?.displayName, "Customer profile unavailable")}</strong>
+                <p>Email: {text(shipment.customer?.email)}</p>
+                <p>Phone: {text(shipment.customer?.phone)}</p>
+                <p>Customer account ID: {text(shipment.customerId)}</p>
                 <p>Submission channel: {readable(shipment.createdVia)}</p>
               </section>
               <section className="vl-admin-shipment-card">
