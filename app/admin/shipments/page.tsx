@@ -84,6 +84,8 @@ export default function AdminShipmentsPage() {
   const [adminEmail, setAdminEmail] = useState("");
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [shipments, setShipments] = useState<ShipmentRow[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -111,6 +113,7 @@ export default function AdminShipmentsPage() {
         throw new Error(typeof data?.error === "string" ? data.error : "Unable to load shipments.");
       }
       setShipments(Array.isArray(data?.shipments) ? data.shipments : []);
+      setNextCursor(typeof data?.nextCursor === "string" ? data.nextCursor : null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load shipments.");
     } finally {
@@ -118,6 +121,27 @@ export default function AdminShipmentsPage() {
       setRefreshing(false);
     }
   }, []);
+
+  async function loadMoreShipments() {
+    if (!admin || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments?cursor=${encodeURIComponent(nextCursor)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to load more shipments.");
+      setShipments((current) => [...current, ...(Array.isArray(data?.shipments) ? data.shipments : [])]);
+      setNextCursor(typeof data?.nextCursor === "string" ? data.nextCursor : null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load more shipments.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -270,7 +294,7 @@ export default function AdminShipmentsPage() {
           )}
           {!loading && !error && filtered.length > PAGE_SIZE && <Pagination page={currentPage} totalItems={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />}
         </section>
-        <p className="vl-admin-shipments-footnote">The register shows the latest 100 canonical shipment records. Store orders, legacy shipment drafts and shipment bookings remain separate data authorities.</p>
+        <div className="vl-admin-shipments-load-more">{nextCursor && <Button variant="secondary" onClick={() => void loadMoreShipments()} loading={loadingMore}>Load next 100 shipments</Button>}<p className="vl-admin-shipments-footnote">Records are loaded in chronological batches of 100. Search and filters apply across all batches loaded in this session. Store orders, legacy shipment drafts and shipment bookings remain separate data authorities.</p></div>
       </div>
     </WorkspaceShell>
   );
