@@ -13,7 +13,7 @@ import { WorkspaceShell } from "@/components/design-system/WorkspaceShell";
 import { customerWorkspaceNavigation } from "@/components/design-system/workspace-navigation";
 import { Button } from "@/components/design-system/Button";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
-import NigerianLocationField from "@/components/nigerian-location-field";
+import NigerianLocationField from "../../components/nigerian-location-field";
 
 type Address = {
   addressId: string;
