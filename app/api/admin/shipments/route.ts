@@ -36,13 +36,19 @@ export async function GET(request: Request) {
     const shipmentRuntime = createShipmentFirestoreRuntime();
     assertMatchingFirebaseEnvironment(shipmentRuntime.config.projectId);
 
-    const snapshot = await shipmentRuntime.db
-      .collection("verilyftShipmentData")
-      .doc("v1")
-      .collection("shipments")
-      .orderBy("submittedAt", "desc")
-      .limit(100)
-      .get();
+    const url = new URL(request.url);
+    const cursor = url.searchParams.get("cursor");
+    if (cursor && !/^[A-Za-z0-9_-]{1,160}$/.test(cursor)) {
+      return NextResponse.json({ error: "The shipment page cursor is invalid." }, { status: 400 });
+    }
+    const collection = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1").collection("shipments");
+    let query = collection.orderBy("submittedAt", "desc").limit(100);
+    if (cursor) {
+      const cursorSnapshot = await collection.doc(cursor).get();
+      if (!cursorSnapshot.exists) return NextResponse.json({ error: "The shipment page cursor is no longer available. Refresh the register." }, { status: 409 });
+      query = collection.orderBy("submittedAt", "desc").startAfter(cursorSnapshot).limit(100);
+    }
+    const snapshot = await query.get();
 
     const shipments = snapshot.docs.map((document: { id: string; data(): Record<string, unknown> }) => {
       const data = document.data();
@@ -68,7 +74,7 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(
-      { success: true, shipments, limit: 100 },
+      { success: true, shipments, limit: 100, nextCursor: snapshot.docs.length === 100 ? snapshot.docs[snapshot.docs.length - 1].id : null },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
