@@ -8302,3 +8302,463 @@ footer {
   }
 }
 
+
+
+/* Phase 5 — Admin shipment register and review workspace */
+.vl-admin-shipments-page,
+.vl-admin-shipment-detail-page {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
+.vl-admin-shipment-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vl-admin-shipment-metrics article {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--vl-border, #e5e7eb);
+  border-radius: 14px;
+  background: var(--vl-surface, #fff);
+}
+
+.vl-admin-shipment-metrics article span,
+.vl-admin-shipments-heading .vl-admin-section-label,
+.vl-admin-shipment-two-col > div > span {
+  color: var(--vl-muted, #667085);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+
+.vl-admin-shipment-metrics article strong {
+  color: var(--vl-text, #101828);
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.vl-admin-shipment-metrics article small {
+  color: var(--vl-muted, #667085);
+  font-size: 12px;
+}
+
+.vl-admin-shipments-panel,
+.vl-admin-shipment-card,
+.vl-admin-shipment-action-bar {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--vl-border, #e5e7eb);
+  border-radius: 16px;
+  background: var(--vl-surface, #fff);
+  box-shadow: 0 3px 14px rgba(16, 24, 40, .035);
+}
+
+.vl-admin-shipments-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.vl-admin-shipments-heading h2,
+.vl-admin-shipment-card h2 {
+  margin: 5px 0 0;
+  color: var(--vl-text, #101828);
+  font-size: 18px;
+  font-weight: 720;
+}
+
+.vl-admin-shipments-heading p {
+  margin: 6px 0 0;
+  color: var(--vl-muted, #667085);
+  font-size: 13px;
+}
+
+.vl-admin-shipments-count {
+  flex: 0 0 auto;
+  color: var(--vl-muted, #667085);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.vl-admin-shipments-toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.vl-admin-shipments-search,
+.vl-admin-shipments-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--vl-border, #d0d5dd);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--vl-muted, #667085);
+}
+
+.vl-admin-shipments-search {
+  flex: 1 1 auto;
+}
+
+.vl-admin-shipments-search input,
+.vl-admin-shipments-filter select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--vl-text, #101828);
+  font: inherit;
+  font-size: 13px;
+}
+
+.vl-admin-shipments-filter {
+  flex: 0 0 190px;
+}
+
+.vl-admin-shipments-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.vl-admin-shipments-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.vl-admin-shipments-table th {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--vl-border, #e5e7eb);
+  color: var(--vl-muted, #667085);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.vl-admin-shipments-table td {
+  max-width: 250px;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--vl-border, #eef0f3);
+  color: var(--vl-text, #344054);
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+.vl-admin-shipments-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.vl-admin-shipments-table td > small,
+.vl-admin-shipments-table td > span + small,
+.vl-admin-shipments-table td > strong + small {
+  display: block;
+  margin-top: 4px;
+  color: var(--vl-muted, #667085);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.vl-admin-shipment-reference,
+.vl-admin-shipment-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--vl-primary, #155eef);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.vl-admin-shipment-open {
+  white-space: nowrap;
+}
+
+.vl-admin-shipment-reference:hover,
+.vl-admin-shipment-open:hover {
+  text-decoration: underline;
+}
+
+.vl-admin-shipments-footnote,
+.vl-admin-shipment-muted {
+  margin: 0;
+  color: var(--vl-muted, #667085);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.vl-admin-shipment-detail-back {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.vl-admin-shipment-detail-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--vl-muted, #475467);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.vl-admin-shipment-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: var(--vl-surface-subtle, #f8fafc);
+}
+
+.vl-admin-shipment-action-bar strong {
+  color: var(--vl-text, #101828);
+  font-size: 14px;
+}
+
+.vl-admin-shipment-action-bar p {
+  margin: 5px 0 0;
+  color: var(--vl-muted, #667085);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.vl-admin-shipment-alert {
+  padding: 12px 14px;
+  border: 1px solid #fecdca;
+  border-radius: 10px;
+  background: #fff4f2;
+  color: #b42318;
+  font-size: 13px;
+}
+
+.vl-admin-shipment-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.vl-admin-shipment-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.vl-admin-shipment-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.vl-admin-shipment-two-col > div {
+  min-width: 0;
+}
+
+.vl-admin-shipment-two-col > div > span {
+  display: block;
+  margin-bottom: 7px;
+}
+
+.vl-admin-shipment-two-col strong,
+.vl-admin-shipment-parcel strong,
+.vl-admin-shipment-document strong {
+  display: block;
+  color: var(--vl-text, #101828);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.vl-admin-shipment-two-col p,
+.vl-admin-shipment-parcel p,
+.vl-admin-shipment-card > p {
+  margin: 5px 0 0;
+  color: var(--vl-muted, #667085);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vl-admin-shipment-parcel {
+  padding: 13px 0;
+  border-top: 1px solid var(--vl-border, #eef0f3);
+}
+
+.vl-admin-shipment-parcel:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.vl-admin-shipment-highlight {
+  color: var(--vl-text, #101828);
+  font-size: 25px;
+  font-weight: 750;
+}
+
+.vl-admin-shipment-document {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--vl-border, #eef0f3);
+}
+
+.vl-admin-shipment-document:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.vl-admin-shipment-document > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--vl-muted, #667085);
+}
+
+.vl-admin-shipment-document p,
+.vl-admin-shipment-document small {
+  display: block;
+  margin: 3px 0 0;
+  color: var(--vl-muted, #667085);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.vl-admin-shipment-timeline {
+  grid-column: 1 / -1;
+}
+
+.vl-admin-shipment-timeline ol {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vl-admin-shipment-timeline li {
+  display: flex;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--vl-border, #eef0f3);
+}
+
+.vl-admin-shipment-event-dot {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: #eff8ff;
+  color: #175cd3;
+}
+
+.vl-admin-shipment-timeline li strong {
+  color: var(--vl-text, #101828);
+  font-size: 13px;
+}
+
+.vl-admin-shipment-timeline li p {
+  margin: 4px 0;
+  color: var(--vl-muted, #667085);
+  font-size: 12px;
+}
+
+.vl-admin-shipment-timeline li small {
+  color: var(--vl-muted, #667085);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .vl-admin-shipment-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .vl-admin-shipments-panel,
+  .vl-admin-shipment-card,
+  .vl-admin-shipment-action-bar {
+    padding: 15px;
+    border-radius: 13px;
+  }
+
+  .vl-admin-shipments-toolbar,
+  .vl-admin-shipments-heading,
+  .vl-admin-shipment-action-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .vl-admin-shipments-filter {
+    flex-basis: auto;
+  }
+
+  .vl-admin-shipment-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vl-admin-shipment-timeline {
+    grid-column: auto;
+  }
+
+  .vl-admin-shipment-two-col {
+    gap: 12px;
+  }
+
+  .vl-admin-shipments-table thead {
+    display: none;
+  }
+
+  .vl-admin-shipments-table,
+  .vl-admin-shipments-table tbody,
+  .vl-admin-shipments-table tr,
+  .vl-admin-shipments-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .vl-admin-shipments-table tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--vl-border, #e5e7eb);
+  }
+
+  .vl-admin-shipments-table td {
+    display: grid;
+    grid-template-columns: 105px minmax(0, 1fr);
+    gap: 10px;
+    max-width: none;
+    padding: 6px 2px;
+    border: 0;
+    text-align: left;
+  }
+
+  .vl-admin-shipments-table td::before {
+    content: attr(data-label);
+    color: var(--vl-muted, #667085);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .vl-admin-shipment-detail-back {
+    align-items: flex-start;
+  }
+}
