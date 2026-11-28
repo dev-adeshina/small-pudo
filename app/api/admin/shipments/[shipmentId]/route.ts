@@ -29,6 +29,12 @@ function asIso(value: unknown): string | null {
   return null;
 }
 
+function pudoId(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const endpoint = value as RecordValue;
+  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string" ? endpoint.pudoLocationId : null;
+}
+
 function safeText(value: unknown, max = 1000): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
@@ -65,8 +71,8 @@ export async function GET(request: Request, context: RouteContext) {
       shipmentRef.collection("reviewDecisions").orderBy("createdAt", "asc").get(),
       shipmentRef.collection("reviewFlagResolutions").orderBy("createdAt", "asc").get(),
       typeof shipment.customerId === "string" ? shipmentRuntime.db.collection("users").doc(shipment.customerId).get() : Promise.resolve(null),
-      shipment.origin?.type === "pudo" && typeof shipment.origin.pudoLocationId === "string" ? shipmentRuntime.db.collection("pudoLocations").doc(shipment.origin.pudoLocationId).get() : Promise.resolve(null),
-      shipment.destination?.type === "pudo" && typeof shipment.destination.pudoLocationId === "string" ? shipmentRuntime.db.collection("pudoLocations").doc(shipment.destination.pudoLocationId).get() : Promise.resolve(null),
+      pudoId(shipment.origin) ? shipmentRuntime.db.collection("pudoLocations").doc(pudoId(shipment.origin)!).get() : Promise.resolve(null),
+      pudoId(shipment.destination) ? shipmentRuntime.db.collection("pudoLocations").doc(pudoId(shipment.destination)!).get() : Promise.resolve(null),
     ]);
 
     let quote: RecordValue | null = null;
