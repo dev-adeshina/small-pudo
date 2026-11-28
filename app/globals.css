@@ -8095,3 +8095,45 @@ footer {
   color: #527a58;
   font-size: 9px;
 }
+
+/* Shipment submission success card spacing */
+.shipment-confirmation {
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+}
+.shipment-confirmation .customer-panel-heading {
+  padding: 26px 30px 22px;
+}
+.shipment-confirmation > p {
+  margin: 0;
+  padding: 12px 30px 0;
+  color: #53615d;
+  font-size: .92rem;
+  line-height: 1.65;
+}
+.shipment-confirmation > p:first-of-type {
+  padding-top: 24px;
+}
+.shipment-confirmation > p:last-of-type {
+  padding-bottom: 8px;
+}
+.shipment-confirmation .shipment-form-actions {
+  margin-top: 20px;
+  padding: 18px 30px 24px;
+  border-top: 1px solid #e9edeb;
+  background: #fcfdfc;
+}
+@media (max-width: 700px) {
+  .shipment-confirmation .customer-panel-heading {
+    padding: 22px 20px 18px;
+  }
+  .shipment-confirmation > p {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+  .shipment-confirmation .shipment-form-actions {
+    padding: 16px 20px 20px;
+  }
+}
+
