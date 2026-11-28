@@ -8762,3 +8762,62 @@ footer {
     align-items: flex-start;
   }
 }
+
+/* Phase 5.2 — shipment review controls */
+.vl-admin-review-forms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 16px 0;
+}
+.vl-admin-review-forms form {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--vl-border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--vl-surface-subtle, #f8fafc);
+}
+.vl-admin-review-forms h3 {
+  margin: 0;
+  color: var(--vl-text, #101828);
+  font-size: 14px;
+}
+.vl-admin-review-forms label,
+.vl-admin-shipment-parcel form label {
+  display: grid;
+  gap: 6px;
+  color: var(--vl-muted, #475467);
+  font-size: 12px;
+  font-weight: 650;
+}
+.vl-admin-review-forms select,
+.vl-admin-review-forms textarea,
+.vl-admin-shipment-parcel form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--vl-border, #d0d5dd);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--vl-text, #101828);
+  font: inherit;
+  font-size: 13px;
+}
+.vl-admin-review-forms textarea,
+.vl-admin-shipment-parcel form textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+.vl-admin-shipment-parcel form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .vl-admin-review-forms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
