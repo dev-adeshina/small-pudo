@@ -186,7 +186,7 @@ export default function HomePage() {
             {journey === 'track' ? <label>Tracking reference<input required value={trackingRef} onChange={(e) => setTrackingRef(e.target.value)} placeholder="e.g. VL-123456" /></label> : <>
               <div className="vl-form-row"><label>{journey === 'pickup' ? 'Your name' : 'Full name'}<input required minLength={2} placeholder="Enter your name" /></label><label>Phone number<input required type="tel" minLength={7} placeholder="+234 ..." /></label></div>
               <label>Email address<input required type="email" placeholder="you@example.com" /></label>
-              {journey !== 'pickup' && <div className="vl-form-row vl-location-row"><NigerianLocationField label="From" placeholder="Start typing a Nigerian city" /><NigerianLocationField label="To" placeholder="Start typing a Nigerian city" /></div>}
+              {journey !== 'pickup' && <div className="vl-form-row vl-location-row"><NigerianLocationField variant="landing" label="From" placeholder="Start typing a Nigerian city" /><NigerianLocationField variant="landing" label="To" placeholder="Start typing a Nigerian city" /></div>}
               {journey === 'pickup' && <><label>Pickup location<input required placeholder="Enter pickup address or area" /></label><label>Preferred collection date<input required type="date" min={new Date().toISOString().split('T')[0]} /></label></>}
               {(journey === 'send' || journey === 'quote') && <>
                 <div className="vl-form-row">

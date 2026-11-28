@@ -1,0 +1,297 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { FormEvent } from "react";
+import type { User } from "firebase/auth";
+import { ArrowLeft, CheckCircle2, Package, UserRound, MapPinned } from "lucide-react";
+
+import { auth } from "@/lib/firebase";
+import { signOutCustomer } from "@/lib/customer-auth";
+import { WorkspaceShell } from "@/components/design-system/WorkspaceShell";
+import { customerWorkspaceNavigation } from "@/components/design-system/workspace-navigation";
+import { Button } from "@/components/design-system/Button";
+import { FeedbackState } from "@/components/design-system/FeedbackState";
+import NigerianLocationField from "../../../components/nigerian-location-field";
+
+type ServiceType = "pudo_to_pudo" | "door_to_pudo" | "pudo_to_door" | "door_to_door";
+type Address = {
+  addressId: string; label: string; fullName: string; phone: string; email?: string;
+  country: string; state: string; city: string; addressDescription: string;
+};
+type Pudo = { locationId: string; name: string; address: string; city?: string; state?: string; country?: string };
+type NigerianLocation = { city: string; state: string; country: "Nigeria" };
+
+const SERVICES: Array<{ value: ServiceType; label: string; description: string; origin: string; destination: string }> = [
+  { value: "pudo_to_pudo", label: "PUDO to PUDO", description: "Drop off and collect at convenient VeriLyft partner points.", origin: "PUDO drop-off", destination: "PUDO collection" },
+  { value: "door_to_pudo", label: "Door to PUDO", description: "We collect from the sender and deliver to a partner point.", origin: "Sender's address", destination: "PUDO collection" },
+  { value: "pudo_to_door", label: "PUDO to Door", description: "Drop off at a partner point for delivery to the recipient.", origin: "PUDO drop-off", destination: "Recipient's address" },
+  { value: "door_to_door", label: "Door to Door", description: "Collection from the sender and delivery to the recipient.", origin: "Sender's address", destination: "Recipient's address" },
+];
+const WEIGHT_BANDS = ["Under 1 kg", "1–5 kg", "5–10 kg", "10–20 kg", "Above 20 kg"];
+
+function endpointKinds(service: ServiceType) {
+  return {
+    origin: service === "pudo_to_pudo" || service === "pudo_to_door" ? "pudo" : "address",
+    destination: service === "pudo_to_pudo" || service === "door_to_pudo" ? "pudo" : "address",
+  } as const;
+}
+function sameLocation(a: string, b: string) {
+  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+}
+
+export default function NewShipmentPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [pudos, setPudos] = useState<Pudo[]>([]);
+  const [loadingReferences, setLoadingReferences] = useState(true);
+  const [serviceType, setServiceType] = useState<ServiceType>("pudo_to_pudo");
+  const [senderAddressId, setSenderAddressId] = useState("");
+  const [recipientAddressId, setRecipientAddressId] = useState("");
+  const [originPudoId, setOriginPudoId] = useState("");
+  const [destinationPudoId, setDestinationPudoId] = useState("");
+  const [originCity, setOriginCity] = useState<NigerianLocation | null>(null);
+  const [destinationCity, setDestinationCity] = useState<NigerianLocation | null>(null);
+  const [senderName, setSenderName] = useState("");
+  const [senderPhone, setSenderPhone] = useState("");
+  const [senderEmail, setSenderEmail] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [itemType, setItemType] = useState("");
+  const [weightBand, setWeightBand] = useState("");
+  const [description, setDescription] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [weight, setWeight] = useState("");
+  const [weightUnit, setWeightUnit] = useState("kg");
+  const [length, setLength] = useState("");
+  const [width, setWidth] = useState("");
+  const [height, setHeight] = useState("");
+  const [dimensionUnit, setDimensionUnit] = useState("cm");
+  const [declaredValue, setDeclaredValue] = useState("0");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [submitted, setSubmitted] = useState<{ shipmentId: string; shipmentReference: string; status: string } | null>(null);
+  const submissionKey = useRef<string | null>(null);
+
+  const kinds = useMemo(() => endpointKinds(serviceType), [serviceType]);
+  const originPudos = useMemo(() => pudos.filter(p => originCity && sameLocation(p.city ?? "", originCity.city) && sameLocation(p.state ?? "", originCity.state) && p.locationId !== destinationPudoId), [pudos, originCity, destinationPudoId]);
+  const destinationPudos = useMemo(() => pudos.filter(p => destinationCity && sameLocation(p.city ?? "", destinationCity.city) && sameLocation(p.state ?? "", destinationCity.state) && p.locationId !== originPudoId), [pudos, destinationCity, originPudoId]);
+
+  useEffect(() => {
+    const unsubscribe = auth.onAuthStateChanged(async currentUser => {
+      if (!currentUser) { router.replace("/account/sign-in"); return; }
+      if (!currentUser.emailVerified) {
+        try { await signOutCustomer(); } finally { router.replace("/account/sign-in"); }
+        return;
+      }
+      setUser(currentUser);
+      setChecking(false);
+      setLoadingReferences(true);
+      try {
+        const token = await currentUser.getIdToken();
+        const headers = { Authorization: `Bearer ${token}` };
+        const [addressResult, pudoResult] = await Promise.allSettled([
+          fetch("/api/account/addresses", { headers, cache: "no-store" }),
+          fetch("/api/account/available-pudo-locations", { headers, cache: "no-store" }),
+        ]);
+        const referenceErrors: string[] = [];
+        if (addressResult.status === "fulfilled") {
+          const response = addressResult.value;
+          const data = await response.json().catch(() => null);
+          if (response.ok && data?.success) setAddresses(Array.isArray(data.addresses) ? data.addresses : []);
+          else referenceErrors.push(data?.error ?? "Saved addresses could not be loaded.");
+        } else referenceErrors.push("Saved addresses could not be loaded.");
+        if (pudoResult.status === "fulfilled") {
+          const response = pudoResult.value;
+          const data = await response.json().catch(() => null);
+          if (response.ok && data?.success) setPudos(Array.isArray(data.locations) ? data.locations : []);
+          else referenceErrors.push(data?.error ?? "Active PUDO locations could not be loaded.");
+        } else referenceErrors.push("Active PUDO locations could not be loaded.");
+        if (referenceErrors.length) setError(referenceErrors.join(" "));
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Unable to load shipment locations.");
+      } finally { setLoadingReferences(false); }
+    });
+    return () => unsubscribe();
+  }, [router]);
+
+  function prefillSender(id: string) {
+    setSenderAddressId(id);
+    const address = addresses.find(item => item.addressId === id);
+    if (address) { setSenderName(address.fullName); setSenderPhone(address.phone); setSenderEmail(address.email ?? ""); }
+  }
+  function prefillRecipient(id: string) {
+    setRecipientAddressId(id);
+    const address = addresses.find(item => item.addressId === id);
+    if (address) { setRecipientName(address.fullName); setRecipientPhone(address.phone); setRecipientEmail(address.email ?? ""); }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || submitting) return;
+    setSubmitting(true); setError("");
+    try {
+      const senderAddress = addresses.find(item => item.addressId === senderAddressId);
+      const recipientAddress = addresses.find(item => item.addressId === recipientAddressId);
+      const origin = kinds.origin === "pudo"
+        ? { type: "pudo", pudoLocationId: originPudoId }
+        : senderAddress ? { type: "address", country: senderAddress.country, state: senderAddress.state, city: senderAddress.city, addressDescription: senderAddress.addressDescription } : null;
+      const destination = kinds.destination === "pudo"
+        ? { type: "pudo", pudoLocationId: destinationPudoId }
+        : recipientAddress ? { type: "address", country: recipientAddress.country, state: recipientAddress.state, city: recipientAddress.city, addressDescription: recipientAddress.addressDescription } : null;
+      if (!origin || !destination) throw new Error("Choose a saved address or a PUDO location for both shipment endpoints.");
+      if (!itemType || !weightBand) throw new Error("Choose the item type and approximate weight range.");
+      const token = await user.getIdToken();
+      const response = await fetch("/api/account/shipments", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": submissionKey.current ?? (submissionKey.current = crypto.randomUUID()),
+        },
+        body: JSON.stringify({
+          serviceType,
+          sender: { fullName: senderName, phone: senderPhone, email: senderEmail || null },
+          recipient: { fullName: recipientName, phone: recipientPhone, email: recipientEmail || null },
+          origin,
+          destination,
+          parcels: [{
+            description: `Item type: ${itemType}. Approximate weight range: ${weightBand}. ${description}`,
+            quantity: Number(quantity), declaredWeight: Number(weight), weightUnit,
+            measurements: { length: Number(length), width: Number(width), height: Number(height) },
+            measurementUnit: dimensionUnit,
+            declaredValueMinor: Math.round(Number(declaredValue) * 100),
+          }],
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error ?? "Unable to submit your shipment.");
+      setSubmitted(data.shipment);
+      submissionKey.current = null;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to submit your shipment.");
+    } finally { setSubmitting(false); }
+  }
+
+  async function signOut() { await signOutCustomer(); router.replace("/account/sign-in"); }
+  const addressOptions = (selectedId: string, onSelect: (id: string) => void, label: string, required = false) => (
+    <label className="shipment-field">
+      <span>{label}</span>
+      <select required={required} value={selectedId} onChange={event => onSelect(event.target.value)}>
+        <option value="">Choose saved address</option>
+        {addresses.map(a => <option key={a.addressId} value={a.addressId}>{a.label} — {a.city}, {a.state}</option>)}
+      </select>
+    </label>
+  );
+
+  if (checking || !user) return <main className="vl-workspace"><div className="vl-workspace__content"><FeedbackState variant="loading" title="Checking your customer account" description="Verifying your sign-in before opening shipment booking." /></div></main>;
+
+  return (
+    <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="Customer" navigation={customerWorkspaceNavigation}
+      breadcrumbs={[{ label: "Customer", href: "/account" }, { label: "Shipments", href: "/account/shipments" }, { label: "New shipment" }]}
+      topbarContent={<div className="vl-workspace__account-actions"><span>{user.email}</span><Button variant="outline" size="sm" onClick={signOut}>Sign out</Button></div>}>
+      <div className="customer-page"><div className="customer-shell shipment-shell shipment-booking-shell">
+        <div className="shipment-heading"><span className="eyebrow">VERILYFT / SHIPMENT BOOKING</span><h1>Send an <em>item.</em></h1><p>Choose a service, enter the sender and recipient details, and tell us about your parcel. Submitting creates a shipment for Admin review and quotation.</p></div>
+        {error && <p className="customer-error" role="alert">{error}</p>}
+        {submitted ? <section className="customer-panel shipment-confirmation">
+          <div className="customer-panel-heading"><div><span className="section-label">SHIPMENT SUBMITTED</span><h2>Your shipment has been registered.</h2></div><CheckCircle2 size={24}/></div>
+          <p><strong>Shipment reference: {submitted.shipmentReference}</strong></p><p>Status: {submitted.status}</p>
+          <p>Your shipment is now available for Admin review and quotation. Payment is not yet due.</p>
+          <div className="shipment-form-actions"><Link href="/account" className="customer-secondary-action">Return to dashboard</Link><Link href="/account/shipments" className="customer-secondary-action">Shipment workspace</Link></div>
+        </section> : <form className="customer-panel shipment-form-panel shipment-booking-form" onSubmit={submit} aria-busy={submitting}>
+          <section className="shipment-section shipment-service-section">
+            <div className="shipment-section-heading"><div><span className="section-label">01 / SERVICE</span><h2>Choose how your item moves</h2><p>Select the collection and delivery arrangement that works best.</p></div><Package size={23}/></div>
+            <div className="shipment-service-grid" role="group" aria-label="Shipment service">
+              {SERVICES.map((service, index) => (
+                <button type="button" key={service.value} className={`shipment-service-card${serviceType === service.value ? " is-selected" : ""}`}
+                  aria-pressed={serviceType === service.value}
+                  onClick={() => { setServiceType(service.value); setOriginPudoId(""); setDestinationPudoId(""); setOriginCity(null); setDestinationCity(null); }}>
+                  <span className="shipment-service-index">0{index + 1}</span>
+                  <strong>{service.label}</strong><span>{service.description}</span>
+                  <small><b>FROM</b> {service.origin} <b>TO</b> {service.destination}</small>
+                  <i aria-hidden="true">{serviceType === service.value ? "Selected" : "Choose service"}</i>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="shipment-section">
+            <div className="shipment-section-heading"><div><span className="section-label">02 / PEOPLE</span><h2>Sender and recipient</h2><p>Who is sending the item and who should receive it?</p></div><UserRound size={22}/></div>
+            <div className="shipment-people-grid">
+              <div className="shipment-person-card">
+                <div className="shipment-person-heading"><span className="shipment-person-icon"><UserRound size={17}/></span><div><strong>Sender</strong><small>Person handing over the item</small></div></div>
+                <label className="shipment-field"><span>Full name</span><input required maxLength={160} value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Sender's full name"/></label>
+                <label className="shipment-field"><span>Phone number</span><input required maxLength={40} value={senderPhone} onChange={e => setSenderPhone(e.target.value)} placeholder="+234"/></label>
+                <label className="shipment-field"><span>Email address <small>(optional)</small></span><input type="email" value={senderEmail} onChange={e => setSenderEmail(e.target.value)} placeholder="sender@example.com"/></label>
+                {addressOptions(senderAddressId, prefillSender, "Use saved sender details")}
+              </div>
+              <div className="shipment-person-card">
+                <div className="shipment-person-heading"><span className="shipment-person-icon"><UserRound size={17}/></span><div><strong>Recipient</strong><small>Person receiving the item</small></div></div>
+                <label className="shipment-field"><span>Full name</span><input required maxLength={160} value={recipientName} onChange={e => setRecipientName(e.target.value)} placeholder="Recipient's full name"/></label>
+                <label className="shipment-field"><span>Phone number</span><input required maxLength={40} value={recipientPhone} onChange={e => setRecipientPhone(e.target.value)} placeholder="+234"/></label>
+                <label className="shipment-field"><span>Email address <small>(optional)</small></span><input type="email" value={recipientEmail} onChange={e => setRecipientEmail(e.target.value)} placeholder="recipient@example.com"/></label>
+                {addressOptions(recipientAddressId, prefillRecipient, "Use saved recipient details")}
+              </div>
+            </div>
+          </section>
+
+          <section className="shipment-section">
+            <div className="shipment-section-heading"><div><span className="section-label">03 / ROUTE</span><h2>Collection and destination</h2><p>{SERVICES.find(s => s.value === serviceType)?.description}</p></div><MapPinned size={22}/></div>
+            <div className="shipment-endpoint-grid">
+              <div className="shipment-endpoint-card">
+                <div className="shipment-endpoint-heading"><span>ORIGIN</span><strong>{kinds.origin === "pudo" ? "Choose a drop-off PUDO" : "Sender's collection address"}</strong></div>
+                {kinds.origin === "pudo" ? <>
+                  <NigerianLocationField label="Origin" placeholder="Search city e.g. Ikeja" onChange={location => { setOriginCity(location.city ? location : null); setOriginPudoId(""); }}/>
+                  <label className="shipment-field"><span>PUDO location</span><select required value={originPudoId} onChange={e => setOriginPudoId(e.target.value)} disabled={!originCity || originPudos.length === 0}>
+                    <option value="">{!originCity ? "Select a city first" : originPudos.length ? "Choose a PUDO in this city" : "No PUDOs available in this city"}</option>
+                    {originPudos.map(p => <option key={p.locationId} value={p.locationId}>{p.name} — {p.address}</option>)}
+                  </select></label>
+                  {originCity && !originPudos.length && !loadingReferences && <p className="shipment-no-pudo">No PUDO locations are currently available in {originCity.city}, {originCity.state}.</p>}
+                </> : addressOptions(senderAddressId, prefillSender, "Sender address", true)}
+              </div>
+              <div className="shipment-endpoint-card">
+                <div className="shipment-endpoint-heading"><span>DESTINATION</span><strong>{kinds.destination === "pudo" ? "Choose a collection PUDO" : "Recipient's delivery address"}</strong></div>
+                {kinds.destination === "pudo" ? <>
+                  <NigerianLocationField label="Destination" placeholder="Search city e.g. Port Harcourt" onChange={location => { setDestinationCity(location.city ? location : null); setDestinationPudoId(""); }}/>
+                  <label className="shipment-field"><span>PUDO location</span><select required value={destinationPudoId} onChange={e => setDestinationPudoId(e.target.value)} disabled={!destinationCity || destinationPudos.length === 0}>
+                    <option value="">{!destinationCity ? "Select a city first" : destinationPudos.length ? "Choose a PUDO in this city" : "No PUDOs available in this city"}</option>
+                    {destinationPudos.map(p => <option key={p.locationId} value={p.locationId}>{p.name} — {p.address}</option>)}
+                  </select></label>
+                  {destinationCity && !destinationPudos.length && !loadingReferences && <p className="shipment-no-pudo">No PUDO locations are currently available in {destinationCity.city}, {destinationCity.state}.</p>}
+                </> : addressOptions(recipientAddressId, prefillRecipient, "Recipient address", true)}
+              </div>
+            </div>
+            {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
+            {!loadingReferences && addresses.length === 0 && (kinds.origin === "address" || kinds.destination === "address") && <p className="shipment-inline-note">You need a saved address for an address-based endpoint. <Link href="/account/addresses">Add an address</Link>.</p>}
+            {!loadingReferences && pudos.length === 0 && (kinds.origin === "pudo" || kinds.destination === "pudo") && <p className="shipment-inline-note">No active PUDO locations are registered yet. You can still use a door-based service.</p>}
+          </section>
+
+          <section className="shipment-section">
+            <div className="shipment-section-heading"><div><span className="section-label">04 / PARCEL</span><h2>Parcel information and measurements</h2><p>Tell us what you are sending so the Admin team can prepare an accurate quotation.</p></div><Package size={22}/></div>
+            <div className="shipment-parcel-grid">
+              <label className="shipment-field"><span>Item type</span><select required value={itemType} onChange={e => setItemType(e.target.value)}><option value="">Select item</option><option value="Document">Document</option><option value="Parcel">Parcel</option><option value="Box or package">Box or package</option><option value="Other">Other</option></select></label>
+              <label className="shipment-field"><span>Approx. weight</span><select required value={weightBand} onChange={e => setWeightBand(e.target.value)}><option value="">Select weight</option>{WEIGHT_BANDS.map(band => <option key={band}>{band}</option>)}</select></label>
+              <label className="shipment-field"><span>Quantity</span><input required type="number" min="1" max="1000" step="1" value={quantity} onChange={e => setQuantity(e.target.value)}/></label>
+              <label className="shipment-field"><span>Declared weight (exact)</span><div className="shipment-input-unit"><input required type="number" min="0.01" step="0.01" value={weight} onChange={e => setWeight(e.target.value)} placeholder="Enter weight"/><select aria-label="Weight unit" value={weightUnit} onChange={e => setWeightUnit(e.target.value)}><option value="kg">kg</option><option value="g">g</option></select></div><small>Enter the best available measured weight for quotation.</small></label>
+            </div>
+            <label className="shipment-field shipment-field-full"><span>Item description</span><textarea required maxLength={400} rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Briefly describe the contents of the parcel."/></label>
+            <div className="shipment-measurements-heading"><strong>Parcel dimensions</strong><span>Enter the length, width and height.</span></div>
+            <div className="shipment-parcel-grid shipment-dimensions-grid">
+              <label className="shipment-field"><span>Length</span><input required type="number" min="0.01" step="0.01" value={length} onChange={e => setLength(e.target.value)} placeholder="Length"/></label>
+              <label className="shipment-field"><span>Width</span><input required type="number" min="0.01" step="0.01" value={width} onChange={e => setWidth(e.target.value)} placeholder="Width"/></label>
+              <label className="shipment-field"><span>Height</span><input required type="number" min="0.01" step="0.01" value={height} onChange={e => setHeight(e.target.value)} placeholder="Height"/></label>
+              <label className="shipment-field"><span>Dimension unit</span><select value={dimensionUnit} onChange={e => setDimensionUnit(e.target.value)}><option value="cm">Centimetres (cm)</option><option value="in">Inches (in)</option></select></label>
+              <label className="shipment-field"><span>Declared value (NGN)</span><input required type="number" min="0" step="0.01" value={declaredValue} onChange={e => setDeclaredValue(e.target.value)}/></label>
+            </div>
+          </section>
+          <div className="shipment-form-actions shipment-submit-row"><Button type="submit" loading={submitting}>Submit shipment</Button><Link href="/account/addresses" className="customer-secondary-action">Manage address book</Link></div>
+        </form>}
+        <p><Link href="/account" className="customer-secondary-action"><ArrowLeft size={15}/> Back to customer dashboard</Link></p>
+      </div></div>
+    </WorkspaceShell>
+  );
+}
