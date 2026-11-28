@@ -32,6 +32,9 @@ type ShipmentDetail = RecordValue & {
   documents?: RecordValue[];
   quote?: RecordValue | null;
   payment?: RecordValue | null;
+  customerId?: string;
+  reviewFlags?: RecordValue[];
+  reviewDecisions?: RecordValue[];
 };
 
 const SERVICE_LABELS: Record<string, string> = {
@@ -100,6 +103,12 @@ export default function AdminShipmentDetailPage() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [startingReview, setStartingReview] = useState(false);
+  const [savingReviewAction, setSavingReviewAction] = useState(false);
+  const [flagCategory, setFlagCategory] = useState("missing_information");
+  const [flagReason, setFlagReason] = useState("");
+  const [reviewDecision, setReviewDecision] = useState("review_completed");
+  const [reviewDecisionReason, setReviewDecisionReason] = useState("");
+  const [flagResolution, setFlagResolution] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -194,6 +203,60 @@ export default function AdminShipmentDetailPage() {
     }
   }
 
+  async function submitReviewAction(payload: Record<string, string>, keyPrefix: string) {
+    if (!admin) return;
+    setSavingReviewAction(true);
+    setActionError("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": `${keyPrefix}-${shipmentId}-${crypto.randomUUID()}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to save the review action.");
+      await loadShipment(admin, true);
+      return true;
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Unable to save the review action.");
+      return false;
+    } finally {
+      setSavingReviewAction(false);
+    }
+  }
+
+  async function flagShipment() {
+    if (flagReason.trim().length < 10) {
+      setActionError("Please provide at least 10 characters explaining the issue.");
+      return;
+    }
+    const saved = await submitReviewAction({ action: "flag_shipment", category: flagCategory, reason: flagReason.trim() }, "shipment-flag");
+    if (saved) setFlagReason("");
+  }
+
+  async function recordReviewDecision() {
+    if (reviewDecisionReason.trim().length < 10) {
+      setActionError("Please provide at least 10 characters explaining the review decision.");
+      return;
+    }
+    const saved = await submitReviewAction({ action: "record_review_decision", decision: reviewDecision, reason: reviewDecisionReason.trim() }, "shipment-review-decision");
+    if (saved) setReviewDecisionReason("");
+  }
+
+  async function resolveFlag(flagId: string) {
+    if (flagResolution.trim().length < 10) {
+      setActionError("Please explain how the issue was resolved (at least 10 characters).");
+      return;
+    }
+    const saved = await submitReviewAction({ action: "resolve_flag", flagId, resolution: flagResolution.trim() }, "shipment-flag-resolution");
+    if (saved) setFlagResolution("");
+  }
+
   if (checkingAuth) {
     return <main className="vl-workspace"><div className="vl-workspace__content"><FeedbackState variant="loading" title="Verifying administrator access" description="Confirming your Admin session and permissions." /></div></main>;
   }
@@ -230,7 +293,51 @@ export default function AdminShipmentDetailPage() {
               {shipment.status === "Under Review" && <StatusBadge label="In review" tone="warning" />}
             </section>
 
+            {shipment.status === "Under Review" && <section className="vl-admin-shipment-card">
+              <h2>Record review activity</h2>
+              <div className="vl-admin-review-forms">
+                <form onSubmit={(event) => { event.preventDefault(); void flagShipment(); }}>
+                  <h3>Flag an issue</h3>
+                  <label>Issue category<select value={flagCategory} onChange={(event) => setFlagCategory(event.target.value)}><option value="missing_information">Missing information</option><option value="inconsistent_information">Inconsistent information</option><option value="document_problem">Document problem</option><option value="operational_concern">Operational concern</option><option value="other">Other</option></select></label>
+                  <label>Reason<textarea value={flagReason} onChange={(event) => setFlagReason(event.target.value)} minLength={10} maxLength={1000} required placeholder="Describe the specific issue and what needs attention." /></label>
+                  <Button type="submit" loading={savingReviewAction}>Record issue flag</Button>
+                </form>
+                <form onSubmit={(event) => { event.preventDefault(); void recordReviewDecision(); }}>
+                  <h3>Record review decision</h3>
+                  <label>Decision<select value={reviewDecision} onChange={(event) => setReviewDecision(event.target.value)}><option value="review_completed">Review completed</option><option value="information_requested">Further information required</option></select></label>
+                  <label>Rationale<textarea value={reviewDecisionReason} onChange={(event) => setReviewDecisionReason(event.target.value)} minLength={10} maxLength={1000} required placeholder="Record what was checked and why this decision was made." /></label>
+                  <Button type="submit" loading={savingReviewAction}>Save review decision</Button>
+                </form>
+              </div>
+              <p className="vl-admin-shipment-muted">These records document the Admin review only. They do not approve transportation, establish service eligibility, issue a quotation or record physical custody.</p>
+            </section>}
+
+            <section className="vl-admin-shipment-card">
+              <h2>Review flags</h2>
+              {shipment.reviewFlags?.length ? shipment.reviewFlags.map((flag) => <article className="vl-admin-shipment-parcel" key={String(flag.flagId)}>
+                <strong>{readable(flag.category)} · {flag.resolution ? "Resolved" : "Open"}</strong>
+                <p>{text(flag.reason)}</p>
+                <p>Raised by {text((flag.createdBy as RecordValue | undefined)?.id)} · {formatDate(flag.createdAt)}</p>
+                {flag.resolution ? <p>Resolution: {text(flag.resolution.resolution)} · {formatDate(flag.resolution.createdAt)}</p> : shipment.status === "Under Review" ? <form onSubmit={(event) => { event.preventDefault(); void resolveFlag(String(flag.flagId)); }}>
+                  <label>Resolution<textarea value={flagResolution} onChange={(event) => setFlagResolution(event.target.value)} minLength={10} maxLength={1000} required placeholder="Explain how this issue was addressed." /></label>
+                  <Button type="submit" variant="secondary" size="sm" loading={savingReviewAction}>Resolve flag</Button>
+                </form> : null}
+              </article>) : <p className="vl-admin-shipment-muted">No review issues have been flagged.</p>}
+            </section>
+
+            <section className="vl-admin-shipment-card">
+              <h2>Review decisions</h2>
+              {shipment.reviewDecisions?.length ? shipment.reviewDecisions.map((decision) => <article className="vl-admin-shipment-parcel" key={String(decision.decisionId)}>
+                <strong>{readable(decision.decision)}</strong><p>{text(decision.reason)}</p><small>{text((decision.createdBy as RecordValue | undefined)?.id)} · {formatDate(decision.createdAt)}</small>
+              </article>) : <p className="vl-admin-shipment-muted">No review decisions have been recorded.</p>}
+            </section>
+
             <div className="vl-admin-shipment-detail-grid">
+              <section className="vl-admin-shipment-card">
+                <h2>Customer information</h2>
+                <p>Customer account: {text(shipment.customerId)}</p>
+                <p>Submission channel: {readable(shipment.createdVia)}</p>
+              </section>
               <section className="vl-admin-shipment-card">
                 <h2>Shipment endpoints</h2>
                 <div className="vl-admin-shipment-two-col"><div><span>ORIGIN</span><strong>{endpointDescription(shipment.origin)}</strong></div><div><span>DESTINATION</span><strong>{endpointDescription(shipment.destination)}</strong></div></div>
@@ -282,7 +389,12 @@ export default function AdminShipmentDetailPage() {
 
               <section className="vl-admin-shipment-card">
                 <h2>Shipment documents</h2>
-                {shipment.documents?.length ? shipment.documents.map((document, index) => <article className="vl-admin-shipment-document" key={String(document.documentId ?? index)}><FileText size={17} /><div><strong>{text(document.fileName, text(document.documentType, "Shipment document"))}</strong><p>{text(document.documentType)} · {formatDate(document.generatedAt)}</p><small>Access: {Array.isArray(document.access) ? document.access.join(", ") : "Restricted"}</small></div></article>) : <p className="vl-admin-shipment-muted">No shipment documents have been recorded.</p>}
+                {shipment.documents?.length ? shipment.documents.map((document, index) => {
+                  const candidateUrl = text(document.downloadUrl, text(document.accessUrl, text(document.url, "")));
+                  let accessUrl = "";
+                  try { const parsed = new URL(candidateUrl); if (parsed.protocol === "https:") accessUrl = parsed.toString(); } catch { /* metadata-only document */ }
+                  return <article className="vl-admin-shipment-document" key={String(document.documentId ?? index)}><FileText size={17} /><div><strong>{text(document.fileName, text(document.documentType, "Shipment document"))}</strong><p>{text(document.documentType)} · {formatDate(document.generatedAt)}</p><small>Access: {Array.isArray(document.access) ? document.access.join(", ") : "Restricted"}</small>{accessUrl ? <p><a href={accessUrl} target="_blank" rel="noopener noreferrer">Open document</a></p> : <small>Document reference only; no approved access link is recorded.</small>}</div></article>;
+                }) : <p className="vl-admin-shipment-muted">No shipment documents have been recorded.</p>}
               </section>
             </div>
 
