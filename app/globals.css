@@ -8821,3 +8821,9 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.vl-admin-shipments-load-more {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
