@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { MapPin, LoaderCircle, ChevronDown } from 'lucide-react';
 
 type NigerianLocation = { city: string; state: string; country: 'Nigeria' };
@@ -91,7 +92,7 @@ export default function NigerianLocationField({
     }
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown' && suggestions.length) {
       event.preventDefault();
       setOpen(true);
