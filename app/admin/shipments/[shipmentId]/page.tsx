@@ -15,6 +15,7 @@ import { Button } from "@/components/design-system/Button";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { PageHeader } from "@/components/design-system/PageHeader";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
+import { CustomerIssuePanel } from "@/components/shipment/CustomerIssuePanel";
 
 type RecordValue = Record<string, unknown>;
 type ShipmentDetail = RecordValue & {
@@ -332,6 +333,8 @@ export default function AdminShipmentDetailPage() {
                 <strong>{readable(decision.decision)}</strong><p>{text(decision.reason)}</p><small>{text((decision.createdBy as RecordValue | undefined)?.id)} · {formatDate(decision.createdAt)}</small>
               </article>) : <p className="vl-admin-shipment-muted">No review decisions have been recorded.</p>}
             </section>
+
+            {admin && <CustomerIssuePanel shipmentId={shipmentId} user={admin} mode="admin" />}
 
             <section className="vl-admin-shipment-card">
               <h2>Quotation handoff</h2>
