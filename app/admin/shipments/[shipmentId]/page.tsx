@@ -318,7 +318,7 @@ export default function AdminShipmentDetailPage() {
                 <strong>{readable(flag.category)} · {flag.resolution ? "Resolved" : "Open"}</strong>
                 <p>{text(flag.reason)}</p>
                 <p>Raised by {text((flag.createdBy as RecordValue | undefined)?.id)} · {formatDate(flag.createdAt)}</p>
-                {flag.resolution ? <p>Resolution: {text(flag.resolution.resolution)} · {formatDate(flag.resolution.createdAt)}</p> : shipment.status === "Under Review" ? <form onSubmit={(event) => { event.preventDefault(); void resolveFlag(String(flag.flagId)); }}>
+                {flag.resolution ? <p>Resolution: {text((flag.resolution as RecordValue).resolution)} · {formatDate((flag.resolution as RecordValue).createdAt)}</p> : shipment.status === "Under Review" ? <form onSubmit={(event) => { event.preventDefault(); void resolveFlag(String(flag.flagId)); }}>
                   <label>Resolution<textarea value={flagResolution} onChange={(event) => setFlagResolution(event.target.value)} minLength={10} maxLength={1000} required placeholder="Explain how this issue was addressed." /></label>
                   <Button type="submit" variant="secondary" size="sm" loading={savingReviewAction}>Resolve flag</Button>
                 </form> : null}
@@ -400,7 +400,7 @@ export default function AdminShipmentDetailPage() {
 
             <section className="vl-admin-shipment-card vl-admin-shipment-timeline">
               <h2><Clock3 size={18} /> Shipment activity</h2>
-              {shipment.events?.length ? <ol>{shipment.events.map((event, index) => <li key={String(event.eventId ?? index)}><span className="vl-admin-shipment-event-dot"><CheckCircle2 size={14} /></span><div><strong>{readable(event.eventType)}</strong><p>{text(event.summary)}</p><small>{formatDate(event.occurredAt)} · {text((event.actor as RecordValue | undefined)?.type)}: {text((event.actor as RecordValue | undefined)?.id)}</small></div></li>)}</ol> : <p className="vl-admin-shipment-muted">No shipment events have been recorded.</p>}
+              {shipment.events?.length ? <ol>{shipment.events.map((event, index) => <li key={String(event.eventId ?? index)}><span className="vl-admin-shipment-event-dot"><CheckCircle2 size={14} /></span><div><strong>{readable(event.eventType)}</strong><p>{text(event.summary)}</p><small>{formatDate(event.occurredAt)} · {text((event.actor as RecordValue | undefined)?.type)}: {text((event.actor as RecordValue | undefined)?.id)}</small>{Array.isArray(event.evidenceRefs) && event.evidenceRefs.length > 0 && <small>Evidence references: {event.evidenceRefs.map((ref) => typeof ref === "string" ? ref : JSON.stringify(ref)).join(", ")}</small>}</div></li>)}</ol> : <p className="vl-admin-shipment-muted">No shipment events have been recorded.</p>}
             </section>
           </>
         )}
