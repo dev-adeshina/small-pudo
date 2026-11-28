@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ shipmentId: string }> };
 type Row = Record<string, unknown>;
-const categories = ["contact_details", "address_details", "parcel_details", "supporting_information", "other"];
+const categories = ["missing_information", "contact_details", "address_details", "parcel_details", "supporting_information", "other"];
 
 function assertEnvironment(projectId: string) {
   if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== projectId) {
