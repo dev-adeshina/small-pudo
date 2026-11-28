@@ -289,7 +289,7 @@ export default function AdminShipmentDetailPage() {
             {actionError && <div className="vl-admin-shipment-alert" role="alert">{actionError}</div>}
 
             <section className="vl-admin-shipment-action-bar">
-              <div><strong>Review status</strong><p>{shipment.status === "Submitted" ? "This shipment is awaiting its initial Admin review." : shipment.status === "Under Review" ? "Review has started. The shipment is ready for the quotation workflow milestone." : "Review actions are controlled by the current shipment lifecycle state."}</p></div>
+              <div><strong>Review status</strong><p>{shipment.status === "Submitted" ? "This shipment is awaiting its initial Admin review." : shipment.status === "Under Review" ? "Review is in progress. Completing review does not establish service eligibility; a separate M5.3 eligibility and approved-pricing gate must pass before a quotation can be issued." : "Review actions are controlled by the current shipment lifecycle state."}</p></div>
               {shipment.status === "Submitted" && <Button onClick={() => void startReview()} loading={startingReview}>Start shipment review</Button>}
               {shipment.status === "Under Review" && <StatusBadge label="In review" tone="warning" />}
             </section>
