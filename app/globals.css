@@ -7623,3 +7623,475 @@ footer {
     width: 12px;
   }
 }
+
+
+
+/* Phase 4 customer shipment booking — refined, responsive form */
+.shipment-booking-shell {
+  max-width: 1120px;
+}
+.shipment-booking-shell .shipment-heading {
+  max-width: 820px;
+}
+.shipment-booking-form {
+  display: grid;
+  gap: 0;
+  overflow: visible;
+  padding: 0;
+  border: 1px solid #e4e8e6;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 55px rgba(20, 38, 35, .055);
+}
+.shipment-section {
+  min-width: 0;
+  padding: 28px 30px 30px;
+  border-bottom: 1px solid #e9edeb;
+}
+.shipment-section:last-of-type {
+  border-bottom: 0;
+}
+.shipment-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 21px;
+}
+.shipment-section-heading > svg {
+  flex: 0 0 auto;
+  color: #9b791d;
+}
+.shipment-section-heading h2 {
+  margin: 6px 0 5px;
+  color: #152d31;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.12rem, 2vw, 1.42rem);
+  letter-spacing: -.035em;
+}
+.shipment-section-heading p {
+  max-width: 650px;
+  margin: 0;
+  color: #77817e;
+  font-size: .82rem;
+  line-height: 1.55;
+}
+.shipment-service-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.shipment-service-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 190px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 17px 15px 14px;
+  border: 1px solid #e1e7e4;
+  border-radius: 15px;
+  background: #fbfcfb;
+  color: #1b3033;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.shipment-service-card:hover {
+  border-color: #c7b16d;
+  background: #fffefa;
+  transform: translateY(-2px);
+}
+.shipment-service-card.is-selected {
+  border-color: #c49b2e;
+  background: linear-gradient(150deg, #fffdf4, #fff);
+  box-shadow: 0 0 0 2px rgba(196, 155, 46, .14), 0 10px 25px rgba(34, 43, 30, .05);
+}
+.shipment-service-index {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f0f2ed;
+  color: #66736c;
+  font-size: .68rem;
+  font-weight: 800;
+}
+.shipment-service-card.is-selected .shipment-service-index {
+  background: #f4e9c3;
+  color: #725717;
+}
+.shipment-service-card > strong {
+  font-size: .9rem;
+  line-height: 1.3;
+}
+.shipment-service-card > span:not(.shipment-service-index) {
+  color: #75817d;
+  font-size: .73rem;
+  line-height: 1.5;
+}
+.shipment-service-card > small {
+  display: grid;
+  gap: 3px;
+  margin-top: auto;
+  color: #64716b;
+  font-size: .67rem;
+  line-height: 1.45;
+}
+.shipment-service-card > small b {
+  display: inline;
+  margin-right: 3px;
+  color: #9b791d;
+  font-size: .58rem;
+  letter-spacing: .08em;
+}
+.shipment-service-card > i {
+  align-self: stretch;
+  padding-top: 9px;
+  border-top: 1px solid #ecefeb;
+  color: #6e7771;
+  font-size: .68rem;
+  font-style: normal;
+  font-weight: 750;
+}
+.shipment-service-card.is-selected > i {
+  color: #7b5d13;
+}
+.shipment-people-grid,
+.shipment-endpoint-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.shipment-person-card,
+.shipment-endpoint-card {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  padding: 19px;
+  border: 1px solid #e6ebe8;
+  border-radius: 16px;
+  background: #fcfdfc;
+}
+.shipment-person-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 2px;
+}
+.shipment-person-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: #f2efdf;
+  color: #78601d;
+}
+.shipment-person-heading strong,
+.shipment-person-heading small {
+  display: block;
+}
+.shipment-person-heading strong {
+  color: #203438;
+  font-size: .9rem;
+}
+.shipment-person-heading small {
+  margin-top: 3px;
+  color: #87918d;
+  font-size: .7rem;
+}
+.shipment-field {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  color: #35484a;
+  font-size: .77rem;
+  font-weight: 700;
+}
+.shipment-field > span {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.shipment-field > span small {
+  color: #929a96;
+  font-size: .68rem;
+  font-weight: 500;
+}
+.shipment-booking-form .shipment-field input,
+.shipment-booking-form .shipment-field select,
+.shipment-booking-form .shipment-field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 45px;
+  padding: 10px 12px;
+  border: 1px solid #dfe6e2;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #203438;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 450;
+  box-shadow: none;
+}
+.shipment-booking-form .shipment-field textarea {
+  min-height: 105px;
+  resize: vertical;
+}
+.shipment-booking-form .shipment-field input:focus,
+.shipment-booking-form .shipment-field select:focus,
+.shipment-booking-form .shipment-field textarea:focus {
+  border-color: #b99a42;
+  box-shadow: 0 0 0 3px rgba(185, 154, 66, .12);
+}
+.shipment-booking-form .shipment-field input::placeholder,
+.shipment-booking-form .shipment-field textarea::placeholder {
+  color: #a0aaa5;
+  font-size: .78rem;
+}
+.shipment-field > small {
+  color: #87918d;
+  font-size: .67rem;
+  font-weight: 450;
+  line-height: 1.45;
+}
+.shipment-endpoint-heading {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid #e9eeeb;
+}
+.shipment-endpoint-heading > span {
+  color: #9a7a27;
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .13em;
+}
+.shipment-endpoint-heading > strong {
+  color: #203438;
+  font-size: .88rem;
+}
+.shipment-booking-form .vl-location-field:not(.vl-location-field--landing) {
+  margin-top: 1px;
+}
+.shipment-booking-form .vl-location-confirmed {
+  color: #34704b;
+}
+.shipment-no-pudo,
+.shipment-inline-note,
+.shipment-loading-note {
+  margin: 0;
+  color: #78847e;
+  font-size: .75rem;
+  line-height: 1.55;
+}
+.shipment-no-pudo {
+  padding: 10px 12px;
+  border: 1px solid #f0e1c2;
+  border-radius: 9px;
+  background: #fffaf0;
+  color: #886a2d;
+}
+.shipment-inline-note {
+  margin-top: 16px;
+}
+.shipment-inline-note a {
+  color: #725817;
+  font-weight: 750;
+  text-decoration: underline;
+}
+.shipment-parcel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.shipment-field-full {
+  margin-top: 17px;
+}
+.shipment-input-unit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 74px;
+  gap: 7px;
+}
+.shipment-measurements-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 23px 0 13px;
+}
+.shipment-measurements-heading strong {
+  color: #263a3d;
+  font-size: .84rem;
+}
+.shipment-measurements-heading span {
+  color: #87918d;
+  font-size: .72rem;
+}
+.shipment-dimensions-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.shipment-submit-row {
+  justify-content: flex-start;
+  padding: 22px 30px 26px;
+  border-top: 1px solid #e9edeb;
+  background: #fcfdfc;
+  border-radius: 0 0 22px 22px;
+}
+.shipment-confirmation {
+  border: 1px solid #dce9df;
+  border-radius: 18px;
+}
+.shipment-booking-form .vl-location-field--landing .vl-location-suggestions {
+  top: 69px;
+  border-radius: 0;
+}
+.shipment-booking-form .vl-location-field--landing .vl-location-suggestions button {
+  border-radius: 0;
+}
+@media (max-width: 980px) {
+  .shipment-service-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .shipment-section {
+    padding: 23px 20px;
+  }
+  .shipment-people-grid,
+  .shipment-endpoint-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shipment-submit-row {
+    padding: 20px;
+  }
+}
+@media (max-width: 520px) {
+  .shipment-service-grid,
+  .shipment-parcel-grid,
+  .shipment-dimensions-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shipment-service-card {
+    min-height: 155px;
+  }
+  .shipment-person-card,
+  .shipment-endpoint-card {
+    padding: 15px;
+  }
+  .shipment-section-heading {
+    gap: 10px;
+  }
+  .shipment-section-heading > svg {
+    width: 19px;
+  }
+  .shipment-submit-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .shipment-submit-row > * {
+    justify-content: center;
+  }
+}
+
+/* The landing page keeps its original compact two-column city selector. */
+.vl-location-field--landing {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.vl-location-field--landing .vl-location-city-label {
+  display: grid;
+  gap: 7px;
+  color: #344247;
+  font-size: 11px;
+  font-weight: 750;
+}
+.vl-location-field--landing .vl-location-input-wrap {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #dbe2df;
+  background: #fff;
+  padding: 0 11px;
+}
+.vl-location-field--landing .vl-location-input-wrap:focus-within {
+  border-color: #ad841d;
+  box-shadow: 0 0 0 2px #f4bd2833;
+}
+.vl-location-field--landing .vl-location-input-wrap > svg {
+  position: static;
+  flex: 0 0 auto;
+  color: #a47b16;
+}
+.vl-location-field--landing .vl-location-input-wrap input {
+  height: 40px !important;
+  min-height: 0;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  outline: 0 !important;
+}
+.vl-location-field--landing .vl-location-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.vl-location-field--landing .vl-location-meta label {
+  display: grid;
+  gap: 5px;
+  color: #7b8782;
+  font-size: 10px;
+  font-weight: 700;
+}
+.vl-location-field--landing .vl-location-meta input {
+  height: 36px !important;
+  min-height: 0;
+  padding: 0 10px !important;
+  border: 1px solid #dbe2df !important;
+  border-radius: 2px;
+  background: #f4f6f3 !important;
+  color: #66736e !important;
+  font-size: 10px !important;
+}
+.vl-location-field--landing .vl-location-suggestions {
+  top: 69px;
+  left: 0;
+  right: 0;
+  width: auto;
+  max-height: 235px;
+  border: 1px solid #dbe2df;
+  border-radius: 0;
+  box-shadow: 0 12px 28px #17282d1c;
+}
+.vl-location-field--landing .vl-location-suggestions button {
+  min-height: 0;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 1px solid #edf0ed;
+  border-radius: 0;
+  background: #fff;
+}
+.vl-location-field--landing .vl-location-suggestions button:hover {
+  background: #f8f5e9;
+}
+.vl-location-field--landing .vl-location-suggestions button strong {
+  color: #26383b;
+  font-size: 12px;
+}
+.vl-location-field--landing .vl-location-suggestions button > span {
+  color: #7d8985;
+  font-size: 10px;
+  text-align: right;
+}
+.vl-location-field--landing .vl-location-confirmed {
+  color: #527a58;
+  font-size: 9px;
+}
