@@ -51,7 +51,6 @@ type StoreOrder = {
 
 const plannedAreas = [
   { title: "Customers", description: "Customer profiles, shipment history and authorised account details.", icon: Users },
-  { title: "Shipments", description: "Review and manage shipment requests across all approved channels.", icon: Package },
   { title: "Bookings", description: "Confirmed shipment bookings and their payment and fulfilment state.", icon: CalendarCheck },
   { title: "Transactions", description: "Store and shipment payment records, provider references and outcomes.", icon: Receipt },
   { title: "PUDO network", description: "Partner locations, verification, station personnel and operational readiness.", icon: MapPinned },
@@ -335,10 +334,11 @@ export default function AdminDashboard() {
               <div className="vl-admin-section-heading">
                 <div>
                   <span className="vl-admin-section-label">QUICK ACCESS</span>
-                  <h2>Store management</h2>
+                  <h2>Shipment &amp; store management</h2>
                 </div>
               </div>
               <div className="vl-admin-quick-links">
+                <Link href="/admin/shipments"><Package size={17} /><span>Review customer shipments</span><ArrowUpRight size={15} /></Link>
                 <Link href="/admin/orders"><ShoppingBag size={17} /><span>Manage store orders</span><ArrowUpRight size={15} /></Link>
                 <Link href="/admin/products"><Package size={17} /><span>Manage products</span><ArrowUpRight size={15} /></Link>
                 <Link href="/admin/categories"><Tags size={17} /><span>Manage categories</span><ArrowUpRight size={15} /></Link>
