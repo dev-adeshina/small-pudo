@@ -13,6 +13,7 @@ import { customerWorkspaceNavigation } from "@/components/design-system/workspac
 import { Button } from "@/components/design-system/Button";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
+import { CustomerIssuePanel } from "@/components/shipment/CustomerIssuePanel";
 
 type ShipmentDetail = {
   shipmentId: string; shipmentReference: string; serviceType: string; status: string;
@@ -116,6 +117,7 @@ export default function CustomerShipmentDetailPage() {
             {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
             {paymentError && <p className="customer-error" role="alert">{paymentError}</p>}
           </section>}
+          <CustomerIssuePanel shipmentId={shipmentId} user={user} mode="customer" />
           <section className="customer-panel shipment-detail-card shipment-detail-endpoints"><div className="customer-panel-heading"><div><span className="section-label">01 / ROUTE</span><h2>Shipment endpoints</h2></div><MapPin size={22}/></div>
             <p><strong>Origin:</strong> {endpoint(shipment.origin)}</p><p><strong>Destination:</strong> {endpoint(shipment.destination)}</p>
           </section>
