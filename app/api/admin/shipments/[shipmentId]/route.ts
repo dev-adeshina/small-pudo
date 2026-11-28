@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
@@ -147,12 +147,24 @@ export async function PATCH(request: Request, context: RouteContext) {
     const root = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const occurredAt = new Date().toISOString();
-    const eventId = randomUUID();
-    const idempotencyKey = request.headers.get("idempotency-key")?.trim() || randomUUID();
+    const suppliedKey = request.headers.get("idempotency-key")?.trim();
+    if (suppliedKey && (suppliedKey.length > 160 || /[\\r\\n]/.test(suppliedKey))) {
+      return NextResponse.json({ error: "The idempotency key is invalid." }, { status: 400 });
+    }
+    const idempotencyKey = suppliedKey || randomUUID();
+    const eventId = createHash("sha256")
+      .update(`admin-review:${authorization.uid}:${shipmentId}:${idempotencyKey}`)
+      .digest("hex");
+    const eventRef = shipmentRef.collection("events").doc(eventId);
 
-    await shipmentRuntime.db.runTransaction(async (transaction) => {
-      const snapshot = await transaction.get(shipmentRef);
+    const alreadyApplied = await shipmentRuntime.db.runTransaction(async (transaction) => {
+      const [snapshot, existingEvent] = await Promise.all([
+        transaction.get(shipmentRef),
+        transaction.get(eventRef),
+      ]);
       if (!snapshot.exists) throw new Error("SHIPMENT_NOT_FOUND");
+      if (existingEvent.exists) return true;
+
       const shipment = snapshot.data() ?? {};
       if (shipment.status !== "Submitted") throw new Error("REVIEW_NOT_ALLOWED");
 
@@ -163,7 +175,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         updatedAt: occurredAt,
       });
 
-      transaction.create(shipmentRef.collection("events").doc(eventId), {
+      transaction.create(eventRef, {
         eventId,
         shipmentId,
         eventType: "shipment_review_started",
@@ -174,7 +186,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         evidenceRefs: [],
         idempotencyKey,
       });
-
+      return false;
     });
 
     return NextResponse.json({
@@ -182,6 +194,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       shipmentId,
       status: "Under Review",
       reviewStartedAt: occurredAt,
+      alreadyApplied,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
