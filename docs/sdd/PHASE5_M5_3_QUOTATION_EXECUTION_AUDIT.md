@@ -241,3 +241,11 @@ The quote revision contract now independently validates the captured authority b
 Minor-unit itemized totals are summed with integer-safe arithmetic in the authority snapshot validator to avoid JavaScript floating-point precision loss. The contract remains backward-readable for historical revisions without an authority snapshot, while the canonical issue command requires one for every new issue operation.
 
 Focused tests cover direct quote-revision contract rejection of altered inputs and itemization. All new tests remain pending local execution.
+
+## 17. Completed Admin review authority binding
+
+The immutable quote authority snapshot now also requires the latest completed Admin review decision, reviewer identity/time, zero unresolved review flags and the attributable references for resolved flags. The canonical issue command rejects snapshots without that completed-review state and no longer permits issuance from the initial `Submitted` lifecycle state.
+
+This preserves the separation between shipment review and commercial approval: review completion is necessary but does not substitute for DEC-047, approved pricing, DEC-048 terms or the independent minor-unit allocation approval. The review snapshot is an audit record, not a price authority.
+
+Focused tests cover missing/incomplete review decisions and non-zero unresolved flags. These tests have not yet been run locally.
