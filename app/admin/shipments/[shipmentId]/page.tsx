@@ -431,7 +431,7 @@ export default function AdminShipmentDetailPage() {
                     const pricing = snapshot.pricing && typeof snapshot.pricing === "object" ? snapshot.pricing as RecordValue : {};
                     return <p key={String(snapshot.snapshotId ?? index)}>
                       {text(route.provider, "Google Maps")} · {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
-                      <small>DEC-047 route evidence: commercialRouteDistanceEvidence/{text(snapshot.snapshotId)}</small>
+                      <small>Immutable GeoMap pricing snapshot: roadRouteSnapshots/{text(snapshot.snapshotId)}. This is pricing provenance only, not DEC-047 approval.</small>
                     </p>;
                   })}
                 </div> : null}
