@@ -396,6 +396,9 @@ export default function AdminShipmentDetailPage() {
                   <p>Pricing version: {text(shipment.quotationPreflight.pricing.pricingDefinitionId)} / {text(shipment.quotationPreflight.pricing.pricingVersionId)} (v{text(shipment.quotationPreflight.pricing.pricingVersionNumber)})</p>
                   <p>Currency: {text(shipment.quotationPreflight.pricing.currency)} · Rounded total preview: {text(shipment.quotationPreflight.pricing.roundedTotal)} · Unrounded total: {text(shipment.quotationPreflight.pricing.unroundedTotal)}</p>
                   <p>Approved quote validity: {text(shipment.quotationPreflight.pricing.quoteValidityMinutes)} minutes · Physical handover window: {text(shipment.quotationPreflight.pricing.handoverWindowMinutes)} minutes</p>
+                  <p>Rounding: {readable(text(shipment.quotationPreflight.pricing.roundingMode))} · {text(shipment.quotationPreflight.pricing.decimalPlaces)} decimal places · total only</p>
+                  <p>Tax: {readable(text(shipment.quotationPreflight.pricing.taxTreatment))} · Surcharge: {readable(text(shipment.quotationPreflight.pricing.surchargeTreatment))} · Discount: {readable(text(shipment.quotationPreflight.pricing.discountTreatment))} · Fees: {readable(text(shipment.quotationPreflight.pricing.feeTreatment))}</p>
+                  <p>Terms approver: {text(shipment.quotationPreflight.pricing.termsApprovedBy)} · Approved: {text(shipment.quotationPreflight.pricing.termsApprovedAt)}</p>
                   {Array.isArray(shipment.quotationPreflight.pricing.components) ? <ul>
                     {(shipment.quotationPreflight.pricing.components as RecordValue[]).map((component, index) => <li key={index}>
                       {text(component.label)}: {text(component.unroundedAmount)} {text(component.unit)}
