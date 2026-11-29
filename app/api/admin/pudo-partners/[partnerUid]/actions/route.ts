@@ -64,7 +64,7 @@ export async function POST(request: Request, context: { params: Promise<{ partne
         if (previousStatus !== "approved") throw new Error("Only an approved partner account can be suspended.");
         nextStatus = "suspended";
       } else if (action === "revoke") {
-        if (!["approved", "suspended"].includes(previousStatus)) throw new Error("Only an approved or suspended partner account can be revoked.");
+        if (!["pending", "approved", "suspended"].includes(previousStatus)) throw new Error("Only a pending, approved or suspended partner account can be revoked.");
         nextStatus = "revoked";
       } else if (action === "reinstate") {
         if (previousStatus !== "suspended") throw new Error("Only a suspended partner account can be reinstated.");
