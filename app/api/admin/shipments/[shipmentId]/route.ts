@@ -140,7 +140,7 @@ export async function GET(request: Request, context: RouteContext) {
             status: "blocked",
             blockers: ["No current approved DEC-048 commercial terms are bound to a currently published pricing version for this service."],
           };
-        } else if (parcels.length !== 1) {
+        } else if (parcelSnapshot.docs.length !== 1) {
           pricingPreview = {
             status: "blocked",
             blockers: ["Pricing preview requires exactly one canonical parcel record."],
@@ -152,7 +152,7 @@ export async function GET(request: Request, context: RouteContext) {
           if (configuration.serviceCode !== requestedServiceCode) {
             throw new TypeError("The approved pricing configuration does not match the customer's requested service level.");
           }
-          const parcel = parcels[0];
+          const parcel = parcelSnapshot.docs[0].data() as RecordValue;
           const createdBy = shipment.createdBy && typeof shipment.createdBy === "object"
             ? shipment.createdBy as RecordValue
             : {};
