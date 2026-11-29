@@ -119,18 +119,27 @@ export async function GET(
       };
     }));
 
-    const history = [
-      ...actionSnapshot.docs.map((doc) => ({ id: doc.id, type: "account_action", ...doc.data() })),
-      ...reportSnapshot.docs.map((doc) => ({ id: doc.id, type: "report", ...doc.data() })),
-    ].map((entry) => ({
-      id: entry.id,
-      type: entry.type,
-      action: typeof entry.action === "string" ? entry.action : entry.type,
-      previousStatus: typeof entry.previousStatus === "string" ? entry.previousStatus : null,
-      newStatus: typeof entry.newStatus === "string" ? entry.newStatus : null,
-      reason: typeof entry.reason === "string" ? entry.reason : "",
-      actorUid: typeof entry.actorUid === "string" ? entry.actorUid : null,
-      createdAt: timestamp(entry.createdAt),
+    const historyEntries = [
+      ...actionSnapshot.docs.map((doc) => ({
+        id: doc.id,
+        type: "account_action",
+        data: doc.data() as Record<string, unknown>,
+      })),
+      ...reportSnapshot.docs.map((doc) => ({
+        id: doc.id,
+        type: "report",
+        data: doc.data() as Record<string, unknown>,
+      })),
+    ];
+    const history = historyEntries.map(({ id, type, data }) => ({
+      id,
+      type,
+      action: typeof data.action === "string" ? data.action : type,
+      previousStatus: typeof data.previousStatus === "string" ? data.previousStatus : null,
+      newStatus: typeof data.newStatus === "string" ? data.newStatus : null,
+      reason: typeof data.reason === "string" ? data.reason : "",
+      actorUid: typeof data.actorUid === "string" ? data.actorUid : null,
+      createdAt: timestamp(data.createdAt),
     }));
 
     const ninLast4 = typeof account.ninLast4 === "string" && /^\d{4}$/.test(account.ninLast4)
