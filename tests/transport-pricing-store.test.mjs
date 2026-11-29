@@ -5,10 +5,18 @@ import { createTransportPricingStore } from "../lib/server/transport-pricing-sto
 
 function fakeFirestore(seed = {}) {
   const records = new Map(Object.entries(seed));
+  let generatedId = 0;
   const ref = path => ({
     path,
     id: path.split("/").at(-1),
-    collection(name) { return { doc: id => ref(path + "/" + id) }; },
+    collection(name) {
+      return {
+        doc(id) {
+          const documentId = id ?? `generated-version-${++generatedId}`;
+          return ref(path + "/" + name + "/" + documentId);
+        },
+      };
+    },
     async get() {
       const value = records.get(path);
       return { exists: value !== undefined, id: path.split("/").at(-1), data: () => value };
