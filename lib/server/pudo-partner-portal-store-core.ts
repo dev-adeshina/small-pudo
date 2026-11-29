@@ -89,6 +89,7 @@ export function createPudoPartnerPortalStore({
   const applications = db.collection("pudoPartnerApplications");
   const locations = db.collection("pudoLocations");
   const verifications = db.collection("pudoLocationVerifications");
+  const activations = db.collection("pudoLocationActivations");
 
   async function requirePartner(uid: string) {
     assertUid(uid);
@@ -261,18 +262,26 @@ export function createPudoPartnerPortalStore({
       const snapshot = await applications.where("partnerUid", "==", uid).limit(100).get();
       const rows = await Promise.all(snapshot.docs.map(async (doc) => {
         const data = doc.data();
-        const verification = await verifications.doc(doc.id).get();
+        const [verification, location, activation] = await Promise.all([
+          verifications.doc(doc.id).get(),
+          locations.doc(doc.id).get(),
+          activations.doc(doc.id).get(),
+        ]);
         const verificationData = verification.exists ? verification.data()! : null;
+        const locationData = location.exists ? location.data()! : null;
+        const activationData = activation.exists ? activation.data()! : null;
         return {
           locationId: doc.id,
-          locationName: (await locations.doc(doc.id).get()).data()?.name ?? "",
+          locationName: locationData?.name ?? "",
           businessName: data.businessName,
           status: verificationData?.status ?? data.status ?? "submitted",
+          lifecycle: locationData?.lifecycle ?? "submitted",
+          operationalStatus: activationData?.status ?? "not_activated",
           decisionReason: verificationData?.status === "clarification_required"
             ? verificationData.decisionReason ?? ""
             : "",
           createdAt: data.createdAt,
-          updatedAt: verificationData?.updatedAt ?? data.updatedAt,
+          updatedAt: verificationData?.updatedAt ?? activationData?.updatedAt ?? data.updatedAt,
         };
       }));
       const timestamp = (value: unknown): number => {
