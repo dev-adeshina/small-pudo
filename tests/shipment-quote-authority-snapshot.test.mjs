@@ -36,7 +36,7 @@ function validSnapshot() {
       approvalReferences: ["commercialMoneyAllocationApprovals/approval-1"],
     },
     inputs: [{
-      key: "parcel.weight", source: "parcel.declared.weight", value: 2,
+      key: "parcelWeight", source: "parcel.declared.weight", value: 2,
       unit: "kg", provenanceReferences: ["shipments/s1/parcels/p1"],
       recordedAt: "2026-11-29T09:00:00Z", recordedBy: "customer-1",
     }],
@@ -116,6 +116,23 @@ test("quote authority snapshot requires an independently approved minor-unit all
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), money: { ...validSnapshot().money, approvedAt: "2026-11-29T12:00:00Z" },
   }), /must predate or coincide with quotation issuance/);
+});
+
+test("quote revision contract rejects calculation inputs or amounts outside the authority snapshot", () => {
+  const authoritySnapshot = createQuoteAuthoritySnapshot(validSnapshot());
+  const base = {
+    revisionId: "revision-1", revisionNumber: 1, shipmentId: "shipment-1",
+    currency: "NGN", lineItems: [{ code: "service", description: "Approved service charge", amountMinor: 100 }],
+    totalMinor: 100, pricingInputs: { parcelWeight: 2 }, pricingVersion: "pricing-version-4",
+    authoritySnapshot, issuedBy: { type: "admin", id: "admin-1" },
+    issuedAt: "2026-11-29T11:00:00Z", validUntil: "2026-11-29T12:00:00Z",
+  };
+  assert.throws(() => createQuoteRevisionContract({
+    ...base, pricingInputs: { parcelWeight: 3 },
+  }), /pricingInputs must match the captured trusted input values/);
+  assert.throws(() => createQuoteRevisionContract({
+    ...base, lineItems: [{ code: "other", description: "Unapproved", amountMinor: 100 }],
+  }), /lineItems must match the captured approved minor-unit allocation/);
 });
 
 test("canonical quote revision preserves the immutable authority snapshot", () => {
