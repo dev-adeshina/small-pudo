@@ -60,7 +60,7 @@ export async function POST(request: Request, context: Context) {
     if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
 
     const shipment = shipmentSnapshot.data() ?? {};
-    const parcelSnapshot = await db.collection("verilyLyftShipmentData").doc("v1").collection("parcels").where("shipmentId", "==", shipmentId).get();
+    const parcelSnapshot = await db.collection("verilyftShipmentData").doc("v1").collection("parcels").where("shipmentId", "==", shipmentId).get();
     const originId = endpointPudoId(shipment.origin);
     const destinationId = endpointPudoId(shipment.destination);
     if (!originId || !destinationId) {
