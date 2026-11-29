@@ -209,10 +209,22 @@ export async function POST(request: Request, context: Context) {
         const money = createStagingPayableMoney(charge.total);
         const preparedMoney = preparation.money as Row;
         const preparedTransport = preparation.transport as Row;
-        if (preparedMoney?.policyId !== money.policyId || preparedMoney?.policyVersion !== money.policyVersion ||
-            preparedMoney?.totalMinor !== money.totalMinor || preparedTransport?.routeSnapshotId !== routeDoc.id ||
+        const preparedEligibility = preparation.eligibility as Row;
+        const preparedReview = preparation.adminReview as Row;
+        const preparedEvidence = Array.isArray(preparedEligibility?.evidenceReferences) ? [...preparedEligibility.evidenceReferences].sort().join("|") : "";
+        const currentEvidence = [...eligibility.evidenceReferences].sort().join("|");
+        if (preparation.serviceCode !== shipment.serviceCode ||
+            JSON.stringify(preparation.origin) !== JSON.stringify(shipment.origin) ||
+            JSON.stringify(preparation.destination) !== JSON.stringify(shipment.destination) ||
+            preparedReview?.decisionId !== latestDecisionDoc.id ||
+            preparedEligibility?.decisionId !== eligibility.recordId ||
+            preparedEvidence !== currentEvidence ||
+            preparedMoney?.policyId !== money.policyId || preparedMoney?.policyVersion !== money.policyVersion ||
+            preparedMoney?.currency !== money.currency || preparedMoney?.decimalPlaces !== money.decimalPlaces ||
+            preparedMoney?.rounding !== money.rounding || preparedMoney?.totalMinor !== money.totalMinor ||
+            preparedTransport?.routeSnapshotId !== routeDoc.id ||
             preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total) {
-          throw Object.assign(new Error("The preparation no longer matches the current verified calculation. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
+          throw Object.assign(new Error("The preparation no longer matches the current shipment, review, DEC-047, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
         }
 
         const resolvedFlagReferences = [...resolvedFlags.entries()].map(([flagId, resolution]) =>
