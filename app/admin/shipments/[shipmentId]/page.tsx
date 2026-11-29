@@ -47,6 +47,7 @@ type ShipmentDetail = RecordValue & {
     parcelCount: number;
     openReviewFlagCount: number;
     checks: Record<string, string>;
+    pricing?: RecordValue;
     eligibility?: {
       status: string;
       outcome: string;
@@ -387,6 +388,30 @@ export default function AdminShipmentDetailPage() {
                 {shipment.quotationPreflight.eligibility.recordId ? <small>Decision record: {shipment.quotationPreflight.eligibility.recordId}</small> : null}
                 {shipment.quotationPreflight.eligibility.evidenceReferences.length ? <p>Decision evidence: {shipment.quotationPreflight.eligibility.evidenceReferences.join(", ")}</p> : <p>No current decision evidence references were returned.</p>}
                 {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
+              </div> : null}
+              {shipment.quotationPreflight?.pricing ? <div className="vl-admin-shipment-parcel">
+                <strong>Approved pricing preparation — preview only</strong>
+                <p>Status: {readable(text(shipment.quotationPreflight.pricing.status, "blocked"))}</p>
+                {shipment.quotationPreflight.pricing.status === "ready_for_commercial_review" ? <>
+                  <p>Pricing version: {text(shipment.quotationPreflight.pricing.pricingDefinitionId)} / {text(shipment.quotationPreflight.pricing.pricingVersionId)} (v{text(shipment.quotationPreflight.pricing.pricingVersionNumber)})</p>
+                  <p>Currency: {text(shipment.quotationPreflight.pricing.currency)} · Rounded total preview: {text(shipment.quotationPreflight.pricing.roundedTotal)} · Unrounded total: {text(shipment.quotationPreflight.pricing.unroundedTotal)}</p>
+                  <p>Approved quote validity: {text(shipment.quotationPreflight.pricing.quoteValidityMinutes)} minutes · Physical handover window: {text(shipment.quotationPreflight.pricing.handoverWindowMinutes)} minutes</p>
+                  {Array.isArray(shipment.quotationPreflight.pricing.components) ? <ul>
+                    {(shipment.quotationPreflight.pricing.components as RecordValue[]).map((component, index) => <li key={index}>
+                      {text(component.label)}: {text(component.unroundedAmount)} {text(component.unit)}
+                    </li>)}
+                  </ul> : null}
+                  {Array.isArray(shipment.quotationPreflight.pricing.pricingInputs) ? <>
+                    <strong>Trusted pricing inputs</strong>
+                    <ul>{(shipment.quotationPreflight.pricing.pricingInputs as RecordValue[]).map((input, index) => <li key={index}>
+                      {text(input.key)}: {text(input.value, "missing")} {text(input.unit)} · source: {text(input.source, "not specified")}
+                    </li>)}</ul>
+                  </> : null}
+                </> : null}
+                {Array.isArray(shipment.quotationPreflight.pricing.blockers) && shipment.quotationPreflight.pricing.blockers.length ? <ul>
+                  {(shipment.quotationPreflight.pricing.blockers as string[]).map((blocker, index) => <li key={index}>{blocker}</li>)}
+                </ul> : null}
+                <p className="vl-admin-shipment-muted">This is a non-authoritative preparation preview, not an issued customer quote. No payment amount or customer commitment is created here.</p>
               </div> : null}
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
