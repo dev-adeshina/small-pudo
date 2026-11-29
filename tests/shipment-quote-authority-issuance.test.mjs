@@ -8,7 +8,7 @@ const issuedAt = "2026-11-29T11:00:00.000Z";
 function authoritySnapshot() {
   return createQuoteAuthoritySnapshot({
     serviceCode: "express",
-    origin: { type: "address", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "Origin" },
+    origin: { type: "pudo", pudoLocationId: "pudo-origin" },
     destination: { type: "pudo", pudoLocationId: "pudo-1" },
     review: {
       decisionId: "review-decision-1",
@@ -20,7 +20,7 @@ function authoritySnapshot() {
     },
     eligibility: {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
-      origin: { type: "address" }, destination: { type: "pudo", pudoLocationId: "pudo-1" },
+      origin: { type: "pudo", pudoLocationId: "pudo-origin" }, destination: { type: "pudo", pudoLocationId: "pudo-1" },
       approvedBy: "operations-1", approvedAt: "2026-11-29T09:00:00Z",
       validUntil: "2026-11-30T09:00:00Z", evidenceReferences: ["eligibility/decision-1"],
     },
@@ -34,7 +34,7 @@ function authoritySnapshot() {
       approvedAt: "2026-11-29T09:12:00Z",
     },
     money: {
-      currency: "NGN", totalMinor: 100,
+      currency: "NGN", decimalPlaces: 2, totalMinor: 100,
       lineItems: [{ code: "service", description: "Approved service charge", amountMinor: 100 }],
       allocationPolicyId: "minor-unit-allocation-policy-1",
       allocationPolicyVersion: "v1",
@@ -53,7 +53,7 @@ function authoritySnapshot() {
 function fixture() {
   const shipment = {
     serviceCode: "express", status: "Under Review", customerId: "customer-1",
-    origin: { type: "address", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "Origin" },
+    origin: { type: "pudo", pudoLocationId: "pudo-origin" },
     destination: { type: "pudo", pudoLocationId: "pudo-1" },
   };
   const records = new Map();
