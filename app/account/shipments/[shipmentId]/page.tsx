@@ -23,8 +23,24 @@ type ShipmentDetail = {
   events: Array<{ eventId: string; eventType: string; summary: string; occurredAt: string; visibility: string[] }>;
   documents: Array<{ documentId: string; documentType: string; version: number; generatedAt: string; access: string[] }>;
   paymentStatus?: string;
-  currentQuote?: { revisionId: string; revisionNumber: number; totalMinor: number; currency: string; validUntil: string; handoverDeadline?: string | null; lineItems: Array<{ code: string; description: string; amountMinor: number }> } | null;
+  currentQuote?: { revisionId: string; revisionNumber: number; totalMinor: number; currency: string; decimalPlaces: number | null; validUntil: string; handoverDeadline?: string | null; lineItems: Array<{ code: string; description: string; amountMinor: number }> } | null;
 };
+
+function money(amountMinor: number, currency: string, decimalPlaces: number | null) {
+  if (!Number.isSafeInteger(amountMinor) || decimalPlaces === null ||
+      !Number.isSafeInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 100) {
+    return `${currency} ${amountMinor} minor units`;
+  }
+  try {
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency", currency,
+      minimumFractionDigits: decimalPlaces,
+      maximumFractionDigits: decimalPlaces,
+    }).format(amountMinor / (10 ** decimalPlaces));
+  } catch {
+    return `${currency} ${amountMinor} minor units`;
+  }
+}
 
 function pretty(value: string) { return value.replace(/_/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()); }
 function date(value: string) {
@@ -111,10 +127,10 @@ export default function CustomerShipmentDetailPage() {
           <div className="shipment-heading"><span className="eyebrow">SHIPMENT TRACKING / {shipment.shipmentReference}</span><h1>{shipment.shipmentReference}</h1><p>{pretty(shipment.serviceType)} · Submitted {date(shipment.submittedAt || shipment.createdAt)}</p>
             <p><strong>Requested service level:</strong> {shipment.serviceCode ? pretty(shipment.serviceCode) : "Not recorded"} <span>· Availability and final confirmation are pending.</span></p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
           {shipment.currentQuote && <section className="customer-panel">
-            <div className="customer-panel-heading"><div><span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span><h2>{new Intl.NumberFormat("en-NG", { style: "currency", currency: shipment.currentQuote.currency }).format(shipment.currentQuote.totalMinor / 100)}</h2></div></div>
+            <div className="customer-panel-heading"><div><span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span><h2>{money(shipment.currentQuote.totalMinor, shipment.currentQuote.currency, shipment.currentQuote.decimalPlaces)}</h2></div></div>
             <p>Quote valid until {date(shipment.currentQuote.validUntil)}</p>
             <p>Physical handover deadline: {shipment.currentQuote.handoverDeadline ? date(shipment.currentQuote.handoverDeadline) : "Not recorded"}</p>
-            {shipment.currentQuote.lineItems?.map((line, index) => <p key={line.code + index}>{line.description}: {new Intl.NumberFormat("en-NG", { style: "currency", currency: shipment.currentQuote!.currency }).format(line.amountMinor / 100)}</p>)}
+            {shipment.currentQuote.lineItems?.map((line, index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, shipment.currentQuote!.currency, shipment.currentQuote!.decimalPlaces)}</p>)}
             {shipment.status === "Awaiting Payment" && <div className="shipment-form-actions"><Button loading={paymentBusy} onClick={() => void startPayment()}>Pay now</Button></div>}
             {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
             {paymentError && <p className="customer-error" role="alert">{paymentError}</p>}
