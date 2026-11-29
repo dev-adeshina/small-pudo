@@ -216,7 +216,7 @@ export default function PudoPartnerDashboard() {
     <WorkspaceShell
       workspaceName="VeriLyft"
       workspaceLabel="PUDO PARTNER"
-      navigation={navigation}
+      navigation={profile.accountStatus === "approved" ? navigation : navigation.filter((item) => item.section === "WORKSPACE" || item.label === "Station profile")}
       topbarContent={<Button variant="outline" size="sm" leadingIcon={<LogOut size={15} />} onClick={handleSignOut} loading={signingOut}>Sign out</Button>}
       breadcrumbs={[{ label: "PUDO workspace" }, { label: "Overview" }]}
     >
@@ -229,7 +229,7 @@ export default function PudoPartnerDashboard() {
         />
 
         {error && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Something needs attention" description={error} /></div>}
-        {profile.accountStatus === "pending" && <div className="vl-pudo-alert"><FeedbackState variant="info" title="Awaiting Admin approval" description="You can complete your partner profile, but you cannot register PUDO locations or use partner operational functions until an Admin approves your account." /></div>}
+        {profile.accountStatus === "pending" && <div className="vl-pudo-alert"><FeedbackState variant="empty" title="Awaiting Admin approval" description="You can complete your partner profile, but you cannot register PUDO locations or use partner operational functions until an Admin approves your account." /></div>}
         {profile.accountStatus === "suspended" && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Partner account suspended" description="Partner operational access is disabled. Contact VeriLyft Admin for assistance." /></div>}
         {profile.accountStatus === "revoked" && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Partner approval revoked" description="Your partner account is no longer authorised to access PUDO onboarding or operational functions." /></div>}
         {profileNotice && <p className="vl-pudo-footnote" role="status">{profileNotice}</p>}
@@ -315,7 +315,7 @@ export default function PudoPartnerDashboard() {
           <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Shipments</h3><p>View only shipments assigned to your authorised station.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Receive and record parcels with mandatory photo evidence, condition and measurements.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>See pickup requests, customer addresses, schedules and responsible personnel.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
-          <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link></div></article>
+          <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p>{profile.accountStatus === "approved" ? <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link> : <span className="vl-pudo-coming">Available after Admin approval</span>}</div></article>
           <article className="vl-pudo-operation-card" id="assignments"><span className="vl-pudo-operation-icon"><CalendarClock size={19} /></span><div><h3>Assignments</h3><p>See who is assigned, the activity and the scheduled start and end times.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><ClipboardList size={19} /></span><div><h3>Recent activity</h3><p>Review station events and operational updates in chronological order.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
         </section>
