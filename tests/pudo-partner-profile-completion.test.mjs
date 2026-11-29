@@ -111,3 +111,37 @@ test("partner identity submission rejects another partner's selfie asset", async
     /Upload a valid partner selfie/,
   );
 });
+
+
+test("new partner registration starts pending Admin approval", async () => {
+  const { store, records } = makeStore();
+  records.delete(`pudoPartnerAccounts/${uid}`);
+  const result = await store.registerPartner(uid, "partner@example.test", {
+    businessName: "New Partner",
+    contactName: "Contact Person",
+    phone: "+2348000000000",
+  });
+  assert.equal(result.accountStatus, "pending");
+  assert.equal(records.get(`pudoPartnerAccounts/${uid}`).accountStatus, "pending");
+});
+
+test("pending partners may complete their profile but remain unapproved", async () => {
+  const { store, records } = makeStore({ accountStatus: "pending" });
+  const result = await store.completePartnerProfile(uid, { legalName: "Test Legal Name", nin, selfiePublicId });
+  assert.equal(result.profileCompletionStatus, "complete");
+  assert.equal(records.get(`pudoPartnerAccounts/${uid}`).accountStatus, "pending");
+});
+
+test("pending partner cannot submit a PUDO location application", async () => {
+  const { store } = makeStore({ accountStatus: "pending", profileCompletionStatus: "complete" });
+  await assert.rejects(
+    store.createApplication(uid, {
+      locationName: "Test Station",
+      address: "Test address",
+      latitude: 6.5,
+      longitude: 3.3,
+      captureMethod: "manual",
+    }),
+    /pending Admin approval/,
+  );
+});
