@@ -12,6 +12,10 @@ export function createTransportPricingStore(db: Firestore) {
       if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
       return {
         ratePerKm: data.ratePerKm as number,
+        documentRatePerKm: data.documentRatePerKm as number,
+        parcelRatePerKm: data.parcelRatePerKm as number,
+        boxRatePerKm: data.boxRatePerKm as number,
+        weightRatePerKgPerKm: data.weightRatePerKgPerKm as number,
         collectionPudoFee: data.collectionPudoFee as number,
         deliveryPudoFee: data.deliveryPudoFee as number,
         versionId: data.versionId,
