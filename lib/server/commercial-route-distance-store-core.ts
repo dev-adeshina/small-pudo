@@ -231,11 +231,6 @@ export function createCommercialRouteDistanceStore({
         throw new TypeError("Unsupported route-distance measurement method.");
       }
 
-      let distance: { value: number; unit: string };
-      let source: string;
-      if (method !== "manual" && method !== "road_network") {
-        throw new TypeError("Only manual supporting evidence or provider-generated road-network evidence is supported in staging.");
-      }
       const distance = input.distance!;
       assertManualDistance(distance);
       assertSource(input.source);
