@@ -526,7 +526,7 @@ export default function AdminShipmentDetailPage() {
                 <strong>Quotation preparation</strong>
                 <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact provider-generated road-route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
                 <Button type="button" size="sm" onClick={() => void prepareQuotation()} loading={preparingQuotation}
-                  disabled={shipment.status !== "Under Review" || shipment.quotationPreflight?.checks.review !== "passed" || shipment.quotationPreflight?.checks.eligibility !== "passed" || !shipment.roadRouteSnapshots?.length}>
+                  disabled={!["Under Review", "Quoted"].includes(String(shipment.status)) || shipment.quotationPreflight?.checks.review !== "passed" || shipment.quotationPreflight?.checks.eligibility !== "passed" || !shipment.roadRouteSnapshots?.length}>
                   Prepare non-payable quotation
                 </Button>
                 {quotationPreparationError ? <p role="alert">{quotationPreparationError}</p> : null}
