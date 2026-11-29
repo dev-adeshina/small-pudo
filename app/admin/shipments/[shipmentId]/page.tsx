@@ -470,7 +470,7 @@ export default function AdminShipmentDetailPage() {
                     <strong>{text(parcel.description, `Parcel ${index + 1}`)}</strong>
                     <p>Quantity: {text(parcel.quantity, "1")} · Weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
                     <p>Dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
-                    <p>Declared value: {money(parcel.declaredValueMinor, parcel.currency)}</p>
+                    <p>Declared value: {money(parcel.declaredValueMinor, parcel.currency, null)}</p>
                     <p>Measurement review: {readable((parcel.measurementReview as RecordValue | undefined)?.status)}</p>
                   </article>;
                 }) : <p className="vl-admin-shipment-muted">No parcel records were found.</p>}
