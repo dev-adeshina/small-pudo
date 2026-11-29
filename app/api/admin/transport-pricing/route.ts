@@ -47,7 +47,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const access = await authorizedStore(request);
-  if (!access.authorization.ok || !access.store) return access.authorization.response;
+  if (!access.authorization.ok) return access.authorization.response;
+  if (!access.store) return NextResponse.json({ error: "Transport pricing is unavailable." }, { status: 503 });
   let body: any;
   try { body = await request.json(); } catch { return NextResponse.json({ error: "A valid profile action is required." }, { status: 400 }); }
   try {
