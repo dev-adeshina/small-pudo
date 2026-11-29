@@ -1,4 +1,4 @@
-import type { DocumentData, FieldValue, Firestore } from "firebase-admin/firestore";
+import type { DocumentData, DocumentReference, FieldValue, Firestore, Transaction } from "firebase-admin/firestore";
 
 export const PUDO_PERSONNEL_ROLES = [
   "bike_rider",
@@ -95,9 +95,9 @@ export function createPudoPersonnelStore({
   }
 
   async function assertCanManageInTransaction(
-    transaction: import("firebase-admin/firestore").Transaction,
+    transaction: Transaction,
     partnerUid: string,
-    locationRef: import("firebase-admin/firestore").DocumentReference,
+    locationRef: DocumentReference,
   ) {
     const [partner, location, activation] = await Promise.all([
       transaction.get(partners.doc(partnerUid)),
