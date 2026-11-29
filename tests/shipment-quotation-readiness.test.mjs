@@ -57,6 +57,18 @@ test("resolved flags and one explicit service level pass only their local checks
   assert.equal(result.checks.eligibility, "not_evaluated");
 });
 
+test("each DEC-046 service level is recognised without authorising quotation issuance", () => {
+  for (const serviceCode of ["standard", "express", "scheduled"]) {
+    const result = evaluateShipmentQuotationPreflight({
+      ...base,
+      shipment: { ...base.shipment, serviceCode },
+    });
+    assert.equal(result.serviceLevel, serviceCode);
+    assert.equal(result.checks.serviceLevel, "passed");
+    assert.equal(result.issuanceAllowed, false);
+  }
+});
+
 test("a shipment outside review cannot pass preflight", () => {
   const result = evaluateShipmentQuotationPreflight({
     ...base,
