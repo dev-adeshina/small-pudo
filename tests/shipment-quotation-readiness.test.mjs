@@ -108,14 +108,16 @@ test("canonical shipment maps all four endpoint combinations to exact DEC-047 en
   ];
 
   for (const item of cases) {
-    const mapped = buildShipmentEligibilityRequest({
-      serviceType: item.serviceType,
-      serviceCode: "express",
-      origin: item.origin,
-      destination: item.destination,
-    });
-    assert.equal(mapped.reason, null);
-    assert.deepEqual(mapped.request, { serviceCode: "express", ...item.expected });
+    for (const serviceCode of ["standard", "express", "scheduled"]) {
+      const mapped = buildShipmentEligibilityRequest({
+        serviceType: item.serviceType,
+        serviceCode,
+        origin: item.origin,
+        destination: item.destination,
+      });
+      assert.equal(mapped.reason, null);
+      assert.deepEqual(mapped.request, { serviceCode, ...item.expected });
+    }
   }
 });
 
