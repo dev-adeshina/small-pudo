@@ -280,3 +280,14 @@ The owner-run verification on ed8d8da found that the new address-endpoint author
 The same verification found one Admin shipment detail call site still using the old two-argument money formatter. It now passes no precision for parcel-declared value, which is displayed as raw minor units rather than assuming the quote's precision applies to a separate parcel value. The quotation and payment displays continue to use precision captured in the quote authority snapshot.
 
 These corrections have been pushed, but require another owner-run focused test, lint and production build before they can be considered verified.
+
+
+### Owner verification — 29 November 2026 (commit 5b110da)
+
+The owner pulled commit `5b110da15c30d4f67780f1577b75c8a3529d7ef4` and reported the following local results:
+
+- Focused quotation, authority-snapshot, readiness, shipment-contract and pricing-preview tests: **50 passed, 0 failed**.
+- ESLint: **passed**.
+- Optimized Next.js production build: **passed**, with 68 pages generated.
+
+This confirms the fixture corrections preserve the address-endpoint guard and the Admin detail money-formatting correction compiles. It does not verify live Firebase authority records or staging browser behaviour, and it does not close the outstanding canonical Admin issuance integration or missing independently approved money-allocation policy. The branch remains draft/unmerged.
