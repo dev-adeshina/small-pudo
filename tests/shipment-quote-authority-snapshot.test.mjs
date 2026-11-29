@@ -95,6 +95,17 @@ test("quote authority snapshot rejects non-positive or mismatched DEC-047 eligib
   }), /exact destination PUDO/);
 });
 
+test("quote authority snapshot blocks address endpoints until authoritative operational mapping exists", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(),
+    destination: { type: "address", country: "Nigeria", state: "Rivers", city: "Port Harcourt", addressDescription: "Customer-supplied destination" },
+    eligibility: {
+      ...validSnapshot().eligibility,
+      destination: { type: "address", country: "Nigeria", state: "Rivers", city: "Port Harcourt", addressDescription: "Customer-supplied destination" },
+    },
+  }), /cannot authorise address endpoints before approved address-to-operational-point mapping exists/);
+});
+
 test("quote authority snapshot requires pricing terms to bind to the exact approved version", () => {
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), terms: { ...validSnapshot().terms, pricingVersionId: "older-version" },
