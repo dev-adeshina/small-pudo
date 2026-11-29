@@ -235,8 +235,8 @@ export default function AdminPudoPartnersPage() {
       </div>
 
       {selfiePartner && (
-        <div role="presentation" onClick={() => setSelfiePartner(null)} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(12, 20, 32, .72)", display: "grid", placeItems: "center", padding: 24 }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="pudo-selfie-title" onClick={(event) => event.stopPropagation()} style={{ width: "min(100%, 520px)", maxHeight: "90vh", overflow: "auto", background: "white", borderRadius: 16, padding: 24 }}>
+        <div role="presentation" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(12, 20, 32, .72)", display: "grid", placeItems: "center", padding: 24 }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="pudo-selfie-title" style={{ width: "min(100%, 520px)", maxHeight: "90vh", overflow: "auto", background: "white", borderRadius: 16, padding: 24 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
               <div><span className="vl-admin-section-label">PRIVATE IDENTITY DOCUMENT</span><h2 id="pudo-selfie-title">{selfiePartner.legalName || selfiePartner.contactName}</h2><p>{selfiePartner.businessName}</p></div>
               <Button variant="ghost" size="sm" leadingIcon={<X size={16} />} onClick={() => setSelfiePartner(null)}>Close</Button>
