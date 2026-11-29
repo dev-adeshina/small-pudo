@@ -14,7 +14,7 @@ function response(data: unknown, status = 200) {
 
 export async function GET(request: Request, context: { params: Promise<{ partnerUid: string }> }) {
   const authorization = await authorizeAdminRequest(request);
-  if (!authorization.ok) return response({ error: authorization.error }, authorization.status);
+  if (!authorization.ok) return authorization.response;
   const { partnerUid } = await context.params;
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(partnerUid)) return response({ error: "A valid partner account is required." }, 400);
   try {
@@ -86,7 +86,7 @@ export async function POST(request: Request, context: { params: Promise<{ partne
       tx.create(auditRef, {
         partnerUid,
         action: action === "report" ? "partner_reported" : `partner_${action === "reinstate" ? "reinstated" : action === "approve" ? "approved" : action === "suspend" ? "suspended" : "revoked"}`,
-        previousStatus,
+        previousStatus: storedStatus,
         newStatus: nextStatus,
         reason: reason.trim(),
         actorUid: authorization.uid,
