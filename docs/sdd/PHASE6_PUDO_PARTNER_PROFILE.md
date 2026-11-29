@@ -66,7 +66,7 @@ Partner approval is not PUDO location activation. Location review, location acti
 - It displays business/contact details, submitted legal name, masked NIN, profile status, identity submission status, account status, report flag and registration date.
 - Raw NIN values and Cloudinary storage identifiers are never returned to the browser.
 - The Admin-only selfie endpoint validates the partner-owned private asset and creates a signed download URL expiring after five minutes.
-- Admin can approve, suspend, revoke, reinstate a suspended account, or report a partner. Each action requires a reason.
+- Admin can approve, suspend, revoke a pending/approved/suspended account, reinstate a suspended account, or report a partner. Each action requires a reason.
 - Account-action history is available from the Admin directory. Reports remain separate from account status.
 - Admin approval is not identity verification, partner authenticity, or PUDO location activation.
 
