@@ -41,7 +41,7 @@ export async function GET(request: Request, context: Context) {
     const shipment = await shipmentRef.get();
     if (!shipment.exists || shipment.data()?.customerId !== customer.uid) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
     const issueSnapshot = await shipmentRef.collection("customerIssues").orderBy("publishedAt", "asc").get();
-    const issues = await Promise.all(issueSnapshot.docs.map(async (doc: { id: string; data(): Row; ref: any }) => {
+    const issues = await Promise.all(issueSnapshot.docs.map(async (doc) => {
       const [responses, resolutions] = await Promise.all([
         doc.ref.collection("responses").orderBy("submittedAt", "asc").get(),
         doc.ref.collection("resolutions").orderBy("resolvedAt", "asc").get(),
@@ -88,7 +88,7 @@ export async function POST(request: Request, context: Context) {
     const responseRef = issueRef.collection("responses").doc(stableId("customer-issue-response", customer.uid, shipmentId, key));
     const eventRef = shipmentRef.collection("events").doc(stableId("customer-issue-response-event", customer.uid, shipmentId, key));
     const submittedAt = new Date().toISOString();
-    const result = await runtime.db.runTransaction(async (tx: any) => {
+    const result = await runtime.db.runTransaction(async (tx) => {
       const [shipment, issue, prior, resolutions] = await Promise.all([
         tx.get(shipmentRef), tx.get(issueRef), tx.get(responseRef),
         tx.get(issueRef.collection("resolutions").limit(1)),
