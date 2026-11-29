@@ -211,6 +211,8 @@ export async function GET(request: Request, context: RouteContext) {
             definition.source === "route.distance",
           );
           let routeEvidence: CommercialRouteDistanceEvidence | undefined;
+          let routeEvidenceReferences: string[] = [];
+          let routeEvidenceProvenance: RecordValue | null = null;
           if (usesRouteDistance &&
               eligibilityMapping.request?.originType === "pudo" &&
               eligibilityMapping.request.destinationType === "pudo") {
@@ -219,9 +221,38 @@ export async function GET(request: Request, context: RouteContext) {
               eligibilityMapping.request.destinationPudoLocationId!,
             );
             routeEvidence = usableRoute?.evidence as CommercialRouteDistanceEvidence | undefined;
+            if (usableRoute) {
+              routeEvidenceReferences = [
+                "commercialRouteDistanceEvidence/" + usableRoute.evidenceId,
+                "commercialRouteDistanceReviews/" + usableRoute.evidenceId,
+              ];
+              routeEvidenceProvenance = {
+                recordedBy: (usableRoute.evidence as unknown as RecordValue).recordedBy ?? null,
+                measuredOn: (usableRoute.evidence as unknown as RecordValue).measuredOn ?? null,
+                reviewBy: (usableRoute.review as RecordValue).reviewedBy ?? null,
+                validUntil: asIso((usableRoute.review as RecordValue).validUntil),
+              };
+            }
           }
           const routeValues = buildCommercialRoutePricingInputValues(configuration, routeEvidence);
           const pricingInputValues = { ...parcelValues, ...routeValues };
+          const inputProvenance: RecordValue = {};
+          for (const definition of configuration.inputs) {
+            if (typeof definition.source !== "string") continue;
+            if (definition.source.startsWith("parcel.")) {
+              inputProvenance[definition.key] = {
+                documentReferences: [parcelSnapshot.docs[0].ref.path],
+                recordedAt,
+                recordedBy,
+                source: declaredParcelInput.declared?.source ?? null,
+              };
+            } else if (definition.source === "route.distance" && routeEvidenceReferences.length) {
+              inputProvenance[definition.key] = {
+                documentReferences: routeEvidenceReferences,
+                ...routeEvidenceProvenance,
+              };
+            }
+          }
           const evaluation = evaluateCommercialPricing({
             definitionId: approvedTerms.pricingDefinitionId,
             versionId: approvedTerms.pricingVersionId,
@@ -235,6 +266,7 @@ export async function GET(request: Request, context: RouteContext) {
             evaluation,
             configuration,
             inputValues: pricingInputValues,
+            inputProvenance,
           }) as unknown as RecordValue;
         }
         }
