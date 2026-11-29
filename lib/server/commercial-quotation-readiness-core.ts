@@ -124,12 +124,13 @@ export function createCommercialQuotationReadinessStore({
     );
   }
 
-  async function isActivePudo(locationId: string): Promise<boolean> {
+  async function isActivePudo(locationId: string, transaction?: Transaction): Promise<boolean> {
     if (!ID.test(locationId)) return false;
-    const [candidate, activation] = await Promise.all([
-      locations.doc(locationId).get(),
-      activations.doc(locationId).get(),
-    ]);
+    const candidateRef = locations.doc(locationId);
+    const activationRef = activations.doc(locationId);
+    const [candidate, activation] = transaction
+      ? await Promise.all([transaction.get(candidateRef), transaction.get(activationRef)])
+      : await Promise.all([candidateRef.get(), activationRef.get()]);
     return candidate.exists && candidate.data()?.lifecycle === "active" &&
       activation.exists && activation.data()?.status === "active";
   }
@@ -932,13 +933,14 @@ export function createCommercialQuotationReadinessStore({
       destinationType: CommercialEndpointType;
       originPudoLocationId?: string;
       destinationPudoLocationId?: string;
-    }) {
+    }, transaction?: Transaction) {
       const { serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId } = input;
       if (!SERVICES.has(serviceCode) || !ENDPOINTS.has(originType) || !ENDPOINTS.has(destinationType)) {
         return { eligible: false as const, outcome: "pending_verification" as const, reason: "The requested service or endpoint combination is unsupported." };
       }
       if (originType === "address" || destinationType === "address") {
-        const addressRecord = await eligibility.doc(keyFor(serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId)).get();
+        const addressRef = eligibility.doc(keyFor(serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId));
+        const addressRecord = transaction ? await transaction.get(addressRef) : await addressRef.get();
         const addressData = addressRecord.data();
         if (addressRecord.exists && (
           addressData?.serviceCode !== serviceCode ||
@@ -954,13 +956,14 @@ export function createCommercialQuotationReadinessStore({
         }
         return { eligible: false as const, outcome: "pending_verification" as const, reason: "Address endpoint eligibility requires an authoritative address-to-operational-point mapping." };
       }
-      if (originType === "pudo" && (!originPudoLocationId || !(await isActivePudo(originPudoLocationId)))) {
+      if (originType === "pudo" && (!originPudoLocationId || !(await isActivePudo(originPudoLocationId, transaction)))) {
         return { eligible: false as const, outcome: "pending_verification" as const, reason: "The origin PUDO is not active." };
       }
-      if (destinationType === "pudo" && (!destinationPudoLocationId || !(await isActivePudo(destinationPudoLocationId)))) {
+      if (destinationType === "pudo" && (!destinationPudoLocationId || !(await isActivePudo(destinationPudoLocationId, transaction)))) {
         return { eligible: false as const, outcome: "pending_verification" as const, reason: "The destination PUDO is not active." };
       }
-      const record = await eligibility.doc(keyFor(serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId)).get();
+      const eligibilityRef = eligibility.doc(keyFor(serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId));
+      const record = transaction ? await transaction.get(eligibilityRef) : await eligibilityRef.get();
       if (!record.exists) return { eligible: false as const, outcome: "pending_verification" as const, reason: "No DEC-047 eligibility decision has been recorded." };
       const data = record.data()!;
       if (data.serviceCode !== serviceCode ||
@@ -984,7 +987,8 @@ export function createCommercialQuotationReadinessStore({
         if (typeof reference !== "string" || !(reference.split("/").length >= 2 && reference.split("/").length % 2 === 0 && reference.split("/").every((segment) => ID.test(segment)))) {
           return { eligible: false as const, outcome: "pending_verification" as const, reason: "An eligibility evidence reference is malformed." };
         }
-        const evidenceDocument = await db.doc(reference).get();
+        const evidenceRef = db.doc(reference);
+        const evidenceDocument = transaction ? await transaction.get(evidenceRef) : await evidenceRef.get();
         if (!evidenceDocument.exists) return { eligible: false as const, outcome: "pending_verification" as const, reason: "An eligibility evidence record is no longer available." };
         const evidenceData = evidenceDocument.data()!;
         if (["revoked", "inactive", "expired", "not_approved"].includes(String(evidenceData.status ?? ""))) {
@@ -1014,7 +1018,7 @@ export function createCommercialQuotationReadinessStore({
       ];
       const typedOperationalEvidence: Array<Record<string, unknown>> = [];
       for (const category of categoryDefinitions) {
-        const loaded = await Promise.all(category.refs.map((reference) => loadApprovedOperationalEvidence(reference)));
+        const loaded = await Promise.all(category.refs.map((reference) => loadApprovedOperationalEvidence(reference, transaction)));
         if (loaded.some((item) => !item)) {
           return { eligible: false as const, outcome: "pending_verification" as const, reason: "A required typed operational evidence record is missing, unapproved, expired, revoked or changed since review." };
         }
@@ -1036,7 +1040,7 @@ export function createCommercialQuotationReadinessStore({
       const routeEvidenceReferences = evidenceReferences.filter((reference) => reference.startsWith("commercialRouteDistanceEvidence/"));
       const routeReviewReferences = evidenceReferences.filter((reference) => reference.startsWith("commercialRouteDistanceReviews/"));
       if (routeEvidenceReferences.length !== 1 || routeReviewReferences.length !== 1 ||
-        !(await hasApprovedRouteEvidence(routeEvidenceReferences[0], routeReviewReferences[0], endpoints[0], endpoints[1]))) {
+        !(await hasApprovedRouteEvidence(routeEvidenceReferences[0], routeReviewReferences[0], endpoints[0], endpoints[1], undefined, transaction))) {
         return { eligible: false as const, outcome: "pending_verification" as const, reason: "The exact directed road-route evidence is missing, expired, revoked, changed since review or no longer independently approved." };
       }
       const capabilityEvidence: Array<Record<string, unknown>> = [];
@@ -1049,11 +1053,14 @@ export function createCommercialQuotationReadinessStore({
         if (!evidenceReferences.includes(capabilityPath)) {
           return { eligible: false as const, outcome: "pending_verification" as const, reason: "The eligibility decision does not reference the exact PUDO service capability record." };
         }
-        const [capability, activation, verification] = await Promise.all([
-          capabilities.doc(capabilityId).get(),
-          activations.doc(endpoint.locationId!).get(),
-          verifications.doc(endpoint.locationId!).get(),
-        ]);
+        const capabilityRef = capabilities.doc(capabilityId);
+        const activationRef = activations.doc(endpoint.locationId!);
+        const verificationRef = verifications.doc(endpoint.locationId!);
+        const [capability, activation, verification] = transaction
+          ? await Promise.all([
+            transaction.get(capabilityRef), transaction.get(activationRef), transaction.get(verificationRef),
+          ])
+          : await Promise.all([capabilityRef.get(), activationRef.get(), verificationRef.get()]);
         const capabilityData = capability.data();
         const capabilityExpiry = dateMillis(capabilityData?.validUntil);
         if (!evidenceReferences.includes("pudoLocationActivations/" + endpoint.locationId) ||
@@ -1110,9 +1117,11 @@ export function createCommercialQuotationReadinessStore({
 
     async getApprovedCommercialTerms(
       serviceCode: CommercialServiceCode,
+      transaction?: Transaction,
     ): Promise<ApprovedCommercialTerms | null> {
       if (!SERVICES.has(serviceCode)) return null;
-      const approval = await commercialTerms.doc(serviceCode).get();
+      const approvalRef = commercialTerms.doc(serviceCode);
+      const approval = transaction ? await transaction.get(approvalRef) : await approvalRef.get();
       if (!approval.exists) return null;
       const data = approval.data()!;
       if (data.status !== "approved" || data.serviceCode !== serviceCode ||
@@ -1131,7 +1140,8 @@ export function createCommercialQuotationReadinessStore({
         !["included_in_components", "not_applicable"].includes(String(data.surchargeTreatment)) ||
         !["included_in_components", "not_applicable"].includes(String(data.discountTreatment)) ||
         !["included_in_components", "not_applicable"].includes(String(data.feeTreatment))) return null;
-      const definition = await pricingDefinitions.doc(data.pricingDefinitionId).get();
+      const definitionRef = pricingDefinitions.doc(data.pricingDefinitionId);
+      const definition = transaction ? await transaction.get(definitionRef) : await definitionRef.get();
       if (!definition.exists) return null;
       const lineage = definition.data()!;
       if (lineage.currentVersionId !== data.pricingVersionId ||
@@ -1139,9 +1149,11 @@ export function createCommercialQuotationReadinessStore({
         lineage.approvedVersionId !== data.pricingVersionId ||
         lineage.currentVersionNumber !== lineage.publishedVersionNumber ||
         lineage.currentVersionNumber !== lineage.approvedVersionNumber) return null;
-      const workflow = await definition.ref.collection("versions").doc(data.pricingVersionId).collection("approval").doc("workflow").get();
+      const workflowRef = definition.ref.collection("versions").doc(data.pricingVersionId).collection("approval").doc("workflow");
+      const workflow = transaction ? await transaction.get(workflowRef) : await workflowRef.get();
       if (!workflow.exists || workflow.data()?.state !== "approved") return null;
-      const version = await definition.ref.collection("versions").doc(data.pricingVersionId).get();
+      const versionRef = definition.ref.collection("versions").doc(data.pricingVersionId);
+      const version = transaction ? await transaction.get(versionRef) : await versionRef.get();
       if (!version.exists || version.data()?.serviceCode !== serviceCode ||
         version.data()?.versionNumber !== lineage.currentVersionNumber ||
         !version.data()?.pricingModel ||
