@@ -150,6 +150,9 @@ test("quote revision contract rejects calculation inputs or amounts outside the 
   assert.throws(() => createQuoteRevisionContract({
     ...base, lineItems: [{ code: "other", description: "Unapproved", amountMinor: 100 }],
   }), /lineItems must match the captured approved minor-unit allocation/);
+  assert.throws(() => createQuoteRevisionContract({
+    ...base, issuedAt: "2026-11-29T11:01:00Z",
+  }), /issuedAt must match the captured quotation authority snapshot/);
 });
 
 test("canonical quote revision preserves the immutable authority snapshot", () => {
