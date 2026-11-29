@@ -50,14 +50,24 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Replaced the complex Admin pricing editor at `/admin/commercial-pricing-definitions` with the three-field transport-pricing screen.
 - Removed operational-cost and route-distance-evidence links from the Admin commercial navigation.
 - Removed device-location straight-line proximity, radius filtering and distance display from the staging PUDO directory; the directory now provides text/capability/availability discovery and map-coordinate references only.
+- Removed the straight-line/Haversine calculator and method from the staging route-evidence contract, store and staff evidence UI.
+
+## Google Maps Routes integration
+
+- Provider: Google Maps Platform Routes API v2 `computeRoutes`, `DRIVE`, `TRAFFIC_UNAWARE`, metric units.
+- Server adapter: `lib/server/google-maps-routes.ts`; API key is read only from `GOOGLE_MAPS_ROUTES_API_KEY` and is never sent to the browser.
+- The request uses exact WGS84 coordinates resolved from the shipment's two PUDO IDs and requests only `routes.distanceMeters` using an explicit field mask.
+- The Admin endpoint `/api/admin/shipments/[shipmentId]/road-route` resolves the canonical shipment and exact PUDO records, requires approved physical verification plus activation, calls Google Maps, calculates the owner-approved transport formula, and appends an immutable `roadRouteSnapshots` record bound to shipment and endpoint refs.
+- Admin shipment detail now exposes a Calculate road distance and charge action for PUDO-to-PUDO shipments. It displays the calculation as a preview only; it does not issue a customer quote or initialize payment.
+- Missing key, provider failure, no route, inactive/unverified PUDO, missing pricing configuration, or address endpoint causes a fail-closed response.
 
 ## Remaining work
 
-1. Identify and connect the GeoMap road-distance provider already intended by the product. The Phase 5 branch currently contains no GeoMap/road-routing provider client or configured provider contract; do not substitute straight-line distance, manual evidence, or guessed provider credentials.
-2. Bind the provider result to the exact persisted shipment origin/destination and preserve the provider response/reference and retrieval time with the calculation.
-3. Connect the simple pricing configuration and calculation to the canonical Admin shipment quotation flow.
-4. Complete the canonical Admin issue-quote API/UI using server-resolved DEC-047, the current pricing configuration, the GeoMap result and the calculated transport charge. Do not use browser-supplied distance or amount.
-5. Reuse existing canonical customer quote listing, acceptance and payment paths; remove remaining inherited issuance blockers only where they conflict with the confirmed staging model. Do not invent currency/decimal precision or payment amount conversion.
+1. Configure `GOOGLE_MAPS_ROUTES_API_KEY` as a server-side secret in the staging runtime only. Enable Routes API (`routes.googleapis.com`) and billing in the Google Cloud project associated with staging; restrict the key to Routes API and appropriate server application restrictions. Do not place the key in `NEXT_PUBLIC_*` variables or source control.
+2. Connect Google-generated route snapshots to DEC-047 route evidence where a PUDO-to-PUDO eligibility decision requires a reviewed route record. The route snapshot itself does not auto-approve operational eligibility.
+3. Complete the canonical Admin issue-quote API/UI using server-resolved DEC-047, the current transport pricing version, the Google route snapshot and calculated transport charge. Do not use browser-supplied distance or amount.
+4. Reuse canonical customer quote listing, acceptance and payment paths; remove inherited issuance blockers only where they conflict with the confirmed staging model. Currency/decimal precision and payment minor-unit conversion remain unconfirmed and must not be guessed.
+5. Implement authoritative address-to-operational-point mapping before enabling Door endpoints for route pricing.
 6. Run focused tests, lint and production build; owner verifies staging browser journey.
 7. Update this document and PR #184 with actual verification results. Keep PR draft until the owner requests otherwise.
 
@@ -73,4 +83,4 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Straight-line/Haversine and manually entered distances are explicitly rejected by the staging transport-pricing calculator.
 - Added `docs/sdd/PHASE5_GEOMAP_ROAD_DISTANCE_DESIGN.md` defining endpoint coordinate resolution, a server-only provider-neutral road-routing adapter, immutable route provenance, failure behavior and DEC-047 boundaries.
 - Updated the calculator to require a provider-generated `road_network` snapshot bound to the exact origin and destination endpoint references. Bare numeric distances, `straight_line` and `manual` route objects are rejected.
-- A concrete routing provider adapter and staging credentials remain to be selected/configured; no provider key or existing staging integration was found in the repository. The system must fail closed until connected.
+- Google Maps Routes API v2 adapter and Admin calculation endpoint are now implemented. The staging server still requires `GOOGLE_MAPS_ROUTES_API_KEY`; no credential was created or added by this code change. Only verified, activated PUDO-to-PUDO endpoints are currently supported. Address endpoints remain blocked pending authoritative mapping.
