@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes.mjs;
+import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes.mjs";
 import { transportPricingStore } from "@/lib/server/transport-pricing-store";
 import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
 
