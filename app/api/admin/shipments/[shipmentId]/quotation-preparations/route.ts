@@ -74,13 +74,14 @@ export async function POST(request: Request, context: Context) {
     const now = new Date();
 
     const result = await db.runTransaction(async (transaction) => {
-      const [shipmentSnapshot, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSnapshot] = await Promise.all([
+      const [shipmentSnapshot, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSnapshot, parcelQuery] = await Promise.all([
         transaction.get(shipmentRef),
         transaction.get(shipmentRef.collection("roadRouteSnapshots").orderBy("recordedAt", "desc").limit(1)),
         transaction.get(shipmentRef.collection("reviewFlags")),
         transaction.get(shipmentRef.collection("reviewDecisions").orderBy("createdAt", "desc").limit(1)),
         transaction.get(shipmentRef.collection("reviewFlagResolutions")),
         transaction.get(currentPricingRef),
+        transaction.get(root.collection("parcels").where("shipmentId", "==", shipmentId)),
       ]);
       if (!shipmentSnapshot.exists) throw Object.assign(new Error("Shipment not found."), { status: 404 });
       const shipment = shipmentSnapshot.data() ?? {};
@@ -127,7 +128,7 @@ export async function POST(request: Request, context: Context) {
       const pricingVersionSnapshot = await transaction.get(currentPricingRef.collection("versions").doc(currentPricing.versionId));
       if (!pricingVersionSnapshot.exists) throw Object.assign(new Error("The immutable Admin transport-pricing version referenced by this route is missing."), { status: 409 });
       const pricingVersion = pricingVersionSnapshot.data() ?? {};
-      for (const key of ["ratePerKm", "collectionPudoFee", "deliveryPudoFee"]) {
+      for (const key of ["ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"]) {
         if (typeof currentPricing[key] !== "number" || currentPricing[key] !== pricingVersion[key]) {
           throw Object.assign(new Error("The current Admin transport-pricing record does not match its immutable published version."), { status: 409 });
         }
@@ -141,17 +142,27 @@ export async function POST(request: Request, context: Context) {
           destinationGeo.latitude !== routeDestinationGeo.latitude || destinationGeo.longitude !== routeDestinationGeo.longitude) {
         throw Object.assign(new Error("A PUDO's registered coordinates changed after this route was calculated. Recalculate the Google Maps route."), { status: 409 });
       }
+      const packages = parcelQuery.docs.map((doc: { data(): Row }) => {
+        const parcel = doc.data();
+        const weight = Number(parcel.declaredWeight);
+        return { packageType: parcel.packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity: Number(parcel.quantity ?? 1) };
+      });
       const charge = calculateTransportCharge({
         roadRoute: route,
+        packages,
         configuration: {
           ratePerKm: Number(currentPricing.ratePerKm),
+          documentRatePerKm: Number(currentPricing.documentRatePerKm),
+          parcelRatePerKm: Number(currentPricing.parcelRatePerKm),
+          boxRatePerKm: Number(currentPricing.boxRatePerKm),
+          weightRatePerKgPerKm: Number(currentPricing.weightRatePerKgPerKm),
           collectionPudoFee: Number(currentPricing.collectionPudoFee),
           deliveryPudoFee: Number(currentPricing.deliveryPudoFee),
         },
         originIsPudo: true,
         destinationIsPudo: true,
       });
-      for (const key of ["ratePerKm", "distanceCharge", "collectionPudoFee", "deliveryPudoFee", "subtotal", "tenPercent", "total"]) {
+      for (const key of ["ratePerKm", "distanceCharge", "packageDistanceCharge", "totalWeightKg", "weightRatePerKgPerKm", "weightCharge", "collectionPudoFee", "deliveryPudoFee", "subtotal", "tenPercent", "total"]) {
         if (typeof pricing[key] !== "number" || pricing[key] !== charge[key as keyof typeof charge]) {
           throw Object.assign(new Error("The saved transport charge does not match its immutable route and current pricing configuration. Recalculate the route."), { status: 409 });
         }
@@ -209,7 +220,7 @@ export async function POST(request: Request, context: Context) {
           operationalEvidence: eligibility.operationalEvidence,
         },
         transport: {
-          formula: "(GeoMap road distance km × configured rate/km + applicable collection PUDO fee + applicable delivery PUDO fee) × 1.10",
+          formula: "(GeoMap km × base rate/km + package-type rate/km × quantity + total kg × weight rate/kg/km × GeoMap km + applicable PUDO fees) × 1.10",
           routeSnapshotId: routeDoc.id,
           routeSnapshotReference: `verilyftShipmentData/v1/shipments/${shipmentId}/roadRouteSnapshots/${routeDoc.id}`,
           routeProvider: route.provider,
@@ -218,6 +229,10 @@ export async function POST(request: Request, context: Context) {
           pricingConfigurationVersionId: currentPricing.versionId,
           pricingVersionNumber: pricingVersion.versionNumber ?? currentPricing.versionNumber ?? null,
           ratePerKm: charge.ratePerKm,
+          packageDistanceCharge: charge.packageDistanceCharge,
+          totalWeightKg: charge.totalWeightKg,
+          weightRatePerKgPerKm: charge.weightRatePerKgPerKm,
+          weightCharge: charge.weightCharge,
           collectionPudoFee: charge.collectionPudoFee,
           deliveryPudoFee: charge.deliveryPudoFee,
           distanceCharge: charge.distanceCharge,
