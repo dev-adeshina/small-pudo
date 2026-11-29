@@ -21,6 +21,17 @@ const terms = {
   handoverWindowMinutes: 30,
 };
 
+const configuration = {
+  schemaVersion: 1,
+  configurationName: "Standard test configuration",
+  serviceCode: "standard",
+  pricingModel: "calculated",
+  inputs: [
+    { key: "weight", label: "Declared weight", required: true, valueType: "number", source: "parcel.declared.weight", unit: "kg" },
+  ],
+  components: [{ key: "base", label: "Base service", expression: { kind: "input", key: "weight" } }],
+};
+
 const evaluation = {
   authority: "non_authoritative",
   definitionId: "definition_1",
@@ -53,7 +64,7 @@ test("no-rounding terms reject a fractional total", () => {
 });
 
 test("pricing preview binds exact approved pricing version and DEC-048 terms without creating a quote", () => {
-  const preview = createQuotationPricingPreview({ serviceCode: "standard", terms, evaluation });
+  const preview = createQuotationPricingPreview({ serviceCode: "standard", terms, evaluation, configuration, inputValues: { weight: 5 } });
   assert.equal(preview.status, "ready_for_commercial_review");
   assert.equal(preview.authority, "non_authoritative");
   assert.equal(preview.pricingDefinitionId, "definition_1");
@@ -61,13 +72,16 @@ test("pricing preview binds exact approved pricing version and DEC-048 terms wit
   assert.equal(preview.roundedTotal, 1500.25);
   assert.equal(preview.quoteValidityMinutes, 60);
   assert.equal(preview.handoverWindowMinutes, 30);
+  assert.deepEqual(preview.pricingInputs, [{
+    key: "weight", source: "parcel.declared.weight", unit: "kg", required: true, value: 5,
+  }]);
   assert.equal("totalMinor" in preview, false);
   assert.equal("lineItems" in preview, false);
 });
 
 test("pricing preview rejects mismatched service, currency unit and unapproved terms", () => {
   assert.throws(
-    () => createQuotationPricingPreview({ serviceCode: "express", terms, evaluation }),
+    () => createQuotationPricingPreview({ serviceCode: "express", terms, evaluation, configuration, inputValues: { weight: 5 } }),
     /approved DEC-048 terms/i,
   );
   assert.throws(
@@ -75,6 +89,8 @@ test("pricing preview rejects mismatched service, currency unit and unapproved t
       serviceCode: "standard",
       terms,
       evaluation: { ...evaluation, unit: "USD" },
+      configuration,
+      inputValues: { weight: 5 },
     }),
     /match the approved currency/i,
   );
@@ -83,6 +99,8 @@ test("pricing preview rejects mismatched service, currency unit and unapproved t
       serviceCode: "standard",
       terms: { ...terms, status: "revoked" },
       evaluation,
+      configuration,
+      inputValues: { weight: 5 },
     }),
     /approved DEC-048 terms/i,
   );
@@ -94,6 +112,8 @@ test("pricing preview rejects negative components and totals", () => {
       serviceCode: "standard",
       terms,
       evaluation: { ...evaluation, total: -1 },
+      configuration,
+      inputValues: { weight: 5 },
     }),
     /cannot be negative/i,
   );
@@ -105,6 +125,8 @@ test("pricing preview rejects negative components and totals", () => {
         ...evaluation,
         components: [{ ...evaluation.components[0], value: -1 }],
       },
+      configuration,
+      inputValues: { weight: 5 },
     }),
     /component cannot be negative/i,
   );
