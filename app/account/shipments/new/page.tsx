@@ -151,6 +151,7 @@ export default function NewShipmentPage() {
         ? { type: "pudo", pudoLocationId: destinationPudoId }
         : recipientAddress ? { type: "address", country: recipientAddress.country, state: recipientAddress.state, city: recipientAddress.city, addressDescription: recipientAddress.addressDescription } : null;
       if (!origin || !destination) throw new Error("Choose a saved address or a PUDO location for both shipment endpoints.");
+      if (!serviceCode) throw new Error("Choose Standard, Express or Scheduled as your requested service level.");
       if (!itemType || !weightBand) throw new Error("Choose the item type and approximate weight range.");
       const token = await user.getIdToken();
       const response = await fetch("/api/account/shipments", {
@@ -229,11 +230,11 @@ export default function NewShipmentPage() {
               <div><span className="section-label">REQUESTED SERVICE LEVEL</span><h3>How quickly should we aim to deliver?</h3>
                 <p>This is your requested service, not a booking confirmation. We will verify availability and confirm the service and any applicable quotation separately.</p></div>
             </div>
-            <div className="shipment-service-grid" role="radiogroup" aria-label="Requested service level">
+            <div className="shipment-service-grid" role="group" aria-label="Requested service level">
               {SERVICE_LEVELS.map((level) => (
                 <button type="button" key={level.value}
                   className={`shipment-service-card${serviceCode === level.value ? " is-selected" : ""}`}
-                  role="radio" aria-checked={serviceCode === level.value}
+                  aria-pressed={serviceCode === level.value}
                   onClick={() => setServiceCode(level.value)}>
                   <strong>{level.label}</strong><span>{level.description}</span>
                   <i aria-hidden="true">{serviceCode === level.value ? "Requested" : "Request service"}</i>
