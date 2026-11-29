@@ -505,7 +505,8 @@ export default function AdminShipmentDetailPage() {
                   const moneyRecord = preparation.money && typeof preparation.money === "object" ? preparation.money as RecordValue : {};
                   return <article className="mt-3 rounded-lg border p-3" key={String(preparation.preparationId ?? index)}>
                     <strong>{readable(preparation.status)} · {formatDate(preparation.createdAt)}</strong>
-                    <p>GeoMap road distance: {text(transport.routeDistanceKm)} km</p>
+                    <p>Routing provider: <strong>{routeProviderLabel(transport.routeProvider)}</strong></p>
+                    <p>Road distance: {text(transport.routeDistanceKm)} km</p>
                     <p>Transport charge calculation: {text(transport.total)}</p>
                     <p>Pricing version: {text(transport.pricingConfigurationVersionId)}</p>
                     <p>Currency/minor-unit conversion: {readable(moneyRecord.conversionStatus)}</p>
