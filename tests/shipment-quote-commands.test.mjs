@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createQuoteCommands } from "../lib/shipment/quote-commands.mjs";
+import { createQuoteAuthoritySnapshot } from "../lib/shipment/quote-authority-snapshot.mjs";
 
 function fixture({ status = "Submitted", customerId = "customer-1", currentQuote = null, now = "2026-11-27T10:00:00.000Z" } = {}) {
   const state = {
-    shipment: { shipmentId: "shipment-1", customerId, status, quoteId: currentQuote ? "quote-1" : null },
+    shipment: { shipmentId: "shipment-1", customerId, status, quoteId: currentQuote ? "quote-1" : null, serviceCode: "express", origin: { type: "pudo", pudoLocationId: "origin-1" }, destination: { type: "pudo", pudoLocationId: "destination-1" } },
     currentQuote,
     lineages: [], revisions: [], events: [], idempotency: new Map(), updates: [],
   };
@@ -36,6 +37,7 @@ function fixture({ status = "Submitted", customerId = "customer-1", currentQuote
   return { state, commands };
 }
 
+const issuedAt = "2026-11-27T10:00:00.000Z";
 const quoteInput = {
   currency: "NGN",
   lineItems: [{ code: "base", description: "Base delivery", amountMinor: 50000 }],
@@ -44,6 +46,44 @@ const quoteInput = {
   pricingInputs: { ratePerKmMinor: 2500, fuelAdjustmentMinor: 5000 },
   pricingVersion: "DEC-048-v1",
   validUntil: "2026-11-27T11:00:00.000Z",
+  authoritySnapshot: createQuoteAuthoritySnapshot({
+    serviceCode: "express",
+    origin: { type: "pudo", pudoLocationId: "origin-1" },
+    destination: { type: "pudo", pudoLocationId: "destination-1" },
+    review: {
+      decisionId: "review-1", decision: "review_completed", reviewedBy: "reviewer-1",
+      reviewedAt: "2026-11-27T09:00:00.000Z", openFlagCount: 0, resolvedFlagReferences: [],
+    },
+    eligibility: {
+      decisionId: "eligibility-1", outcome: "eligible", serviceCode: "express",
+      origin: { type: "pudo", pudoLocationId: "origin-1" },
+      destination: { type: "pudo", pudoLocationId: "destination-1" },
+      approvedBy: "operations-1", approvedAt: "2026-11-27T09:10:00.000Z",
+      validUntil: "2026-11-28T09:10:00.000Z", evidenceReferences: ["eligibility/eligibility-1"],
+    },
+    pricing: {
+      definitionId: "definition-1", versionId: "DEC-048-v1", approvedBy: "finance-1",
+      approvedAt: "2026-11-27T09:15:00.000Z", publishedAt: "2026-11-27T09:16:00.000Z",
+    },
+    terms: {
+      termsId: "terms-1", serviceCode: "express", pricingDefinitionId: "definition-1",
+      pricingVersionId: "DEC-048-v1", currency: "NGN", approvedBy: "terms-approver",
+      approvedAt: "2026-11-27T09:20:00.000Z",
+    },
+    money: {
+      currency: "NGN", decimalPlaces: 2, totalMinor: 50000,
+      lineItems: [{ code: "base", description: "Base delivery", amountMinor: 50000 }],
+      allocationPolicyId: "allocation-1", allocationPolicyVersion: "v1",
+      approvedBy: "allocation-approver", approvedAt: "2026-11-27T09:30:00.000Z",
+      approvalReferences: ["commercialMoneyAllocationApprovals/approval-1"],
+    },
+    inputs: [
+      { key: "ratePerKmMinor", source: "commercial.pricing.rate", value: 2500, unit: "NGN/km", provenanceReferences: ["pricingDefinitions/definition-1"], recordedAt: "2026-11-27T09:15:00.000Z", recordedBy: "finance-1" },
+      { key: "fuelAdjustmentMinor", source: "commercial.pricing.adjustment", value: 5000, unit: "NGN", provenanceReferences: ["pricingDefinitions/definition-1"], recordedAt: "2026-11-27T09:15:00.000Z", recordedBy: "finance-1" },
+      { key: "routeDistanceKm", source: "route.distance", value: 18.5, unit: "km", provenanceReferences: ["commercialRouteDistanceEvidence/route-1", "commercialRouteDistanceReviews/route-1"], recordedAt: "2026-11-27T09:05:00.000Z", recordedBy: "operations-2" },
+    ],
+    issuedAt, validUntil: "2026-11-27T11:00:00.000Z", handoverDeadline: "2026-11-27T11:30:00.000Z",
+  }),
 };
 
 test("Admin issues first quote and atomically records lineage, revision, shipment status and event", async () => {
