@@ -93,11 +93,10 @@ export default function CommercialPricingDefinitionsPage() {
 
   return (
     <WorkspaceShell
-      title="Transport pricing"
-      description="Configure the customer transport charge used for eligible shipments."
+      workspaceName="VeriLyft"
+      workspaceLabel="Admin workspace"
       navigation={adminWorkspaceNavigation}
-      userLabel={email}
-      actions={<Button variant="secondary" onClick={() => void logoutAdmin()}><LogOut size={16} /> Sign out</Button>}
+      topbarContent={<div className="flex items-center gap-3"><span>{email}</span><Button variant="secondary" onClick={() => void logoutAdmin()}><LogOut size={16} /> Sign out</Button></div>}
     >
       {loading ? <FeedbackState title="Loading transport pricing" description="Retrieving the current published configuration." /> : (
         <main className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
