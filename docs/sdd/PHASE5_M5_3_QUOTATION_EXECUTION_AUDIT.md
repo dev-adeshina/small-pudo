@@ -217,3 +217,11 @@ The canonical quote command additionally rejects a quote whose currency, payable
 **No allocation policy or algorithm has been invented.** The implementation records an independently approved allocation authority; it does not decide how to convert major-unit calculations into minor units, how to distribute rounding residuals, or how to allocate fees/taxes. Until an actual approved allocation-policy record can be resolved server-side, canonical issuance remains unavailable. The Admin issuance API has not been wired to construct this record, and no browser-provided allocation authority is trusted.
 
 Focused tests now cover allocation snapshot validation, approval timing, total-to-line-item consistency and command-level rejection of altered payable amounts. These tests have not yet been executed locally; lint/build and staging browser verification remain pending.
+
+## 14. Customer quote presentation and final fail-closed refinements
+
+The customer quote list and shipment detail now expose the requested service level, quote validity and the separately captured physical handover deadline. Internal DEC-047 evidence, pricing approval metadata and minor-unit allocation approval records remain server-side; the customer API returns only the quote fields needed to understand and decide on the current revision. Distance is displayed only when a configured quote actually contains it.
+
+The immutable authority snapshot now also requires the exact pricing version to have a publication timestamp no later than issuance. The preflight explicitly identifies the missing independent minor-unit allocation policy/record as an issuance blocker, rather than presenting the non-authoritative pricing preview as an issuable quote.
+
+Additional focused tests cover future-dated pricing publication, exact payable total, exact line-item binding, approved allocation references and immutable nested money records. These tests remain unexecuted in the owner worktree. The customer-facing display refinements also require staging browser verification.
