@@ -101,7 +101,11 @@ export async function POST(request: Request, context: Context) {
     });
     const charge = calculateTransportCharge({
       roadRoute,
-      configuration,
+      configuration: {
+        ratePerKm: configuration.ratePerKm,
+        collectionPudoFee: configuration.collectionPudoFee,
+        deliveryPudoFee: configuration.deliveryPudoFee,
+      },
       originIsPudo: true,
       destinationIsPudo: true,
     });
