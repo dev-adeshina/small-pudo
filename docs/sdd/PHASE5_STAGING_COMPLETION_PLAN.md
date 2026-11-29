@@ -25,7 +25,7 @@ Remove from the staging customer-pricing workflow:
 - Independent Finance role and approval chain.
 - Legacy/main-version pricing models, assumptions and commercial terms not explicitly adopted for staging.
 
-These removals do not delete the separate operational DEC-047 service-eligibility gate. Google Maps road-distance measurements and their legacy approval workflow are not DEC-047 evidence. PUDO-to-PUDO service coverage is established by current, independently reviewed operational `service_coverage` evidence scoped to the exact directed route. Address endpoints remain subject to the existing authoritative mapping requirement.
+These removals do not delete the separate operational DEC-047 service-eligibility gate. Google Maps road-distance measurements and their legacy approval workflow are not DEC-047 evidence. PUDO-to-PUDO service coverage is established by current, independently reviewed operational `service_coverage` evidence covering both exact endpoints; when evidence is route-scoped, its direction must match. Address endpoints remain subject to the existing authoritative mapping requirement.
 
 ## Retain and complete
 
