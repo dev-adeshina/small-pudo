@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
-import { Compass, MapPin, LocateFixed, ExternalLink } from "lucide-react";
+import { Compass, MapPin, ExternalLink } from "lucide-react";
 
 type CapabilityId =
   | "walk_in_intake" | "parcel_measurement" | "custody_acceptance"
@@ -30,7 +30,6 @@ type Location = {
   capacityConfigurationStale: boolean;
   configurationVersion: number;
 };
-type Position = { latitude: number; longitude: number };
 const CAPABILITIES: Array<{ id: CapabilityId; label: string }> = [
   { id: "walk_in_intake", label: "Walk-in parcel intake" },
   { id: "parcel_measurement", label: "Parcel measurement" },
@@ -45,15 +44,6 @@ const AVAILABILITY_LABEL: Record<AvailabilityState, string> = {
   open_now: "Open now",
   closed_now: "Closed now",
 };
-function distanceKm(from: Position, to: Position): number {
-  const radians = (value: number) => value * Math.PI / 180;
-  const dLat = radians(to.latitude - from.latitude);
-  const dLon = radians(to.longitude - from.longitude);
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(radians(from.latitude)) * Math.cos(radians(to.latitude)) *
-    Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 export default function PudoDirectoryPage() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,9 +52,6 @@ export default function PudoDirectoryPage() {
   const [search, setSearch] = useState("");
   const [capability, setCapability] = useState("all");
   const [availability, setAvailability] = useState("all");
-  const [position, setPosition] = useState<Position | null>(null);
-  const [radius, setRadius] = useState("all");
-  const [locating, setLocating] = useState(false);
 
   useEffect(() => onAuthStateChanged(auth, (current) => {
     setUser(current);
@@ -95,27 +82,6 @@ export default function PudoDirectoryPage() {
     return () => { cancelled = true; };
   }, [user]);
 
-  function locateMe() {
-    setError("");
-    if (!navigator.geolocation) {
-      setError("Device location is not supported by this browser.");
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (result) => {
-        setPosition({ latitude: result.coords.latitude, longitude: result.coords.longitude });
-        setRadius("25");
-        setLocating(false);
-      },
-      (cause) => {
-        setError(`Unable to obtain your location: ${cause.message}`);
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    );
-  }
-
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     const results = locations.flatMap((location) => {
@@ -125,20 +91,10 @@ export default function PudoDirectoryPage() {
       const matchesCapability = capability === "all" || location.capabilities.includes(capability as CapabilityId);
       const matchesAvailability = availability === "all" || location.availabilityState === availability;
       if (!matchesText || !matchesCapability || !matchesAvailability) return [];
-      const distance = position && location.geo
-        ? distanceKm(position, location.geo) : null;
-      if (position && radius !== "all" && (distance === null || distance > Number(radius))) return [];
-      return [{ ...location, distance }];
+      return [location];
     });
-    return results.sort((a, b) => {
-      if (position) {
-        if (a.distance === null) return 1;
-        if (b.distance === null) return -1;
-        return a.distance - b.distance;
-      }
-      return a.name.localeCompare(b.name);
-    });
-  }, [locations, search, capability, availability, position, radius]);
+    return results.sort((a, b) => a.name.localeCompare(b.name));
+  }, [locations, search, capability, availability]);
 
   if (loading && !user) return <main className="admin-page"><p>Loading staff session…</p></main>;
   if (!user) return <main className="admin-page"><p>Please sign in through the staff workspace.</p><Link href="/staff/sign-in">Staff sign in</Link></main>;
@@ -158,12 +114,8 @@ export default function PudoDirectoryPage() {
         <section className="cost-panel">
           <div className="cost-panel-heading">
             <div><span className="section-label">GEOGRAPHIC DISCOVERY</span><h2><Compass size={20} /> Find operational locations</h2></div>
-            <button className="cost-secondary-button" type="button" onClick={locateMe} disabled={locating}>
-              <LocateFixed size={16} /> {locating ? "Locating…" : position ? "Refresh my location" : "Use my device location"}
-            </button>
           </div>
-          <p>Device location is requested only when you choose the button. It is used in this browser session to calculate approximate straight-line distances; it is not saved.</p>
-          {position && <p role="status">Nearby search is using your device location. Distances are approximate straight-line distances, not road distances.</p>}
+          <p>Search the verified operational network by location, capability and current schedule. Map coordinates are shown for reference; no estimated distance is calculated here.</p>
           <div className="cost-form-grid">
             <label className="cost-field">Search name, business or address
               <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Enter a location, partner or area" />
@@ -183,18 +135,7 @@ export default function PudoDirectoryPage() {
                 <option value="not_configured">Hours not configured</option>
               </select>
             </label>
-            {position && <label className="cost-field">Search radius
-              <select value={radius} onChange={(event) => setRadius(event.target.value)}>
-                <option value="all">Any distance</option>
-                <option value="5">Within 5 km</option>
-                <option value="10">Within 10 km</option>
-                <option value="25">Within 25 km</option>
-                <option value="50">Within 50 km</option>
-                <option value="100">Within 100 km</option>
-              </select>
-            </label>}
           </div>
-          {position && <button type="button" className="admin-action" onClick={() => { setPosition(null); setRadius("all"); }}>Clear nearby location</button>}
         </section>
 
         {error && <p className="cost-feedback" role="alert">{error}</p>}
@@ -208,10 +149,10 @@ export default function PudoDirectoryPage() {
         {!loading && !error && locations.length > 0 && (
           <section className="cost-panel">
             <div className="cost-page-topline"><h2>Operational network</h2><span>{filtered.length} of {locations.length} locations</span></div>
-            {filtered.length === 0 ? <p>No operational locations match the selected filters. Locations without coordinates cannot appear in a radius-limited search.</p> : (
+            {filtered.length === 0 ? <p>No operational locations match the selected filters.</p> : (
               <div className="cost-table-wrap">
                 <table className="cost-table">
-                  <thead><tr><th>Location</th><th>Address</th><th>Capabilities</th><th>Current availability</th><th>Declared limits</th>{position && <th>Distance</th>}<th>Map</th></tr></thead>
+                  <thead><tr><th>Location</th><th>Address</th><th>Capabilities</th><th>Current availability</th><th>Declared limits</th><th>Map</th></tr></thead>
                   <tbody>{filtered.map((location) => (
                     <tr key={location.locationId}>
                       <td><strong>{location.name}</strong><small>{location.partnerBusinessName || "Partner business not recorded"}</small><small>{location.locationId}</small></td>
@@ -219,7 +160,6 @@ export default function PudoDirectoryPage() {
                       <td>{location.capabilities.map((id) => CAPABILITIES.find((item) => item.id === id)?.label ?? id).join(", ")}</td>
                       <td><span className="status-badge">{AVAILABILITY_LABEL[location.availabilityState]}</span></td>
                       <td>{location.capacityConfigurationStale ? "Needs reconfirmation" : `${location.capacity.length} declared limits`}<small>Not live capacity consumption</small></td>
-                      {position && <td>{location.distance === null ? "Distance unavailable" : `${location.distance.toFixed(1)} km`}</td>}
                       <td>{location.geo ? <a className="cost-primary-button" href={`https://www.google.com/maps/search/?api=1&query=${location.geo.latitude},${location.geo.longitude}`} target="_blank" rel="noreferrer"><MapPin size={14} /> Map <ExternalLink size={13} /></a> : "Unavailable"}</td>
                     </tr>
                   ))}</tbody>
