@@ -16,7 +16,7 @@ import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { CustomerIssuePanel } from "@/components/shipment/CustomerIssuePanel";
 
 type ShipmentDetail = {
-  shipmentId: string; shipmentReference: string; serviceType: string; status: string;
+  shipmentId: string; shipmentReference: string; serviceType: string; serviceCode?: string | null; status: string;
   createdAt: string; submittedAt: string; sender: Record<string, string | null>;
   recipient: Record<string, string | null>; origin: Record<string, string>;
   destination: Record<string, string>; parcels: Array<Record<string, unknown>>;
@@ -108,7 +108,8 @@ export default function CustomerShipmentDetailPage() {
         <p><Link href="/account/shipment-history" className="customer-secondary-action"><ArrowLeft size={15}/> Back to shipment history</Link></p>
         {error && <p className="customer-error" role="alert">{error}</p>}
         {loading ? <section className="customer-panel"><p>Loading shipment details...</p></section> : shipment ? <>
-          <div className="shipment-heading"><span className="eyebrow">SHIPMENT TRACKING / {shipment.shipmentReference}</span><h1>{shipment.shipmentReference}</h1><p>{pretty(shipment.serviceType)} · Submitted {date(shipment.submittedAt || shipment.createdAt)}</p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
+          <div className="shipment-heading"><span className="eyebrow">SHIPMENT TRACKING / {shipment.shipmentReference}</span><h1>{shipment.shipmentReference}</h1><p>{pretty(shipment.serviceType)} · Submitted {date(shipment.submittedAt || shipment.createdAt)}</p>
+            <p><strong>Requested service level:</strong> {shipment.serviceCode ? pretty(shipment.serviceCode) : "Not recorded"} <span>· Availability and final confirmation are pending.</span></p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
           {shipment.currentQuote && <section className="customer-panel">
             <div className="customer-panel-heading"><div><span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span><h2>{new Intl.NumberFormat("en-NG", { style: "currency", currency: shipment.currentQuote.currency }).format(shipment.currentQuote.totalMinor / 100)}</h2></div></div>
             <p>Valid until {date(shipment.currentQuote.validUntil)}</p>
