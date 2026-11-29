@@ -225,3 +225,11 @@ The customer quote list and shipment detail now expose the requested service lev
 The immutable authority snapshot now also requires the exact pricing version to have a publication timestamp no later than issuance. The preflight explicitly identifies the missing independent minor-unit allocation policy/record as an issuance blocker, rather than presenting the non-authoritative pricing preview as an issuable quote.
 
 Additional focused tests cover future-dated pricing publication, exact payable total, exact line-item binding, approved allocation references and immutable nested money records. These tests remain unexecuted in the owner worktree. The customer-facing display refinements also require staging browser verification.
+
+## 15. Calculation-input and route-distance binding
+
+The canonical quote command now compares every persisted quote calculation input with the value captured in the immutable authority snapshot, using the exact approved input key and captured source value. It rejects missing, additional or altered calculation inputs. If a route-distance input was part of the approved pricing definition, the quote's separately displayed `distanceKm` must match that captured route input; if the pricing definition did not use route distance, an unrelated distance value is rejected.
+
+This closes a remaining gap between the read-only pricing preview's trusted source inputs and the eventual immutable quote revision. The change does not make route distance a universal eligibility or quotation prerequisite; it is bound only when the approved pricing configuration explicitly uses `route.distance`.
+
+A focused command test now rejects altered calculation inputs even when the payable amount remains unchanged. Local test execution and lint/build remain outstanding.
