@@ -103,7 +103,7 @@ export async function POST(request: Request, context: Context) {
         const resolvedFlags = new Map<string, Row>();
         resolutionQuery.docs.forEach((doc: any) => {
           const value = doc.data() as Row;
-          if (typeof value.flagId === "string") resolvedFlags.set(value.flagId, value);
+          if (typeof value.flagId === "string") resolvedFlags.set(value.flagId, { ...value, resolutionDocId: doc.id });
         });
         const openFlags = flagQuery.docs.filter((doc: any) => !resolvedFlags.has(doc.id));
         if (openFlags.length) throw Object.assign(new Error("Resolve every shipment review flag before issuing a quote."), { code: "QUOTE_REVIEW_FLAGS_OPEN" });
