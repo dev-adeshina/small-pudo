@@ -132,6 +132,12 @@ export async function GET(request: Request, context: RouteContext) {
     const requestedServiceCode = typeof shipment.serviceCode === "string" ? shipment.serviceCode : "";
     if (["standard", "express", "scheduled"].includes(requestedServiceCode)) {
       try {
+        if (eligibilityEvaluation?.eligible !== true || eligibilityEvaluation?.outcome !== "eligible") {
+          pricingPreview = {
+            status: "blocked",
+            blockers: ["A current positive DEC-047 eligibility decision is required before preparing a service-specific pricing preview."],
+          };
+        } else {
         const approvedTerms = await commercialQuotationReadinessStore.getApprovedCommercialTerms(
           requestedServiceCode as "standard" | "express" | "scheduled",
         );
@@ -218,6 +224,7 @@ export async function GET(request: Request, context: RouteContext) {
             configuration,
             inputValues: pricingInputValues,
           }) as unknown as RecordValue;
+        }
         }
       } catch (error) {
         pricingPreview = {
