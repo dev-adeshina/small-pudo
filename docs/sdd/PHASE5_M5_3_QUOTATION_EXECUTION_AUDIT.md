@@ -165,4 +165,4 @@ Address-based endpoint combinations remain pending until authoritative address-t
 
 This is a read-only eligibility integration. It does not create or approve DEC-047 decisions, activate any of the twelve service/endpoint combinations, change operational evidence, calculate prices, bind commercial terms or issue quotes. Approved pricing and DEC-048 terms remain separate issuance gates.
 
-Focused tests now cover all four endpoint mappings, exact PUDO identity preservation, missing/mismatched endpoints, positive and pending eligibility, and conditional eligibility remaining blocked. Owner-run local tests, lint, build and staging browser verification are required after pulling the implementation.
+Focused tests now cover all twelve service-level/endpoint-type combinations, exact PUDO identity preservation, missing/mismatched endpoints, positive and pending eligibility, and conditional eligibility remaining blocked. Owner-run local tests, lint, build and staging browser verification are required after pulling the implementation.
