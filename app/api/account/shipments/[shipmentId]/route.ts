@@ -59,6 +59,10 @@ export async function GET(request: Request, context: Context) {
         const revision = await lineageRef.collection("revisions").doc(revisionId).get();
         if (revision.exists) {
           const quote = revision.data()!;
+          if (quote.authoritySnapshot?.policy !== "verilyft-staging-quote" ||
+              quote.authoritySnapshot?.money?.policyId !== "verilyft-staging-ngn") {
+            currentQuote = null;
+          } else {
           currentQuote = {
             revisionId: revision.id,
             revisionNumber: quote.revisionNumber,
@@ -73,6 +77,7 @@ export async function GET(request: Request, context: Context) {
             validUntil: quote.validUntil,
             handoverDeadline: quote.authoritySnapshot?.handoverDeadline ?? null,
           };
+          }
         }
       }
     }
