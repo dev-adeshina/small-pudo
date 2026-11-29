@@ -180,7 +180,7 @@ When (and only when) the shipment has a positive exact DEC-047 eligibility decis
 - The one canonical parcel's persisted customer-declared measurements, with its shipment actor/time/source provenance.
 - Only supported pricing inputs explicitly mapped from persisted parcel evidence or, when the approved pricing definition requires `route.distance`, current reviewed road-route evidence. Route evidence is not independently fetched as a universal pricing prerequisite by this preview; it is loaded only for an explicitly configured required pricing input.
 
-The existing calculation engine evaluates the exact approved configuration. The Admin preview shows the version, trusted input values and sources, component calculations, unrounded total and DEC-048-rounded total. It is explicitly marked non-authoritative. It does not accept browser-supplied amounts or inputs, persist a quote, create customer-payable minor units, or authorise issuance.
+The existing calculation engine evaluates the exact approved configuration. The Admin preview shows the version, trusted input values, source record references and provenance, component calculations, unrounded total and DEC-048-rounded total. It is explicitly marked non-authoritative. It does not accept browser-supplied amounts or inputs, persist a quote, create customer-payable minor units, or authorise issuance.
 
 The preflight remains blocked even when the preview is ready. Authoritative issuance and immutable quote-revision binding are intentionally left for Batch 3.
 
