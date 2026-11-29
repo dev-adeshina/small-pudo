@@ -26,6 +26,15 @@ function validSnapshot() {
       currency: "NGN", approvedBy: "independent-approver", approvedAt: "2026-11-29T10:07:00Z",
       termsSnapshot: { policyVersion: "approved-record-reference" },
     },
+    money: {
+      currency: "NGN", totalMinor: 100,
+      lineItems: [{ code: "service", description: "Approved service charge", amountMinor: 100 }],
+      allocationPolicyId: "minor-unit-allocation-policy-1",
+      allocationPolicyVersion: "v1",
+      approvedBy: "finance-approver",
+      approvedAt: "2026-11-29T10:08:00Z",
+      approvalReferences: ["commercialMoneyAllocationApprovals/approval-1"],
+    },
     inputs: [{
       key: "parcel.weight", source: "parcel.declared.weight", value: 2,
       unit: "kg", provenanceReferences: ["shipments/s1/parcels/p1"],
@@ -87,6 +96,18 @@ test("quote authority snapshot requires attributable trusted input provenance an
   }), /must be later than issuedAt/);
 });
 
+test("quote authority snapshot requires an independently approved minor-unit allocation record", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(), money: { ...validSnapshot().money, totalMinor: 99 },
+  }), /must equal the sum of approved minor-unit line items/);
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(), money: { ...validSnapshot().money, allocationPolicyId: "" },
+  }), /money.allocationPolicyId is required/);
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(), money: { ...validSnapshot().money, approvedAt: "2026-11-29T12:00:00Z" },
+  }), /must predate or coincide with quotation issuance/);
+});
+
 test("canonical quote revision preserves the immutable authority snapshot", () => {
   const authoritySnapshot = createQuoteAuthoritySnapshot(validSnapshot());
   const revision = createQuoteRevisionContract({
@@ -98,5 +119,7 @@ test("canonical quote revision preserves the immutable authority snapshot", () =
   });
   assert.equal(revision.authoritySnapshot.eligibility.decisionId, "decision-1");
   assert.equal(revision.authoritySnapshot.terms.currency, "NGN");
+  assert.equal(revision.authoritySnapshot.money.totalMinor, 100);
+  assert.equal(revision.authoritySnapshot.money.allocationPolicyVersion, "v1");
   assert.equal(Object.isFrozen(revision.authoritySnapshot), true);
 });
