@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorizeStaffWorkspace } from "@/lib/server/staff-workspace-auth";
-import { pudoNetworkConnectionStore } from "@/lib/server/pudo-network-connection-store";
+import { createStagingShipmentServices } from "@/lib/server/staging-shipment-services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ conne
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "A valid JSON request body is required." }, { status: 400 }); }
   try {
+    const { pudoNetworkConnectionStore } = createStagingShipmentServices();
     const { connectionId } = await context.params;
     const result = await pudoNetworkConnectionStore.decide(auth.uid, connectionId, body as Parameters<typeof pudoNetworkConnectionStore.decide>[2]);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
