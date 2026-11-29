@@ -142,7 +142,7 @@ export function createTransportPricingStore(db: Firestore) {
       const profileRef = profiles.doc(profileId);
       const versionRef = profileRef.collection("versions").doc();
       await db.runTransaction(async (transaction) => {
-        const [current, settings] = await Promise.all([transaction.get(profileRef), transaction.get(settingsRef)]);
+        const current = await transaction.get(profileRef);
         if (!current.exists) throw new TypeError("Pricing profile was not found.");
         const data = current.data() ?? {};
         const nextVersion = Number(data.versionNumber ?? 0) + 1;
