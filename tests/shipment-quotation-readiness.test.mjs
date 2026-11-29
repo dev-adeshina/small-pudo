@@ -53,7 +53,7 @@ test("resolved flags and one explicit service level pass only their local checks
   assert.equal(result.checks.review, "passed");
   assert.equal(result.checks.serviceLevel, "passed");
   assert.equal(result.issuanceAllowed, false);
-  assert.equal(result.checks.commercialAuthority, "not_evaluated");
+  assert.equal(result.checks.commercialAuthority, "blocked");
   assert.equal(result.checks.eligibility, "blocked");
 });
 
@@ -203,4 +203,57 @@ test("conditional DEC-047 eligibility does not pass quotation preflight until co
   assert.equal(result.checks.eligibility, "blocked");
   assert.equal(result.eligibility.outcome, "conditionally_eligible");
   assert.ok(result.blockers.some((item) => item.includes("Conditional eligibility requirements remain")));
+});
+
+
+test("approved pricing preview can pass preparation but never authorises quotation issuance", () => {
+  const result = evaluateShipmentQuotationPreflight({
+    ...base,
+    shipment: {
+      ...base.shipment,
+      serviceCode: "standard",
+      origin: { type: "pudo", pudoLocationId: "origin_1" },
+      destination: { type: "pudo", pudoLocationId: "destination_1" },
+    },
+    eligibilityRequest: {
+      serviceCode: "standard",
+      originType: "pudo",
+      destinationType: "pudo",
+      originPudoLocationId: "origin_1",
+      destinationPudoLocationId: "destination_1",
+    },
+    eligibilityEvaluation: {
+      eligible: true,
+      outcome: "eligible",
+      recordId: "standard__pudo__pudo__origin_1__destination_1",
+      evidenceReferences: ["commercialOperationalEvidence/coverage_1"],
+    },
+    pricingPreview: {
+      status: "ready_for_commercial_review",
+      authority: "non_authoritative",
+      pricingDefinitionId: "pricing_definition_1",
+      pricingVersionId: "pricing_version_1",
+      roundedTotal: 1500,
+      currency: "NGN",
+      blockers: [],
+    },
+  });
+  assert.equal(result.checks.commercialAuthority, "preview_ready");
+  assert.equal(result.pricing.status, "ready_for_commercial_review");
+  assert.equal(result.issuanceAllowed, false);
+  assert.ok(result.blockers.some((item) => item.includes("issuance")));
+});
+
+test("missing DEC-048 pricing approval and trusted inputs remain explicit blockers", () => {
+  const result = evaluateShipmentQuotationPreflight({
+    ...base,
+    shipment: { ...base.shipment, serviceCode: "express" },
+    pricingPreview: {
+      status: "blocked",
+      blockers: ["No current approved DEC-048 terms are available."],
+    },
+  });
+  assert.equal(result.checks.commercialAuthority, "blocked");
+  assert.ok(result.blockers.some((item) => item.includes("DEC-048")));
+  assert.equal(result.issuanceAllowed, false);
 });
