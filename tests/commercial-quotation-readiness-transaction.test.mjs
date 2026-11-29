@@ -36,6 +36,9 @@ test("DEC-047 address eligibility lookup uses the supplied transaction", async (
     db,
     serverTimestamp: () => new Date(),
   });
+  assert.equal(typeof store.getUsableRouteEvidence, "undefined");
+  assert.equal(typeof store.reviewRouteEvidence, "undefined");
+  assert.equal(typeof store.getApprovedCommercialTerms, "undefined");
 
   const result = await store.evaluateEligibility({
     serviceCode: "express",
