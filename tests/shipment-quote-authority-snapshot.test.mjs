@@ -6,7 +6,7 @@ import { createQuoteRevisionContract } from "../lib/shipment/contracts.mjs";
 function validSnapshot() {
   return {
     serviceCode: "express",
-    origin: { type: "address", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "Customer-supplied origin" },
+    origin: { type: "pudo", pudoLocationId: "pudo-origin" },
     destination: { type: "pudo", pudoLocationId: "pudo-destination" },
     review: {
       decisionId: "review-decision-1",
@@ -18,7 +18,7 @@ function validSnapshot() {
     },
     eligibility: {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
-      origin: { type: "address" },
+      origin: { type: "pudo", pudoLocationId: "pudo-origin" },
       destination: { type: "pudo", pudoLocationId: "pudo-destination" },
       approvedBy: "operations-reviewer", approvedAt: "2026-11-29T10:00:00Z",
       validUntil: "2026-12-01T10:00:00Z", evidenceReferences: ["eligibility/decision-1"],
