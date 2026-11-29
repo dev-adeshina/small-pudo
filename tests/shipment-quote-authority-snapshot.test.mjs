@@ -56,6 +56,9 @@ test("quote authority snapshot freezes exact eligibility, pricing, terms and inp
   assert.deepEqual(snapshot.inputs[0].provenanceReferences, ["shipments/s1/parcels/p1"]);
   assert.equal(Object.isFrozen(snapshot), true);
   assert.equal(Object.isFrozen(snapshot.pricing), true);
+  assert.equal(Object.isFrozen(snapshot.money), true);
+  assert.equal(Object.isFrozen(snapshot.money.lineItems), true);
+  assert.equal(Object.isFrozen(snapshot.money.lineItems[0]), true);
   assert.equal(Object.isFrozen(snapshot.inputs[0]), true);
   assert.equal(Object.isFrozen(snapshot.terms.termsSnapshot), true);
 });
