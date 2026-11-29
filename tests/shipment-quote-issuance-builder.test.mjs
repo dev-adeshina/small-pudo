@@ -108,6 +108,24 @@ test("builds an immutable quote payload from separately resolved authorities", (
   assert.equal(Object.isFrozen(quote.authoritySnapshot), true);
 });
 
+test("normalizes Firestore-style timestamps before creating the immutable snapshot", () => {
+  const timestamp = value => ({ toDate: () => new Date(value) });
+  const input = fixture();
+  input.review.reviewedAt = timestamp("2026-11-29T10:00:00.000Z");
+  input.eligibility.decidedAt = timestamp("2026-11-29T10:15:00.000Z");
+  input.eligibility.validUntil = timestamp("2026-11-30T10:15:00.000Z");
+  input.terms.pricingApprovedAt = timestamp("2026-11-29T10:20:00.000Z");
+  input.terms.pricingPublishedAt = timestamp("2026-11-29T10:25:00.000Z");
+  input.terms.approvedAt = timestamp("2026-11-29T10:30:00.000Z");
+  input.moneyAllocation.approvedAt = timestamp("2026-11-29T11:00:00.000Z");
+  input.pricingPreview.pricingInputs[0].provenance.recordedAt = timestamp("2026-11-29T09:00:00.000Z");
+
+  const quote = buildIssuableQuoteFromAuthority(input);
+  assert.equal(quote.authoritySnapshot.review.reviewedAt, "2026-11-29T10:00:00.000Z");
+  assert.equal(quote.authoritySnapshot.eligibility.approvedAt, "2026-11-29T10:15:00.000Z");
+  assert.equal(quote.authoritySnapshot.money.approvedAt, "2026-11-29T11:00:00.000Z");
+});
+
 test("does not derive payable minor units from a rounded pricing preview", () => {
   const input = fixture({ moneyAllocation: null });
   assert.throws(
