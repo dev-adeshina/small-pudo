@@ -10,7 +10,13 @@ export function createTransportPricingStore(db: Firestore) {
       if (!snapshot.exists) return null;
       const data = snapshot.data() ?? {};
       if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
-      return { ...data, versionId: data.versionId };
+      return {
+        ratePerKm: data.ratePerKm as number,
+        collectionPudoFee: data.collectionPudoFee as number,
+        deliveryPudoFee: data.deliveryPudoFee as number,
+        versionId: data.versionId,
+        versionNumber: typeof data.versionNumber === "number" ? data.versionNumber : null,
+      };
     },
 
     async publish(actorUid: string, input: unknown) {
