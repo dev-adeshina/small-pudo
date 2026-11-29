@@ -291,3 +291,26 @@ The owner pulled commit `5b110da15c30d4f67780f1577b75c8a3529d7ef4` and reported 
 - Optimized Next.js production build: **passed**, with 68 pages generated.
 
 This confirms the fixture corrections preserve the address-endpoint guard and the Admin detail money-formatting correction compiles. It does not verify live Firebase authority records or staging browser behaviour, and it does not close the outstanding canonical Admin issuance integration or missing independently approved money-allocation policy. The branch remains draft/unmerged.
+
+## 19. Six-workstream integration audit — 29 November 2026
+
+The requested six-workstream completion pass reviewed the canonical Admin, customer quote, acceptance and payment paths together.
+
+### Workstream status
+
+1. **Server-side authority reconstruction — not complete.** The Admin shipment detail path reconstructs review state, exact DEC-047 eligibility, approved pricing/terms and trusted calculation-preview inputs for read-only preflight. It does not yet construct the complete immutable issuance snapshot from transaction-consistent authoritative records. Address mapping remains unavailable, and all twelve DEC-047 service/endpoint combinations remain pending by default.
+2. **Canonical Admin issuance API/UI — not complete.** The Admin shipment route exposes GET and review PATCH operations only. There is no canonical quote-issuance POST endpoint or issuance control. This is intentional while the source authorities remain incomplete; no client-supplied amount or authority snapshot is accepted.
+3. **Immutable quote revision and audit — command/persistence foundation complete, endpoint integration pending.** The quote command validates the supplied immutable authority snapshot, writes a revision under the quote lineage, advances the current revision pointer, changes shipment status to Quoted and appends a quote-issued event in one idempotent repository transaction. The missing piece is trusted server-side snapshot reconstruction and the Admin endpoint that invokes it.
+4. **Customer exact-revision acceptance — implemented.** The customer quote API exposes the current active revision. Acceptance verifies customer ownership and quote lineage, and the command accepts only the current revision while unexpired; it records the exact accepted revision ID and an append-only event.
+5. **Payment exact-revision binding — implemented.** Payment-attempt creation requires Awaiting Payment, a quote ID and accepted revision ID; it reloads the current revision and copies its exact payable minor-unit amount and currency into the attempt. Confirmation requires trusted Paystack verification matching the recorded amount/currency and active accepted revision before booking confirmation.
+6. **End-to-end Admin → customer → acceptance → payment verification — not complete.** The customer acceptance and payment command paths have focused automated tests, but the Admin issuance entry point is absent and no genuine eligible/approved commercial authority records exist to run a legitimate staging journey.
+
+### Environment boundary hardening
+
+The customer quote-list, quote-acceptance and payment-initialization endpoints now explicitly require `FIREBASE_PROJECT_ID` (the customer-authentication project) to match the explicitly selected shipment runtime's project ID. A mismatch returns HTTP 503 before shipment or quote records are read or changed. This aligns these customer endpoints with the Admin shipment route's existing project-parity guard and prevents authentication in one Firebase project from authorising access to shipment data in another.
+
+### Binding commercial blockers
+
+The repository has no approved minor-unit allocation policy/approval record. DEC-048 also still defers actual rates and calculation model, currency and precision/conversion, rounding and tax/fee treatment, quote validity, and the separate physical handover duration. These cannot be inferred from the calculation preview or the existing test fixtures. DEC-047 remains pending for all twelve combinations, and address endpoints remain blocked pending authoritative address-to-operational-point mapping.
+
+Accordingly, the canonical Admin issuer must remain unavailable until the owner/Operations/Finance authorities and their attributable records are supplied and approved. The six-workstream pass does not create fake policy, eligibility, approval or shipment data. No Firebase data/rules/resources or production deployment were changed. PR #184 remains draft and unmerged.
