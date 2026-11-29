@@ -271,3 +271,12 @@ A second money-display review found the customer quote page still divided every 
 
 
 The same precision correction is applied consistently to the customer shipment detail and Admin shipment detail. Neither customer nor Admin screens now assume a two-decimal minor-unit scale for quote/payment display. When a historical revision lacks the approved precision snapshot, the UI labels the value as minor units rather than converting it using an inferred scale.
+
+
+### Verification follow-up — address guard fixtures and Admin detail build
+
+The owner-run verification on ed8d8da found that the new address-endpoint authorisation guard correctly rejected the address-based fixtures used by the general PUDO quote-authority and issuance tests. Those fixtures have been changed to use exact PUDO origin/destination identities, while the dedicated address-endpoint test continues to assert that address mapping is blocked. The guard itself is unchanged.
+
+The same verification found one Admin shipment detail call site still using the old two-argument money formatter. It now passes no precision for parcel-declared value, which is displayed as raw minor units rather than assuming the quote's precision applies to a separate parcel value. The quotation and payment displays continue to use precision captured in the quote authority snapshot.
+
+These corrections have been pushed, but require another owner-run focused test, lint and production build before they can be considered verified.
