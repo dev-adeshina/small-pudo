@@ -1,5 +1,11 @@
 const ROUTES_ENDPOINT = "https://routes.googleapis.com/directions/v2:computeRoutes";
 
+function providerError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
 function assertCoordinate(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       typeof value.latitude !== "number" || !Number.isFinite(value.latitude) ||
@@ -33,9 +39,7 @@ export async function computeGoogleRoadRoute({
     throw new TypeError("Distinct exact shipment endpoint references are required.");
   }
   if (typeof apiKey !== "string" || !apiKey.trim()) {
-    const error = new Error("Google Maps Routes API is not configured on this server.");
-    error.code = "GOOGLE_MAPS_NOT_CONFIGURED";
-    throw error;
+    throw providerError("GOOGLE_MAPS_NOT_CONFIGURED", "Google Maps Routes API is not configured on this server.");
   }
 
   const response = await fetchImpl(ROUTES_ENDPOINT, {
@@ -60,17 +64,13 @@ export async function computeGoogleRoadRoute({
   });
 
   if (!response.ok) {
-    const error = new Error("Google Maps could not calculate a drivable road route for these endpoints.");
-    error.code = response.status === 429 ? "GOOGLE_MAPS_RATE_LIMITED" : "GOOGLE_MAPS_ROUTE_FAILED";
-    throw error;
+    throw providerError(response.status === 429 ? "GOOGLE_MAPS_RATE_LIMITED" : "GOOGLE_MAPS_ROUTE_FAILED", "Google Maps could not calculate a drivable road route for these endpoints.");
   }
 
   const payload = await response.json();
   const route = Array.isArray(payload?.routes) ? payload.routes[0] : null;
   if (!route || !Number.isSafeInteger(route.distanceMeters) || route.distanceMeters <= 0) {
-    const error = new Error("Google Maps returned no valid driving route for these endpoints.");
-    error.code = "GOOGLE_MAPS_NO_ROUTE";
-    throw error;
+    throw providerError("GOOGLE_MAPS_NO_ROUTE", "Google Maps returned no valid driving route for these endpoints.");
   }
 
   return Object.freeze({
