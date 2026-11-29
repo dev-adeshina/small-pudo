@@ -5,7 +5,7 @@ import { createQuoteAuthoritySnapshot } from "../lib/shipment/quote-authority-sn
 function validSnapshot() {
   return {
     serviceCode: "express",
-    origin: { type: "address", addressReference: "shipments/s1/origin" },
+    origin: { type: "address", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "Customer-supplied origin" },
     destination: { type: "pudo", pudoLocationId: "pudo-destination" },
     eligibility: {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
