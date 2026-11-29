@@ -3,12 +3,6 @@ import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
-import { evaluateCommercialPricing, type CommercialPricingConfiguration } from "@/lib/server/commercial-pricing-engine-core";
-import { buildCommercialParcelPricingInputValues } from "@/lib/server/commercial-parcel-pricing-input-adapter-core";
-import { buildCommercialRoutePricingInputValues } from "@/lib/server/commercial-route-pricing-input-adapter-core";
-import type { CommercialParcelInput } from "@/lib/server/commercial-parcel-input-core";
-import type { CommercialRouteDistanceEvidence } from "@/lib/server/commercial-route-distance-input-core";
-import { createQuotationPricingPreview } from "@/lib/shipment/quotation-pricing-preview.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 
@@ -123,161 +117,17 @@ export async function GET(request: Request, context: RouteContext) {
       ? await commercialQuotationReadinessStore.evaluateEligibility(eligibilityMapping.request)
       : null;
 
-    // Resolve only the currently approved DEC-048 terms and the exact published
-    // pricing version. All calculation inputs are read from canonical records;
-    // the browser cannot supply values or override a total.
-    let pricingPreview: RecordValue = {
+    // The staging pricing model is the Admin-configured GeoMap transport
+    // charge. Do not calculate or expose inherited expression-based pricing
+    // as a quote authority. Quote issuance remains blocked until the staging
+    // currency/minor-unit contract is explicitly approved and integrated.
+    const pricingPreview: RecordValue = {
       status: "blocked",
-      blockers: ["A recognised requested service level is required to resolve approved commercial terms."],
+      blockers: [
+        "Staging quotation issuance uses the Admin-configured GeoMap road-distance transport charge. Legacy expression pricing and inherited commercial approvals are not authoritative for staging.",
+        "The staging currency, decimal precision and payment minor-unit conversion must be explicitly approved before a payable quote can be issued.",
+      ],
     };
-    const requestedServiceCode = typeof shipment.serviceCode === "string" ? shipment.serviceCode : "";
-    if (["standard", "express", "scheduled"].includes(requestedServiceCode)) {
-      try {
-        const reviewDecisionRecords = decisionsSnapshot.docs.map((document: { data(): RecordValue }) => document.data());
-        const latestReviewDecision = reviewDecisionRecords.sort((left, right) =>
-          (Date.parse(asIso(right.createdAt) ?? "") || 0) - (Date.parse(asIso(left.createdAt) ?? "") || 0),
-        )[0];
-        const reviewReady = ["Under Review", "Quoted"].includes(String(shipment.status)) &&
-          latestReviewDecision?.decision === "review_completed" &&
-          preflightFlags.every((flag) => Boolean(flag.resolution));
-        if (!reviewReady) {
-          pricingPreview = {
-            status: "blocked",
-            blockers: ["Admin review must be complete and all review issues resolved before pricing preparation."],
-          };
-        } else if (eligibilityEvaluation?.eligible !== true || eligibilityEvaluation?.outcome !== "eligible") {
-          pricingPreview = {
-            status: "blocked",
-            blockers: ["A current positive DEC-047 eligibility decision is required before preparing a service-specific pricing preview."],
-          };
-        } else {
-        const approvedTerms = await commercialQuotationReadinessStore.getApprovedCommercialTerms(
-          requestedServiceCode as "standard" | "express" | "scheduled",
-        );
-        if (!approvedTerms) {
-          pricingPreview = {
-            status: "blocked",
-            blockers: ["No current approved DEC-048 commercial terms are bound to a currently published pricing version for this service."],
-          };
-        } else if (parcelSnapshot.docs.length !== 1) {
-          pricingPreview = {
-            status: "blocked",
-            blockers: ["Pricing preview requires exactly one canonical parcel record."],
-            pricingDefinitionId: approvedTerms.pricingDefinitionId,
-            pricingVersionId: approvedTerms.pricingVersionId,
-          };
-        } else {
-          const configuration = approvedTerms.pricingConfiguration as unknown as CommercialPricingConfiguration;
-          if (configuration.serviceCode !== requestedServiceCode) {
-            throw new TypeError("The approved pricing configuration does not match the customer's requested service level.");
-          }
-          const parcel = parcelSnapshot.docs[0].data() as RecordValue;
-          const createdBy = shipment.createdBy && typeof shipment.createdBy === "object"
-            ? shipment.createdBy as RecordValue
-            : {};
-          const recordedBy = typeof createdBy.id === "string" ? createdBy.id : shipment.customerId;
-          const recordedAt = asIso(shipment.submittedAt) ?? asIso(shipment.createdAt);
-          if (typeof recordedBy !== "string" || !recordedBy || !recordedAt) {
-            throw new TypeError("The canonical shipment does not contain attributable declared-parcel provenance.");
-          }
-          const dimensions = parcel.dimensions && typeof parcel.dimensions === "object"
-            ? parcel.dimensions as RecordValue
-            : {};
-          const declaredParcelInput: CommercialParcelInput = {
-            schemaVersion: 1,
-            declared: {
-              measurements: {
-                weight: { value: parcel.declaredWeight as number, unit: parcel.weightUnit as string },
-                length: { value: dimensions.length as number, unit: dimensions.unit as string },
-                width: { value: dimensions.width as number, unit: dimensions.unit as string },
-                height: { value: dimensions.height as number, unit: dimensions.unit as string },
-              },
-              recordedAt,
-              recordedBy,
-              source: (typeof shipment.createdVia === "string" ? shipment.createdVia : "canonical") + "_declared_submission",
-            },
-            handlingCharacteristics: [],
-            ...(parcel.characteristics && typeof parcel.characteristics === "object" && !Array.isArray(parcel.characteristics)
-              ? { characteristics: parcel.characteristics as Record<string, string> }
-              : {}),
-          };
-          const selectedCharacteristics = declaredParcelInput.characteristics ?? {};
-          const parcelValues = buildCommercialParcelPricingInputValues(
-            configuration,
-            declaredParcelInput,
-            selectedCharacteristics,
-          );
-
-          const usesRouteDistance = configuration.inputs.some((definition) =>
-            definition.source === "route.distance",
-          );
-          let routeEvidence: CommercialRouteDistanceEvidence | undefined;
-          let routeEvidenceReferences: string[] = [];
-          let routeEvidenceProvenance: RecordValue | null = null;
-          if (usesRouteDistance &&
-              eligibilityMapping.request?.originType === "pudo" &&
-              eligibilityMapping.request.destinationType === "pudo") {
-            const usableRoute = await commercialQuotationReadinessStore.getUsableRouteEvidence(
-              eligibilityMapping.request.originPudoLocationId!,
-              eligibilityMapping.request.destinationPudoLocationId!,
-            );
-            routeEvidence = usableRoute?.evidence as CommercialRouteDistanceEvidence | undefined;
-            if (usableRoute) {
-              routeEvidenceReferences = [
-                "commercialRouteDistanceEvidence/" + usableRoute.evidenceId,
-                "commercialRouteDistanceReviews/" + usableRoute.evidenceId,
-              ];
-              routeEvidenceProvenance = {
-                recordedBy: (usableRoute.evidence as unknown as RecordValue).recordedBy ?? null,
-                measuredOn: (usableRoute.evidence as unknown as RecordValue).measuredOn ?? null,
-                reviewBy: (usableRoute.review as RecordValue).reviewedBy ?? null,
-                validUntil: asIso((usableRoute.review as RecordValue).validUntil),
-              };
-            }
-          }
-          const routeValues = buildCommercialRoutePricingInputValues(configuration, routeEvidence);
-          const pricingInputValues = { ...parcelValues, ...routeValues };
-          const inputProvenance: RecordValue = {};
-          for (const definition of configuration.inputs) {
-            if (typeof definition.source !== "string") continue;
-            if (definition.source.startsWith("parcel.")) {
-              inputProvenance[definition.key] = {
-                documentReferences: [parcelSnapshot.docs[0].ref.path],
-                recordedAt,
-                recordedBy,
-                source: declaredParcelInput.declared?.source ?? null,
-              };
-            } else if (definition.source === "route.distance" && routeEvidenceReferences.length) {
-              inputProvenance[definition.key] = {
-                documentReferences: routeEvidenceReferences,
-                ...routeEvidenceProvenance,
-              };
-            }
-          }
-          const evaluation = evaluateCommercialPricing({
-            definitionId: approvedTerms.pricingDefinitionId,
-            versionId: approvedTerms.pricingVersionId,
-            versionNumber: approvedTerms.pricingVersionNumber,
-            configuration,
-            values: pricingInputValues,
-          });
-          pricingPreview = createQuotationPricingPreview({
-            serviceCode: requestedServiceCode,
-            terms: approvedTerms,
-            evaluation,
-            configuration,
-            inputValues: pricingInputValues,
-            inputProvenance,
-          }) as unknown as RecordValue;
-        }
-        }
-      } catch (error) {
-        pricingPreview = {
-          status: "blocked",
-          blockers: [error instanceof Error ? error.message : "Approved pricing inputs could not be evaluated."],
-        };
-      }
-    }
 
     const quotationPreflight = evaluateShipmentQuotationPreflight({
       shipment,
