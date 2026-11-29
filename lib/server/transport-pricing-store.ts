@@ -10,6 +10,10 @@ export function createTransportPricingStore(db: Firestore) {
       if (!snapshot.exists) return null;
       const data = snapshot.data() ?? {};
       if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
+      const publishedAt = data.publishedAt && typeof data.publishedAt.toDate === "function"
+        ? data.publishedAt.toDate().toISOString()
+        : data.publishedAt instanceof Date ? data.publishedAt.toISOString()
+        : typeof data.publishedAt === "string" ? data.publishedAt : null;
       return {
         routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
         ratePerKm: data.ratePerKm as number,
@@ -21,6 +25,8 @@ export function createTransportPricingStore(db: Firestore) {
         deliveryPudoFee: data.deliveryPudoFee as number,
         versionId: data.versionId,
         versionNumber: typeof data.versionNumber === "number" ? data.versionNumber : null,
+        publishedAt,
+        publishedBy: typeof data.publishedBy === "string" ? data.publishedBy : null,
       };
     },
 
