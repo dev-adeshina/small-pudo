@@ -212,23 +212,14 @@ export default function CommercialQuotationReadinessPage() {
         (evidenceStatusFilter === "pending" && row.reviewStatus === "pending_review"));
   });
 
-  const chargeTreatmentFields: Array<{
-    label: string;
-    value: "" | "included_in_components" | "not_applicable";
-    setValue: (value: "" | "included_in_components" | "not_applicable") => void;
-  }> = [
-    { label: "Tax treatment", value: taxTreatment, setValue: setTaxTreatment },
-    { label: "Surcharge treatment", value: surchargeTreatment, setValue: setSurchargeTreatment },
-    { label: "Discount treatment", value: discountTreatment, setValue: setDiscountTreatment },
-    { label: "Fee treatment", value: feeTreatment, setValue: setFeeTreatment },
-  ];
+
 
   if (checking) return <main className="admin-loading"><span>Checking staff access...</span></main>;
 
   return (
     <main className="admin-page">
       <header className="admin-header">
-        <Link href="/staff/commercial-pricing-definitions" className="admin-logo">VeriLyft</Link>
+        <Link href="/staff/commercial-quotation-readiness" className="admin-logo">VeriLyft</Link>
         <div className="admin-header-right">
           
           
