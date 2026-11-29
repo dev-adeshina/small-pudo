@@ -145,11 +145,12 @@ export async function POST(request: Request, context: Context) {
       }
       const packages = parcelQuery.docs.map((doc: { data(): Row }) => {
         const parcel = doc.data();
-      const packageType = parcel.packageType;
-      if (packageType !== "document" && packageType !== "parcel" &&
-          packageType !== "box" && packageType !== "other") {
-        throw new TypeError("A shipment parcel is missing a supported package classification. Update its package type before calculating transport pricing.");
-      }
+        const rawPackageType = parcel.packageType;
+        if (rawPackageType !== "document" && rawPackageType !== "parcel" &&
+            rawPackageType !== "box" && rawPackageType !== "other") {
+          throw new TypeError("A shipment parcel is missing a supported package classification. Update its package type before calculating transport pricing.");
+        }
+        const packageType: SupportedPackageType = rawPackageType;
         const weight = Number(parcel.declaredWeight);
         return { packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity: Number(parcel.quantity ?? 1) };
       });
