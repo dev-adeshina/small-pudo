@@ -23,6 +23,8 @@ type Configuration = {
   weightRatePerKgPerKm: number;
   collectionPudoFee: number;
   deliveryPudoFee: number;
+  profileId?: string;
+  profileName?: string;
   versionId?: string;
   versionNumber?: number;
   publishedAt?: string | null;
