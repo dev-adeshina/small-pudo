@@ -144,6 +144,8 @@ export async function POST(request: Request, context: Context) {
       shipmentId,
       route: roadRoute,
       pricing: {
+        pricingProfileId: configuration.profileId ?? "legacy-current",
+        pricingProfileName: configuration.profileName ?? "Transport Pricing 1",
         configurationVersionId: configuration.versionId,
         configurationVersionNumber: configuration.versionNumber ?? null,
         ratePerKm: charge.ratePerKm,
