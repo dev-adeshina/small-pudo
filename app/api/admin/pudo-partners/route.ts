@@ -24,7 +24,10 @@ export async function GET(request: Request) {
   if (!authorization.ok) return authorization.response;
 
   try {
-    const snapshot = await adminDb.collection("pudoPartnerAccounts").limit(100).get();
+    const snapshot = await adminDb.collection("pudoPartnerAccounts")
+      .orderBy("createdAt", "desc")
+      .limit(100)
+      .get();
     const partners = snapshot.docs.map((document) => {
       const data = document.data();
       const ninLast4 = typeof data.ninLast4 === "string" && /^\d{4}$/.test(data.ninLast4)
@@ -49,10 +52,7 @@ export async function GET(request: Request) {
         createdAt: timestamp(data.createdAt),
         profileCompletedAt: timestamp(data.profileCompletedAt),
       };
-    }).sort((left, right) =>
-      (right.createdAt ? Date.parse(right.createdAt) : 0) -
-      (left.createdAt ? Date.parse(left.createdAt) : 0)
-    );
+    });
 
     return NextResponse.json({ partners, limit: 100 }, {
       headers: { "Cache-Control": "no-store, no-cache, must-revalidate" },
