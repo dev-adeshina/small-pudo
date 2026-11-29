@@ -38,6 +38,7 @@ type ShipmentDetail = RecordValue & {
   customer?: RecordValue;
   reviewFlags?: RecordValue[];
   reviewDecisions?: RecordValue[];
+  roadRouteSnapshots?: RecordValue[];
   quotationPreflight?: {
     status: string;
     issuanceAllowed: boolean;
@@ -423,6 +424,17 @@ export default function AdminShipmentDetailPage() {
                   <small>Route snapshot: {text(roadRouteCalculation.snapshotId)} · Pricing version: {text(((roadRouteCalculation.snapshot as RecordValue | undefined)?.pricing as RecordValue | undefined)?.configurationVersionId)}</small>
                   <p className="vl-admin-shipment-muted">{text(roadRouteCalculation.note)}</p>
                 </> : null}
+                {shipment.roadRouteSnapshots?.length ? <div className="mt-3">
+                  <strong>Saved route calculations</strong>
+                  {shipment.roadRouteSnapshots.map((snapshot, index) => {
+                    const route = snapshot.route && typeof snapshot.route === "object" ? snapshot.route as RecordValue : {};
+                    const pricing = snapshot.pricing && typeof snapshot.pricing === "object" ? snapshot.pricing as RecordValue : {};
+                    return <p key={String(snapshot.snapshotId ?? index)}>
+                      {text(route.provider, "Google Maps")} · {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
+                      <small>DEC-047 route evidence: commercialRouteDistanceEvidence/{text(snapshot.snapshotId)}</small>
+                    </p>;
+                  })}
+                </div> : null}
               </div>
               {shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
                 <strong>Eligibility assessment</strong>
