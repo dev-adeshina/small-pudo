@@ -7,6 +7,7 @@ import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest } from "@/lib/shipment/quotation-readiness.mjs";
 import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
+import { createStagingPayableMoney } from "@/lib/shipment/staging-money-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -188,6 +189,8 @@ export async function POST(request: Request, context: Context) {
         }
       }
 
+      const payableMoney = createStagingPayableMoney(charge.total);
+
       // Identical authority inputs produce one preparation record even if the
       // client retries with a different request key after a network timeout.
       const preparationId = createHash("sha256").update([
@@ -264,14 +267,13 @@ export async function POST(request: Request, context: Context) {
           calculatedAt: iso(route.retrievedAt),
         },
         money: {
-          currency: null,
-          decimalPlaces: null,
-          totalMinor: null,
-          conversionStatus: "awaiting_owner_decision",
+          ...payableMoney,
+          conversionStatus: "ready_for_quote_issuance",
+          calculationBasis: "final_transport_total_rounded_once",
         },
         blockers: [
           "This is a non-payable quotation preparation record, not a customer quote.",
-          "Currency, decimal precision and payment minor-unit conversion must be explicitly decided before payable quote issuance.",
+          "Canonical immutable customer quote issuance is not yet connected to this preparation record.",
         ],
         createdAt,
         createdBy: { type: "admin", id: authorization.uid },
