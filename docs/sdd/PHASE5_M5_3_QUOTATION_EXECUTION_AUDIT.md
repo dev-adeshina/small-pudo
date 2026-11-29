@@ -334,3 +334,26 @@ Focused tests cover successful immutable assembly, absent allocation authority, 
 ### Route evidence transaction boundary
 
 The approved directed road-route evidence resolver now accepts the same Firestore transaction used by quote issuance. PUDO activation, route-evidence query and associated independent review are read through that transaction, while the existing read-only callers retain their non-transactional behaviour. A focused test verifies that route eligibility starts its PUDO activation reads through the supplied transaction and performs no direct reads. This closes the transaction-aware API gap for route-dependent pricing inputs; the owner should rerun the focused suite after pulling this change.
+
+
+## 21. Owner-approved staging pricing correction — 29 November 2026
+
+This section supersedes the inherited/main-version commercial pricing assumptions and any earlier audit statements that conflict with the staging decisions below. The earlier sections are retained as implementation history, not as the active staging pricing specification.
+
+**Active staging transport-charge formula:**
+
+`Transport charge = (GeoMap road distance in km × Admin-configured rate per km + collection PUDO fee + delivery PUDO fee) × 1.10`
+
+The 10% applies to the complete subtotal, including both PUDO fees. Apply each PUDO fee only when that corresponding shipment endpoint is a PUDO.
+
+**Authority:** Admin is Finance for staging. Admin configures and publishes the rate and fees, reviews the server-calculated transport charge, and issues the quotation. There is no separate Finance role, independent Finance approval, or proposer/approver workflow for this staging price configuration.
+
+**Remove from the staging customer-pricing workflow:** expression builders, generic numeric pricing-input definitions, characteristic-expression links, ACT-01–ACT-11 commercial treatment matrix, operational-cost evidence as a pricing input, route-distance evidence as a pricing authority/input, and inherited main-version commercial terms/rules not explicitly adopted for staging.
+
+**Keep separate:** DEC-047 exact service/endpoint eligibility remains an operational gate. Route evidence is not used in the price formula. Any route evidence still required by the current DEC-047 operational PUDO-to-PUDO policy remains solely an eligibility control; it is not a pricing input or transport-dispatch authority. Address endpoints remain blocked until authoritative address-to-operational-point mapping exists.
+
+**Implementation note:** The first staging slice adds a simple Admin rate/fee configuration, versioned persistence, an Admin API, and a pure transport-charge calculator. The Phase 5 branch does not currently contain a GeoMap road-routing provider client/configuration. Do not replace it with straight-line distance or manual route evidence. GeoMap integration and binding to canonical shipment endpoints remain implementation work.
+
+Currency, monetary precision and payment-provider minor-unit conversion must not be guessed. The confirmed formula defines the transport charge; any required representation/conversion for payment must be explicit and verified before issuance/payment is enabled.
+
+See `docs/sdd/PHASE5_STAGING_COMPLETION_PLAN.md` for the active completion sequence.
