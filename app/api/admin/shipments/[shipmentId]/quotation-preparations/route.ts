@@ -72,13 +72,10 @@ export async function POST(request: Request, context: Context) {
     const currentPricingRef = db.collection("verilyftTransportPricing").doc("current");
     const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
     const now = new Date();
-    const preparationId = createHash("sha256").update("staging-quotation-preparation:" + authorization.uid + ":" + shipmentId + ":" + suppliedKey).digest("hex");
-    const preparationRef = shipmentRef.collection("quotationPreparations").doc(preparationId);
 
     const result = await db.runTransaction(async (transaction) => {
-      const [shipmentSnapshot, existingPreparation, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSnapshot] = await Promise.all([
+      const [shipmentSnapshot, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSnapshot] = await Promise.all([
         transaction.get(shipmentRef),
-        transaction.get(preparationRef),
         transaction.get(shipmentRef.collection("roadRouteSnapshots").orderBy("recordedAt", "desc").limit(1)),
         transaction.get(shipmentRef.collection("reviewFlags")),
         transaction.get(shipmentRef.collection("reviewDecisions").orderBy("createdAt", "desc").limit(1)),
@@ -86,7 +83,6 @@ export async function POST(request: Request, context: Context) {
         transaction.get(currentPricingRef),
       ]);
       if (!shipmentSnapshot.exists) throw Object.assign(new Error("Shipment not found."), { status: 404 });
-      if (existingPreparation.exists) return { ...existingPreparation.data(), preparationId, alreadyPrepared: true };
       const shipment = shipmentSnapshot.data() ?? {};
       if (shipment.status !== "Under Review") throw Object.assign(new Error("Shipment must be under Admin review before quotation preparation."), { status: 409 });
       const latestDecision = decisionQuery.docs[0]?.data();
@@ -160,6 +156,22 @@ export async function POST(request: Request, context: Context) {
           throw Object.assign(new Error("The saved transport charge does not match its immutable route and current pricing configuration. Recalculate the route."), { status: 409 });
         }
       }
+
+      // Identical authority inputs produce one preparation record even if the
+      // client retries with a different request key after a network timeout.
+      const preparationId = createHash("sha256").update([
+        "staging-quotation-preparation",
+        authorization.uid,
+        shipmentId,
+        routeDoc.id,
+        String(currentPricing.versionId),
+        String(eligibility.recordId),
+        [...eligibility.evidenceReferences].sort().join(","),
+        decisionQuery.docs[0].id,
+      ].join(":")).digest("hex");
+      const preparationRef = shipmentRef.collection("quotationPreparations").doc(preparationId);
+      const existingPreparation = await transaction.get(preparationRef);
+      if (existingPreparation.exists) return { ...existingPreparation.data(), preparationId, alreadyPrepared: true };
 
       const createdAt = now.toISOString();
       const record = {
