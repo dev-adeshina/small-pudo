@@ -129,7 +129,10 @@ export async function POST(request: Request, context: Context) {
           (pricing.pricingProfileId && currentPricing.profileId && pricing.pricingProfileId !== currentPricing.profileId)) {
         throw Object.assign(new Error("Transport pricing changed after the saved route calculation. Recalculate the route using the current Admin pricing configuration."), { status: 409 });
       }
-      const pricingVersionSnapshot = await transaction.get(currentPricingRef.collection("versions").doc(currentPricing.versionId));
+      const pricingVersionRef = currentPricing.profileId && currentPricing.profileId !== "legacy-current"
+        ? db.collection("verilyftTransportPricingProfiles").doc(String(currentPricing.profileId)).collection("versions").doc(currentPricing.versionId)
+        : currentPricingRef.collection("versions").doc(currentPricing.versionId);
+      const pricingVersionSnapshot = await transaction.get(pricingVersionRef);
       if (!pricingVersionSnapshot.exists) throw Object.assign(new Error("The immutable Admin transport-pricing version referenced by this route is missing."), { status: 409 });
       const pricingVersion = pricingVersionSnapshot.data() ?? {};
       for (const key of ["routingProvider", "ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"]) {
