@@ -166,3 +166,23 @@ Address-based endpoint combinations remain pending until authoritative address-t
 This is a read-only eligibility integration. It does not create or approve DEC-047 decisions, activate any of the twelve service/endpoint combinations, change operational evidence, calculate prices, bind commercial terms or issue quotes. Approved pricing and DEC-048 terms remain separate issuance gates.
 
 Focused tests now cover all twelve service-level/endpoint-type combinations, exact PUDO identity preservation, missing/mismatched endpoints, positive and pending eligibility, and conditional eligibility remaining blocked. Owner-run local tests, lint, build and staging browser verification are required after pulling the implementation.
+
+
+## 11. Approved pricing binding and read-only calculation preview — Batch 2 progress
+
+The canonical Admin shipment detail now resolves the currently approved DEC-048 commercial terms through the existing quotation-readiness authority. That resolver verifies the service-specific terms record and the exact pricing definition/version remains current, approved, published and matched to the requested service.
+
+When (and only when) the shipment has a positive exact DEC-047 eligibility decision, the Admin API prepares a server-side pricing preview from:
+
+- The exact approved pricing definition and immutable version.
+- The approved currency, total-only rounding mode/precision, quote-validity duration, separate physical handover window and approved tax/surcharge/discount/fee treatments.
+- The one canonical parcel's persisted customer-declared measurements, with its shipment actor/time/source provenance.
+- Only supported pricing inputs explicitly mapped from persisted parcel evidence or, when the approved pricing definition requires `route.distance`, current reviewed road-route evidence. Route evidence is not independently fetched as a universal pricing prerequisite by this preview; it is loaded only for an explicitly configured required pricing input.
+
+The existing calculation engine evaluates the exact approved configuration. The Admin preview shows the version, trusted input values and sources, component calculations, unrounded total and DEC-048-rounded total. It is explicitly marked non-authoritative. It does not accept browser-supplied amounts or inputs, persist a quote, create customer-payable minor units, or authorise issuance.
+
+The preflight remains blocked even when the preview is ready. Authoritative issuance and immutable quote-revision binding are intentionally left for Batch 3.
+
+**Known monetary boundary:** the canonical quote contract requires integer minor-unit line items and total. DEC-048 currently records total-only rounding, but no approved component-to-minor-unit allocation method is established in the existing contract. This preview therefore does not fabricate line-item minor amounts or claim the rounded preview is an issuable quote total. Batch 3 must resolve and enforce a consistent, approved conversion/allocation rule before quote issuance.
+
+Focused pure tests cover approved total-only rounding modes, exact service/version/terms binding, currency-unit mismatch, negative amounts, non-authoritative status and preservation of pricing input provenance. Owner-run tests, lint, build and staging verification remain required after pulling this batch.
