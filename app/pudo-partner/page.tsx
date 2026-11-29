@@ -23,6 +23,7 @@ type PartnerProfile = {
   profileCompletionStatus?: "complete" | "incomplete";
   identitySubmissionStatus?: "not_submitted" | "submitted";
   identityVerificationStatus?: "not_started" | "pending" | "verified" | "rejected";
+  accountStatus: "pending" | "approved" | "suspended" | "revoked";
 };
 type Application = { locationId: string; locationName: string; status: string; createdAt?: unknown };
 
@@ -228,6 +229,9 @@ export default function PudoPartnerDashboard() {
         />
 
         {error && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Something needs attention" description={error} /></div>}
+        {profile.accountStatus === "pending" && <div className="vl-pudo-alert"><FeedbackState variant="info" title="Awaiting Admin approval" description="You can complete your partner profile, but you cannot register PUDO locations or use partner operational functions until an Admin approves your account." /></div>}
+        {profile.accountStatus === "suspended" && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Partner account suspended" description="Partner operational access is disabled. Contact VeriLyft Admin for assistance." /></div>}
+        {profile.accountStatus === "revoked" && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Partner approval revoked" description="Your partner account is no longer authorised to access PUDO onboarding or operational functions." /></div>}
         {profileNotice && <p className="vl-pudo-footnote" role="status">{profileNotice}</p>}
 
         <section className="vl-pudo-section-heading" id="partner-profile">
@@ -281,6 +285,7 @@ export default function PudoPartnerDashboard() {
         </SurfaceCard>
 
         <section className="vl-pudo-metrics" aria-label="Partner account summary">
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Account status</span><strong>{profile.accountStatus.replace(/_/g, " ")}</strong><span className="vl-pudo-metric__hint">Admin approval controls PUDO onboarding eligibility</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Registered locations</span><strong>{applications.length}</strong><span className="vl-pudo-metric__hint">Location applications on this account</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">In review</span><strong>{awaitingReview}</strong><span className="vl-pudo-metric__hint">Awaiting Operations review or follow-up</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Approved to activate</span><strong>{approved}</strong><span className="vl-pudo-metric__hint">Ready for the activation process</span></article>
@@ -318,14 +323,14 @@ export default function PudoPartnerDashboard() {
         <section id="locations" className="vl-pudo-register">
           <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">LOCATION MANAGEMENT</span><h2>Register a PUDO location</h2><p>Submit a physical station for VeriLyft Operations review. Submission alone does not verify, approve or activate it.</p></div></div>
           <SurfaceCard>
-            <form className="vl-pudo-form" onSubmit={submitApplication}>
+            {profile.accountStatus !== "approved" ? <FeedbackState variant="empty" title="Admin approval required" description="Location registration becomes available after your partner account is approved." /> : <form className="vl-pudo-form" onSubmit={submitApplication}>
               <label className="vl-field"><span className="vl-field__label">Location name</span><input className="vl-field__input" required maxLength={160} value={locationName} onChange={e=>setLocationName(e.target.value)} disabled={busy}/></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Physical address</span><textarea className="vl-field__input" required maxLength={1000} rows={3} value={address} onChange={e=>setAddress(e.target.value)} disabled={busy}/></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Additional information (optional)</span><textarea className="vl-field__input" maxLength={1000} rows={2} value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></label>
               <label className="vl-field"><span className="vl-field__label">Latitude</span><input className="vl-field__input" type="number" step="any" required value={latitude} onChange={e=>setLatitude(e.target.value)} disabled={busy}/></label>
               <label className="vl-field"><span className="vl-field__label">Longitude</span><input className="vl-field__input" type="number" step="any" required value={longitude} onChange={e=>setLongitude(e.target.value)} disabled={busy}/></label>
               <div className="vl-pudo-form-actions"><Button type="submit" loading={busy} leadingIcon={<Plus size={16} />}>Submit location application</Button></div>
-            </form>
+            </form>}
           </SurfaceCard>
         </section>
         <p className="vl-pudo-footnote">Your partner account is separate from VeriLyft Admin. Approval, activation, default capabilities and commercial decisions remain under VeriLyft Admin authority.</p>
