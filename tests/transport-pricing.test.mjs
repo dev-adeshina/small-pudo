@@ -68,7 +68,7 @@ test("rejects missing, invalid or unbound GeoMap road routes", () => {
   assert.throws(() => calculateTransportCharge({ roadRoute: { ...roadRoute, distanceMeters: 0 }, configuration, packages }), /positive finite road distance/);
   assert.throws(() => calculateTransportCharge({ roadRoute: { ...roadRoute, destinationEndpointRef: "pudoLocations/origin-1" }, configuration, packages }), /must be different/);
   assert.throws(() => calculateTransportCharge({ roadRoute, configuration: null, packages }), /configuration/);
-  assert.throws(() => calculateTransportCharge({ roadRoute, configuration, packages: [] }), /at least one classified package/);
+  assert.throws(() => calculateTransportCharge({ roadRoute, configuration, packages: [] }), /at least one classified package/i);
 });
 
 test("accepts both supported routing providers and rejects unknown providers", () => {
