@@ -1,8 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertTransportPricingConfiguration, calculateTransportCharge } from "../lib/shipment/transport-pricing.mjs";
+import { assertRoadRouteSnapshot, assertTransportPricingConfiguration, calculateTransportCharge } from "../lib/shipment/transport-pricing.mjs";
 
 const configuration = { ratePerKm: 500, collectionPudoFee: 1000, deliveryPudoFee: 1500 };
+const roadRoute = {
+  method: "road_network",
+  provider: "staging-test-provider",
+  providerRouteReference: "route-test-001",
+  distanceMeters: 10_000,
+  originEndpointRef: "pudoLocations/origin-1",
+  destinationEndpointRef: "pudoLocations/destination-1",
+  retrievedAt: "2026-11-29T12:00:00.000Z",
+};
 
 test("validates the simple Admin transport pricing configuration", () => {
   assert.deepEqual(assertTransportPricingConfiguration(configuration), configuration);
@@ -10,21 +19,33 @@ test("validates the simple Admin transport pricing configuration", () => {
   assert.throws(() => assertTransportPricingConfiguration({ ...configuration, ratePerKm: 0 }), /non-negative amount/);
 });
 
-test("calculates road-distance charge plus both PUDO fees and 10% on the whole subtotal", () => {
-  const result = calculateTransportCharge({ roadDistanceKm: 10, configuration, collectionPudo: true, deliveryPudo: true });
+test("calculates GeoMap road distance plus both PUDO fees and 10% on the whole subtotal", () => {
+  const result = calculateTransportCharge({ roadRoute, configuration, originIsPudo: true, destinationIsPudo: true });
+  assert.equal(result.roadDistanceKm, 10);
   assert.equal(result.distanceCharge, 5000);
   assert.equal(result.subtotal, 7500);
   assert.equal(result.tenPercent, 750);
   assert.equal(result.total, 8250);
 });
 
-test("does not charge a PUDO fee when the endpoint is an address", () => {
-  const result = calculateTransportCharge({ roadDistanceKm: 10, configuration, collectionPudo: false, deliveryPudo: true });
+test("does not charge a PUDO fee when the corresponding endpoint is an address", () => {
+  const result = calculateTransportCharge({ roadRoute, configuration, originIsPudo: false, destinationIsPudo: true });
   assert.equal(result.subtotal, 6500);
   assert.equal(result.total, 7150);
 });
 
-test("rejects missing or invalid GeoMap road distance", () => {
-  assert.throws(() => calculateTransportCharge({ roadDistanceKm: 0, configuration }), /positive finite/);
-  assert.throws(() => calculateTransportCharge({ roadDistanceKm: 10, configuration: null }), /configuration/);
+test("rejects a bare distance number so straight-line or manual distances cannot enter pricing", () => {
+  assert.throws(() => calculateTransportCharge({ roadRoute: 10, configuration }), /GeoMap road-route result is required/);
+});
+
+test("rejects a route that is not provider-generated road-network evidence", () => {
+  assert.throws(() => assertRoadRouteSnapshot({ ...roadRoute, method: "straight_line" }), /Only a provider-generated road-network route/);
+  assert.throws(() => assertRoadRouteSnapshot({ ...roadRoute, method: "manual" }), /Only a provider-generated road-network route/);
+});
+
+test("rejects missing, invalid or unbound GeoMap road routes", () => {
+  assert.throws(() => calculateTransportCharge({ roadRoute: null, configuration }), /GeoMap road-route result is required/);
+  assert.throws(() => calculateTransportCharge({ roadRoute: { ...roadRoute, distanceMeters: 0 }, configuration }), /positive finite road distance/);
+  assert.throws(() => calculateTransportCharge({ roadRoute: { ...roadRoute, destinationEndpointRef: "pudoLocations/origin-1" }, configuration }), /must be different/);
+  assert.throws(() => calculateTransportCharge({ roadRoute, configuration: null }), /configuration/);
 });
