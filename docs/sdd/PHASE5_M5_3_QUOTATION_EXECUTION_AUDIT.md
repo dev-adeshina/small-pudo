@@ -233,3 +233,11 @@ The canonical quote command now compares every persisted quote calculation input
 This closes a remaining gap between the read-only pricing preview's trusted source inputs and the eventual immutable quote revision. The change does not make route distance a universal eligibility or quotation prerequisite; it is bound only when the approved pricing configuration explicitly uses `route.distance`.
 
 A focused command test now rejects altered calculation inputs even when the payable amount remains unchanged. Local test execution and lint/build remain outstanding.
+
+## 16. Quote revision contract-level enforcement
+
+The quote revision contract now independently validates the captured authority bindings rather than relying only on the application command. When an authority snapshot is present, the contract requires the revision currency, pricing version, payable total, itemized line items, validity timestamp, calculation inputs and optional route distance to match that snapshot. This prevents another server-side caller from persisting a revision that bypasses the command's amount/input checks.
+
+Minor-unit itemized totals are summed with integer-safe arithmetic in the authority snapshot validator to avoid JavaScript floating-point precision loss. The contract remains backward-readable for historical revisions without an authority snapshot, while the canonical issue command requires one for every new issue operation.
+
+Focused tests cover direct quote-revision contract rejection of altered inputs and itemization. All new tests remain pending local execution.
