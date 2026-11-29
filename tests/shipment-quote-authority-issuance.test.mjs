@@ -25,6 +25,15 @@ function authoritySnapshot() {
       pricingVersionId: "version-1", currency: "NGN", approvedBy: "independent-1",
       approvedAt: "2026-11-29T09:12:00Z",
     },
+    money: {
+      currency: "NGN", totalMinor: 100,
+      lineItems: [{ code: "service", description: "Approved service charge", amountMinor: 100 }],
+      allocationPolicyId: "minor-unit-allocation-policy-1",
+      allocationPolicyVersion: "v1",
+      approvedBy: "finance-approver",
+      approvedAt: "2026-11-29T10:08:00Z",
+      approvalReferences: ["commercialMoneyAllocationApprovals/approval-1"],
+    },
     inputs: [{
       key: "parcel.weight", source: "parcel.declared.weight", value: 2, unit: "kg",
       provenanceReferences: ["parcels/p1"], recordedAt: "2026-11-29T08:00:00Z", recordedBy: "customer-1",
@@ -107,6 +116,18 @@ test("quote issuance rejects authority snapshots for different shipment endpoint
   await assert.rejects(
     commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-2", shipmentId: "s1", quote: quoteInput(mismatched) }),
     error => error.code === "QUOTE_AUTHORITY_SHIPMENT_MISMATCH",
+  );
+  assert.equal(revisions.length, 0);
+});
+
+test("quote issuance rejects payable amounts that differ from approved minor-unit allocation", async () => {
+  const { commands, revisions } = fixture();
+  const quote = quoteInput();
+  quote.totalMinor = 101;
+  quote.lineItems = [{ code: "service", description: "Approved service charge", amountMinor: 101 }];
+  await assert.rejects(
+    commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-amount", shipmentId: "s1", quote }),
+    error => error.code === "QUOTE_AUTHORITY_SNAPSHOT_MISMATCH",
   );
   assert.equal(revisions.length, 0);
 });
