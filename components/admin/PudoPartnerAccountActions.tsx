@@ -13,13 +13,14 @@ export function PudoPartnerAccountActions({ partnerUid, accountStatus, reportSta
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [error, setError] = useState("");
-  const actions = accountStatus === "pending" ? ["approve", "report"]
+  const actions = accountStatus === "pending" ? ["approve", "revoke", "report"]
     : accountStatus === "approved" ? ["suspend", "revoke", "report"]
     : accountStatus === "suspended" ? ["reinstate", "revoke", "report"]
     : accountStatus === "revoked" ? ["report"] : [];
 
   async function runAction(action: string) {
-    const reason = window.prompt(`Enter the reason for ${actionLabels[action].toLowerCase()}ing this partner account:`);
+    const verb = action === "approve" ? "approving" : action === "revoke" ? "revoking" : action === "reinstate" ? "reinstating" : action === "suspend" ? "suspending" : "reporting";
+    const reason = window.prompt(`Enter the reason for ${verb} this partner account:`);
     if (reason === null) return;
     if (!reason.trim()) { setError("A reason is required for every Admin action."); return; }
     if (!window.confirm(`Confirm ${actionLabels[action].toLowerCase()} for this PUDO partner?`)) return;
