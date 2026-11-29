@@ -490,66 +490,9 @@ export default function CommercialQuotationReadinessPage() {
           </div>
         </section>
 
-        <section className="cost-panel" id="route-evidence-review">
-          <div className="cost-panel-heading flex flex-wrap items-center justify-between gap-3">
-            <div><span className="section-label">ROUTE EVIDENCE / REVIEW QUEUE</span><h2>Find route measurements awaiting independent review</h2></div>
-            <button type="button" className="cost-secondary-button" onClick={() => void refreshRouteEvidenceQueue()} disabled={routeEvidenceQueueLoading}>{routeEvidenceQueueLoading ? "Refreshing..." : "Refresh queue"}</button>
-          </div>
-          <p className="mb-4 text-sm text-gray-600">Reviewers with <code>commercial_route_distance.approve</code> can browse recorded measurements here. Selecting a row loads its immutable evidence into the review form below. Evidence is never edited or deleted.</p>
-          {routeEvidenceQueueError && <div className="cost-alert mb-4">{routeEvidenceQueueError}</div>}
-          {routeEvidenceQueueLoading && <p className="text-sm text-gray-600">Loading route evidence...</p>}
-          {!routeEvidenceQueueLoading && routeEvidenceQueue.length === 0 && !routeEvidenceQueueError && <p className="rounded-lg border p-4 text-sm text-gray-600">No route measurements are currently recorded. A staff member with route-evidence recording permission must record the measurement before it can be reviewed.</p>}
-          {routeEvidenceQueue.length > 0 && <div className="overflow-x-auto rounded-xl border">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-gray-50"><tr>
-                <th className="px-3 py-3">Directed route</th><th className="px-3 py-3">Distance / method</th><th className="px-3 py-3">Source / measured</th><th className="px-3 py-3">Recorder</th><th className="px-3 py-3">Review status</th><th className="px-3 py-3">Action</th>
-              </tr></thead>
-              <tbody>{routeEvidenceQueue.map((item) => <tr key={item.evidenceId} className="border-t">
-                <td className="px-3 py-3"><div>{item.originOperationalPointRef || "—"} → {item.destinationOperationalPointRef || "—"}</div><div className="mt-1 text-xs text-gray-500">{item.evidenceId}</div></td>
-                <td className="px-3 py-3">{item.distance?.value ?? "—"} {item.distance?.unit ?? ""}<div className="text-xs text-gray-500">{item.method || "Method not supplied"}</div></td>
-                <td className="px-3 py-3">{item.source || "—"}<div className="text-xs text-gray-500">{item.measuredOn || "Date not supplied"}</div></td>
-                <td className="px-3 py-3">{item.recordedBy || "—"}<div className="text-xs text-gray-500">{item.recordedAt || "—"}</div></td>
-                <td className="px-3 py-3"><span className="font-medium">{item.reviewStatus}</span>{item.reviewedBy && <div className="text-xs text-gray-500">by {item.reviewedBy}</div>}</td>
-                <td className="px-3 py-3"><button type="button" className="cost-secondary-button" onClick={() => { setRouteEvidenceId(item.evidenceId); setRouteDecision(""); setRouteReason(""); setRouteValidUntil(""); document.getElementById("route-evidence-review-form")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>Open review</button></td>
-              </tr>)}</tbody>
-            </table>
-          </div>}
-        </section>
+        
 
-        <section className="cost-panel" id="route-evidence-review-form">
-          <div className="cost-panel-heading"><div><span className="section-label">01 / ROUTE EVIDENCE</span><h2>Review a recorded route measurement</h2></div></div>
-          <form className="space-y-4" onSubmit={(event) => {
-            event.preventDefault();
-            void post("/api/staff/commercial-quotation-readiness/route-evidence/" + encodeURIComponent(routeEvidenceId) + "/review", { decision: routeDecision, reason: routeReason, ...(routeDecision === "approve" && routeValidUntil ? { validUntil: new Date(routeValidUntil).toISOString() } : {}) }, "Route evidence review recorded.");
-          }}>
-            <label className="block text-sm font-medium">Route evidence ID<input className="mt-2 w-full rounded-lg border p-3" value={routeEvidenceId} onChange={(event) => setRouteEvidenceId(event.target.value)} required /></label>
-            {routeEvidenceLoading && <p className="text-sm text-gray-600">Loading immutable route evidence details...</p>}
-            {routeEvidenceError && <div className="cost-alert"><strong>Evidence unavailable</strong><span>{routeEvidenceError}</span></div>}
-            {routeEvidenceDetails && (
-              <div className="overflow-x-auto rounded-xl border">
-                <div className="border-b bg-gray-50 px-4 py-3 font-semibold">Immutable measurement under review</div>
-                <table className="w-full text-left text-sm">
-                  <tbody>
-                    <tr className="border-b"><th className="px-4 py-2">Directed route</th><td className="px-4 py-2">{routeEvidenceDetails.originOperationalPointRef} → {routeEvidenceDetails.destinationOperationalPointRef}</td></tr>
-                    <tr className="border-b"><th className="px-4 py-2">Distance</th><td className="px-4 py-2">{routeEvidenceDetails.evidence.distance.value} {routeEvidenceDetails.evidence.distance.unit}</td></tr>
-                    <tr className="border-b"><th className="px-4 py-2">Method / source</th><td className="px-4 py-2">{routeEvidenceDetails.evidence.method} / {routeEvidenceDetails.evidence.source}</td></tr>
-                    <tr className="border-b"><th className="px-4 py-2">Measured on</th><td className="px-4 py-2">{routeEvidenceDetails.evidence.measuredOn || "Not supplied"}</td></tr>
-                    <tr className="border-b"><th className="px-4 py-2">Supporting reference</th><td className="px-4 py-2 break-all">{routeEvidenceDetails.evidence.supportingReference || "Not supplied"}</td></tr>
-                    <tr className="border-b"><th className="px-4 py-2">Recorded by / at</th><td className="px-4 py-2">{routeEvidenceDetails.evidence.recordedBy} / {routeEvidenceDetails.evidence.recordedAt}</td></tr>
-                    <tr className="border-b"><th className="px-4 py-2">Current review</th><td className="px-4 py-2">{routeEvidenceDetails.review?.status || "not_reviewed"}</td></tr>
-                    <tr><th className="px-4 py-2">Reviewer / validity</th><td className="px-4 py-2">{routeEvidenceDetails.review?.reviewedBy || "—"} / {routeEvidenceDetails.review?.validUntil || "—"}</td></tr>
-                  </tbody>
-                </table>
-                {routeEvidenceDetails.review?.reason && <p className="border-t px-4 py-3 text-sm">Previous review reason: {routeEvidenceDetails.review.reason}</p>}
-              </div>
-            )}
-            <label className="block text-sm font-medium">Decision<select className="mt-2 w-full rounded-lg border p-3" value={routeDecision} onChange={(event) => setRouteDecision(event.target.value as typeof routeDecision)} required><option value="">Select review decision</option><option value="approve">Approve reviewed measurement</option><option value="revoke">Revoke approval</option></select></label>
-            <label className="block text-sm font-medium">Review reason<textarea className="mt-2 w-full rounded-lg border p-3" value={routeReason} onChange={(event) => setRouteReason(event.target.value)} maxLength={2000} required /></label>
-            {routeDecision === "approve" && <label className="block text-sm font-medium">Evidence validity end<input className="mt-2 w-full rounded-lg border p-3" type="datetime-local" value={routeValidUntil} onChange={(event) => setRouteValidUntil(event.target.value)} required /></label>}
-            <button className="cost-primary-button" disabled={busy || routeEvidenceLoading || !routeEvidenceDetails}>{busy ? "Saving..." : "Record route review"}</button>
-            <p className="text-sm text-gray-600">Straight-line evidence cannot be approved as operational road-route evidence. Approval requires a reviewer-specified validity end and the separate <code>commercial_route_distance.approve</code> permission.</p>
-          </form>
-        </section>
+        
 
         <section className="cost-panel">
           <div className="cost-panel-heading"><div><span className="section-label">02 / PUDO SERVICE CAPABILITY</span><h2>Approve endpoint actions for a service</h2></div></div>
@@ -578,7 +521,7 @@ export default function CommercialQuotationReadinessPage() {
         </section>
 
         <section className="cost-panel">
-          <div className="cost-panel-heading"><div><span className="section-label">03 / DEC-047</span><h2>Record service and endpoint eligibility</h2></div></div>
+          <div className="cost-panel-heading"><div><span className="section-label">02 / DEC-047</span><h2>Record service and endpoint eligibility</h2></div></div>
           <form className="space-y-4" onSubmit={(event) => {
             event.preventDefault();
             const selectedOperationalRefs = [
@@ -633,61 +576,11 @@ export default function CommercialQuotationReadinessPage() {
             <label className="block text-sm font-medium">Decision reason<textarea className="mt-2 w-full rounded-lg border p-3" value={eligibilityReason} onChange={(event) => setEligibilityReason(event.target.value)} required maxLength={2000} /></label>
             <label className="block text-sm font-medium">Eligibility validity end{(eligibilityOutcome === "eligible" || eligibilityOutcome === "conditionally_eligible") ? " (required)" : " (optional)"}<input className="mt-2 w-full rounded-lg border p-3" type="datetime-local" value={eligibilityValidUntil} onChange={(event) => setEligibilityValidUntil(event.target.value)} required={eligibilityOutcome === "eligible" || eligibilityOutcome === "conditionally_eligible"} /></label>
             <button className="cost-primary-button" disabled={busy}>{busy ? "Saving..." : "Record DEC-047 decision"}</button>
-            <p className="text-sm text-gray-600">Positive eligibility requires exact active PUDO-to-PUDO endpoints, approved service actions at both locations, service coverage, operating availability, capacity, and the exact reviewed route measurement. All referenced evidence must remain current. Address endpoint combinations may be explicitly marked not eligible or revoked, but remain unavailable until authoritative address-to-operational-point mapping exists. Requires <code>commercial_service_eligibility.approve</code>.</p>
+            <p className="text-sm text-gray-600">Positive eligibility requires exact active PUDO-to-PUDO endpoints, approved service actions at both locations, current reviewed service coverage for the exact directed route, operating availability and capacity. Google Maps road distance is calculated separately for transport pricing. All referenced evidence must remain current. Address endpoint combinations may be explicitly marked not eligible or revoked, but remain unavailable until authoritative address-to-operational-point mapping exists. Requires <code>commercial_service_eligibility.approve</code>.</p>
           </form>
         </section>
 
-        <section className="cost-panel">
-          <div className="cost-panel-heading"><div><span className="section-label">04 / DEC-048</span><h2>Approve service commercial terms</h2></div></div>
-          <form className="space-y-4" onSubmit={(event) => {
-            event.preventDefault();
-            void post("/api/staff/commercial-quotation-readiness/commercial-terms", {
-              serviceCode: termsServiceCode, pricingDefinitionId, pricingVersionId, currency,
-              quoteValidityMinutes: Number(quoteValidityMinutes),
-              handoverWindowMinutes: Number(handoverWindowMinutes),
-              roundingMode, decimalPlaces: Number(decimalPlaces), roundingStage: "total_only",
-              taxTreatment, surchargeTreatment, discountTreatment, feeTreatment,
-              confirmation: termsConfirmed ? "DEC-048_TERMS_REVIEWED" : "",
-            }, "DEC-048 commercial terms approval recorded.");
-          }}>
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="block text-sm font-medium">Service<select className="mt-2 w-full rounded-lg border p-3" value={termsServiceCode} onChange={(event) => setTermsServiceCode(event.target.value as ServiceCode | "")} required><option value="">Select service</option><option value="standard">Standard</option><option value="express">Express</option><option value="scheduled">Scheduled</option></select></label>
-              <label className="block text-sm font-medium">Currency<input className="mt-2 w-full rounded-lg border p-3" value={currency} onChange={(event) => setCurrency(event.target.value)} required maxLength={12} /></label>
-              <label className="block text-sm font-medium">Pricing definition ID<input className="mt-2 w-full rounded-lg border p-3" value={pricingDefinitionId} onChange={(event) => setPricingDefinitionId(event.target.value)} required /></label>
-              <label className="block text-sm font-medium">Approved pricing version ID<input className="mt-2 w-full rounded-lg border p-3" value={pricingVersionId} onChange={(event) => setPricingVersionId(event.target.value)} required /></label>
-              <label className="block text-sm font-medium">Quote validity (minutes)<input className="mt-2 w-full rounded-lg border p-3" type="number" min="1" max="525600" value={quoteValidityMinutes} onChange={(event) => setQuoteValidityMinutes(event.target.value)} required /></label>
-              <label className="block text-sm font-medium">Physical handover window (minutes)<input className="mt-2 w-full rounded-lg border p-3" type="number" min="1" max="525600" value={handoverWindowMinutes} onChange={(event) => setHandoverWindowMinutes(event.target.value)} required /></label>
-              <label className="block text-sm font-medium">Rounding mode<select className="mt-2 w-full rounded-lg border p-3" value={roundingMode} onChange={(event) => setRoundingMode(event.target.value as typeof roundingMode)} required><option value="">Select approved rounding mode</option><option value="none">No rounding</option><option value="half_up">Half up</option><option value="half_even">Half even</option><option value="ceil">Round up</option><option value="floor">Round down</option></select></label>
-              <label className="block text-sm font-medium">Decimal places<input className="mt-2 w-full rounded-lg border p-3" type="number" min="0" max="6" step="1" value={decimalPlaces} onChange={(event) => setDecimalPlaces(event.target.value)} required /></label>
-            </div>
-            <p className="text-sm text-gray-600">The current implementation applies rounding to the quotation total only. This stage must be acceptable as part of the approved commercial terms.</p>
-            {chargeTreatmentFields.map(({ label, value, setValue }) => (
-              <label key={label} className="block text-sm font-medium">{label}
-                <select className="mt-2 w-full rounded-lg border p-3" value={value} onChange={(event) => setValue(event.target.value as typeof value)} required>
-                  <option value="">Select explicit treatment</option>
-                  <option value="included_in_components">Included in approved pricing components</option>
-                  <option value="not_applicable">Not applicable</option>
-                </select>
-              </label>
-            ))}
-            <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={termsConfirmed} onChange={(event) => setTermsConfirmed(event.target.checked)} required /><span>I confirm these service-specific commercial terms have been reviewed and approved under DEC-048, including the exact published pricing version, currency, deadlines and treatment of all listed charge categories.</span></label>
-            <button className="cost-primary-button" disabled={busy || !termsConfirmed}>{busy ? "Saving..." : "Approve DEC-048 commercial terms"}</button>
-            <p className="text-sm text-gray-600">This requires the separately assigned <code>commercial_pricing.owner_approve</code> permission. It does not create missing prices or pricing expressions; it approves only the selected existing version and the explicit terms entered here.</p>
-          </form>
-          <div className="mt-8 border-t pt-6">
-            <h3 className="text-lg font-semibold">Revoke an existing DEC-048 approval</h3>
-            <form className="mt-4 space-y-4" onSubmit={(event) => {
-              event.preventDefault();
-              void post("/api/staff/commercial-quotation-readiness/commercial-terms/revoke", {
-                serviceCode: termsServiceCode,
-                reason: termsRevocationReason,
-              }, "DEC-048 commercial terms approval revoked. New quotation issuance for this service is now unavailable.");
-            }}>
-              <label className="block text-sm font-medium">Reason for revocation<textarea className="mt-2 w-full rounded-lg border p-3" value={termsRevocationReason} onChange={(event) => setTermsRevocationReason(event.target.value)} required maxLength={2000} /></label>
-              <button className="cost-secondary-button" disabled={busy || !termsServiceCode}>Revoke selected service approval</button>
-            </form>
-          </div>
-        </section>
+        
       </div>
     </main>
   );
