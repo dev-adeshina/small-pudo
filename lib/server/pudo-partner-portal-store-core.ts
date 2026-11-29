@@ -149,7 +149,7 @@ export function createPudoPartnerPortalStore({
         profileCompletionStatus: profile.profileCompletionStatus === "complete" ? "complete" : "incomplete",
         identitySubmissionStatus: profile.identitySubmissionStatus ?? "not_submitted",
         identityVerificationStatus: profile.identityVerificationStatus ?? "not_started",
-        accountStatus: profile.accountStatus,
+        accountStatus: profile.accountStatus === "active" ? "pending" : profile.accountStatus,
         reportStatus: profile.reportStatus === "flagged" ? "flagged" : "clear",
       };
     },
