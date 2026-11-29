@@ -247,7 +247,7 @@ export default function AdminShipmentDetailPage() {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
-          "Idempotency-Key": `quotation-preparation-${shipmentId}-${crypto.randomUUID()}`,
+          "Idempotency-Key": crypto.randomUUID(),
         },
         cache: "no-store",
       });
