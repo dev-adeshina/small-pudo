@@ -14,6 +14,16 @@ The 10% applies to the complete subtotal, including both PUDO fees. Base charge 
 
 Admin is Finance for this workflow. There is one Admin authority; no separate Finance role, pricing proposer/approver split, Finance review, or second approval stage.
 
+## Approved staging money policy
+
+The owner has approved the payable money contract for staging:
+
+- Currency: `NGN`.
+- Precision: 2 decimal places.
+- Rounding: decimal half-up, applied once to the final transport total after the full formula (including the 10% uplift); individual components are not rounded independently.
+- Payment conversion: 1 naira = 100 kobo; Paystack receives an integer kobo amount.
+- Implementation: `lib/shipment/staging-money-policy.mjs` uses decimal-string/BigInt arithmetic to avoid binary floating-point tie errors and rejects unsafe minor-unit totals.
+
 ## Simplifications
 
 Remove from the staging customer-pricing workflow:
@@ -62,7 +72,7 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - The Admin endpoint `/api/admin/shipments/[shipmentId]/road-route` resolves the canonical shipment and exact PUDO records, requires approved physical verification plus activation, calls only the selected provider, calculates the approved base + package + weight + applicable PUDO-fee formula, and appends an immutable `roadRouteSnapshots` record bound to shipment, endpoint refs, provider and pricing-profile version.
 - The endpoint writes only the immutable shipment-bound `roadRouteSnapshots` pricing record. It does not create legacy `commercialRouteDistanceEvidence` records. A retrieved pricing route is not, by itself, DEC-047 approval or proof of operational route validity. DEC-047 remains a separate Operations eligibility decision based on the approved service, exact endpoint/action capabilities, coverage, operational route rules, operating availability and capacity. Do not impose a legacy route-evidence approval workflow on staging unless the staging Operations policy explicitly requires it.
 - Admin shipment detail exposes a Calculate road distance and charge action for PUDO-to-PUDO shipments. It displays the calculation as a preview only; it does not issue a customer quote or initialize payment.
-- Added an Admin-only, immutable quotation-preparation record for shipments that have completed review, have no open review flags, pass current positive DEC-047 eligibility, and have a matching current selected-provider route/pricing snapshot. Preparation records are explicitly `prepared_non_payable`; they contain no currency or minor-unit amount and cannot be accepted or paid.
+- Added an Admin-only, immutable quotation-preparation record for shipments that have completed review, have no open review flags, pass current positive DEC-047 eligibility, and have a matching current selected-provider route/pricing snapshot. The preparation now records the owner-approved NGN amount and kobo conversion, but remains `prepared_non_payable` until canonical quote issuance is connected.
 - Added Admin GET/POST API at `/api/admin/shipments/[shipmentId]/quotation-preparations` and the shipment-detail preparation history/action.
 - Removed the legacy route-distance review and commercial-terms methods from the DEC-047 store. The eligibility store no longer reads or exposes old route-distance or legacy pricing collections.
 - Retired the remaining legacy Admin commercial-pricing-definition and manually entered route-distance APIs (HTTP 410); the old Admin route-distance workspace redirects to the Admin shipment register.
@@ -75,7 +85,7 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 1. Configure only the selected routing provider's server-side key in the staging runtime: `OPENROUTESERVICE_API_KEY` or `GOOGLE_MAPS_ROUTES_API_KEY`. Keep it server-only; do not place it in `NEXT_PUBLIC_*` variables or source control.
 2. Keep DEC-047 independent from pricing-route retrieval. The eligibility evaluator must use the staging operational evidence and Operations decision required by DEC-047; it must not treat a Google Maps pricing snapshot as automatic eligibility or add a legacy route-evidence reviewer workflow as a prerequisite. The Maps route snapshot is used for the approved transport-charge calculation and retained for quote provenance.
 3. Complete the canonical Admin issue-quote API/UI using the current positive DEC-047 decision, a current transport-pricing version and a Google route snapshot bound to the exact shipment endpoints. The server must resolve all values; browser-supplied distance and amount are never authoritative.
-4. **Owner decision required before payable quote issuance:** confirm the staging quote currency, decimal precision and conversion from the formula's configured major-unit amounts to the payment provider's integer minor units. The transport formula and Admin configuration currently calculate a decimal charge; the canonical quote/payment contract requires integer minor units. Do not assume NGN, two decimal places, rounding or a conversion factor from the legacy workflow.
+4. Implement the canonical Admin issue-quote bridge using the now-approved staging money policy: NGN, two decimal places, decimal half-up on the final transport total only, and 100 kobo per naira. The server must calculate and persist the integer minor-unit amount; no browser-entered amount or legacy money allocation is permitted.
 5. Reuse the canonical customer quote listing, exact-current-revision acceptance and server-side payment verification after the quote issuance contract is resolved. The legacy expression-pricing preview has been removed from the staging Admin shipment readiness calculation; it is not an issuance authority.
 6. Implement authoritative address-to-operational-point mapping before enabling Door endpoints for route pricing. Customer-entered address text or a nearest PUDO must never be treated as an authoritative operational point.
 7. Run focused tests, lint and production build; owner verifies the staging browser journey after the Google key is configured.
