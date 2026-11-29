@@ -20,7 +20,7 @@ export async function GET(
 
   try {
     const account = await adminDb.collection("pudoPartnerAccounts").doc(partnerUid).get();
-    if (!account.exists || account.data()?.accountStatus !== "active") {
+    if (!account.exists) {
       return NextResponse.json({ error: "PUDO partner account not found." }, { status: 404 });
     }
 
