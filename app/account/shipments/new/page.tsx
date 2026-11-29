@@ -169,6 +169,7 @@ export default function NewShipmentPage() {
           origin,
           destination,
           parcels: [{
+            packageType: itemType === "Document" ? "document" : itemType === "Parcel" ? "parcel" : itemType === "Box or package" ? "box" : "other",
             description: `Item type: ${itemType}. Approximate weight range: ${weightBand}. ${description}`,
             quantity: Number(quantity), declaredWeight: Number(weight), weightUnit,
             measurements: { length: Number(length), width: Number(width), height: Number(height) },
