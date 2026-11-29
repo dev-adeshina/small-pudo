@@ -38,6 +38,10 @@ export function createTransportPricingStore(db: Firestore) {
     const settings = await settingsRef.get();
     if (!settings.exists || typeof settings.data()?.activeProfileId !== "string") return null;
     const profileId = settings.data()?.activeProfileId as string;
+    if (profileId === "legacy-current") {
+      const legacy = await legacyRef.get();
+      return legacy.exists ? publicConfiguration(legacy.data() ?? {}, { profileId, profileName: "Transport Pricing 1" }) : null;
+    }
     const snapshot = await profiles.doc(profileId).get();
     if (!snapshot.exists) throw new Error("The active transport pricing profile no longer exists.");
     const data = snapshot.data() ?? {};
