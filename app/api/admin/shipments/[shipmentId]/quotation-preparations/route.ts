@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
-import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest } from "@/lib/shipment/quotation-readiness.mjs";
 import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
@@ -70,6 +70,7 @@ export async function POST(request: Request, context: Context) {
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const currentPricingRef = db.collection("verilyftTransportPricing").doc("current");
+    const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
     const now = new Date();
     const preparationId = createHash("sha256").update("staging-quotation-preparation:" + authorization.uid + ":" + shipmentId + ":" + suppliedKey).digest("hex");
     const preparationRef = shipmentRef.collection("quotationPreparations").doc(preparationId);
@@ -96,7 +97,7 @@ export async function POST(request: Request, context: Context) {
 
       const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
       if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The exact shipment service and endpoints cannot be evaluated for DEC-047."), { status: 409 });
-      const eligibility = await commercialQuotationReadinessStore.evaluateEligibility(eligibilityRequest.request, transaction);
+      const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, transaction);
       if (eligibility.eligible !== true || eligibility.outcome !== "eligible") {
         throw Object.assign(new Error("DEC-047 is not positively eligible for this exact service and endpoint combination: " + String(eligibility.reason ?? eligibility.outcome)), { status: 409 });
       }
