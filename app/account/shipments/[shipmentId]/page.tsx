@@ -23,7 +23,7 @@ type ShipmentDetail = {
   events: Array<{ eventId: string; eventType: string; summary: string; occurredAt: string; visibility: string[] }>;
   documents: Array<{ documentId: string; documentType: string; version: number; generatedAt: string; access: string[] }>;
   paymentStatus?: string;
-  currentQuote?: { revisionId: string; revisionNumber: number; totalMinor: number; currency: string; validUntil: string; lineItems: Array<{ code: string; description: string; amountMinor: number }> } | null;
+  currentQuote?: { revisionId: string; revisionNumber: number; totalMinor: number; currency: string; validUntil: string; handoverDeadline?: string | null; lineItems: Array<{ code: string; description: string; amountMinor: number }> } | null;
 };
 
 function pretty(value: string) { return value.replace(/_/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()); }
@@ -112,7 +112,8 @@ export default function CustomerShipmentDetailPage() {
             <p><strong>Requested service level:</strong> {shipment.serviceCode ? pretty(shipment.serviceCode) : "Not recorded"} <span>· Availability and final confirmation are pending.</span></p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
           {shipment.currentQuote && <section className="customer-panel">
             <div className="customer-panel-heading"><div><span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span><h2>{new Intl.NumberFormat("en-NG", { style: "currency", currency: shipment.currentQuote.currency }).format(shipment.currentQuote.totalMinor / 100)}</h2></div></div>
-            <p>Valid until {date(shipment.currentQuote.validUntil)}</p>
+            <p>Quote valid until {date(shipment.currentQuote.validUntil)}</p>
+            <p>Physical handover deadline: {shipment.currentQuote.handoverDeadline ? date(shipment.currentQuote.handoverDeadline) : "Not recorded"}</p>
             {shipment.currentQuote.lineItems?.map((line, index) => <p key={line.code + index}>{line.description}: {new Intl.NumberFormat("en-NG", { style: "currency", currency: shipment.currentQuote!.currency }).format(line.amountMinor / 100)}</p>)}
             {shipment.status === "Awaiting Payment" && <div className="shipment-form-actions"><Button loading={paymentBusy} onClick={() => void startPayment()}>Pay now</Button></div>}
             {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
