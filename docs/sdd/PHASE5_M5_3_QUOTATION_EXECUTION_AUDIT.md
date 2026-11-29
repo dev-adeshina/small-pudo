@@ -75,7 +75,7 @@ Consequently, the following cannot be enabled by this PR without new, attributab
 The following technical work can proceed without inventing commercial values:
 
 - Keep the pricing definition lifecycle and independent approval controls.
-- Add a canonical Admin quote-readiness/preview endpoint that reports the precise blockers for the selected shipment without creating a quote.
+- The canonical Admin shipment detail now provides a read-only quote-readiness endpoint response and pricing preview that reports precise blockers without creating a quote.
 - Add canonical Admin issuance only when the server can load a currently published and independently approved pricing version, complete approved commercial terms, current DEC-047 eligibility/evidence, and all configured trusted inputs.
 - Calculate on the server only; reject browser-supplied totals and unsupported/missing inputs.
 - Persist the exact pricing definition/version, calculation inputs and source provenance, itemized components, currency/arithmetic context, eligibility/evidence references, validity and separate handover terms in the immutable quote revision.
@@ -93,7 +93,8 @@ The canonical Admin shipment detail now includes a read-only quotation preflight
 - It checks that the shipment is in the review lifecycle, that the latest Admin review decision is `review_completed`, and that all Admin review flags are resolved.
 - It enforces the DEC-048 minimum-launch one-parcel scope.
 - It reports whether the canonical shipment carries a recognised Standard/Express/Scheduled service level.
-- It evaluates DEC-047 against the exact requested service level and persisted endpoint identities through the existing readiness authority, and reports the current decision outcome and reason. Approved pricing/terms remain unbound.
+- It evaluates DEC-047 against the exact requested service level and persisted endpoint identities through the existing readiness authority, and reports the current decision outcome and reason.
+- It resolves the exact currently approved/published pricing version and DEC-048 terms, and calculates a non-authoritative preview from supported persisted inputs only when DEC-047 is positive. This preview is not a quote or issuance authority.
 - It never calculates a price, creates a quote, or authorises issuance.
 
 **Initial schema finding (now addressed by section 9):** the canonical M4 shipment contract originally persisted only the four endpoint service types. The implementation in section 9 adds an explicit requested DEC-046 serviceCode to new customer-portal submissions; legacy records remain readable without it. The request is not a confirmation or eligibility result.
@@ -128,7 +129,7 @@ This is a narrow contract correction only. It does not authorize quotation issua
 - M5.2 shipment review: owner-reported browser verification passed.
 - M5.2.1 customer information requests: owner-reported end-to-end browser verification passed.
 - ESLint: owner reported clean output on commit `7ea82d3`.
-- M5.3: exact DEC-047 shipment preflight is now integrated read-only; canonical issuance and owner-approved commercial/DEC-048 prerequisites remain outstanding. The underlying DEC-047 combinations still remain unavailable unless current evidence and positive decisions exist.
+- M5.3: exact DEC-047 shipment preflight and approved-pricing read-only preview are integrated; canonical issuance, minor-unit itemization and final commercial approval gates remain outstanding. The underlying DEC-047 combinations still remain unavailable unless current evidence and positive decisions exist.
 - No staging or production Firebase data was created or changed by this audit.
 
 ## 9. Requested service-level capture — implementation progress
