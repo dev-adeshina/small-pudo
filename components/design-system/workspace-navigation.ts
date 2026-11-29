@@ -17,5 +17,5 @@ export const adminWorkspaceNavigation: WorkspaceNavigationItem[] = [
   { label: "Store orders", href: "/admin/orders", section: "STORE" },
   { label: "Products", href: "/admin/products", section: "STORE" },
   { label: "Categories", href: "/admin/categories", section: "STORE" },
-  { label: "Transport pricing", href: "/admin/commercial-pricing-definitions", section: "COMMERCIAL" },
+  { label: "Transport pricing", href: "/admin/transport-pricing", section: "COMMERCIAL" },
 ];
