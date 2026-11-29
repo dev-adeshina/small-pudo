@@ -60,6 +60,7 @@ export async function POST(request: Request, context: Context) {
     if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
 
     const shipment = shipmentSnapshot.data() ?? {};
+    const parcelSnapshot = await db.collection("verilyLyftShipmentData").doc("v1").collection("parcels").where("shipmentId", "==", shipmentId).get();
     const originId = endpointPudoId(shipment.origin);
     const destinationId = endpointPudoId(shipment.destination);
     if (!originId || !destinationId) {
@@ -103,10 +104,21 @@ export async function POST(request: Request, context: Context) {
       originEndpointRef: "pudoLocations/" + originId,
       destinationEndpointRef: "pudoLocations/" + destinationId,
     });
+    const packages = parcelSnapshot.docs.map((doc: { data(): Row }) => {
+      const parcel = doc.data();
+      const weight = Number(parcel.declaredWeight);
+      const weightKg = parcel.weightUnit === "g" ? weight / 1000 : weight;
+      return { packageType: parcel.packageType, weightKg, quantity: Number(parcel.quantity ?? 1) };
+    });
     const charge = calculateTransportCharge({
       roadRoute,
+      packages,
       configuration: {
         ratePerKm: configuration.ratePerKm,
+        documentRatePerKm: configuration.documentRatePerKm,
+        parcelRatePerKm: configuration.parcelRatePerKm,
+        boxRatePerKm: configuration.boxRatePerKm,
+        weightRatePerKgPerKm: configuration.weightRatePerKgPerKm,
         collectionPudoFee: configuration.collectionPudoFee,
         deliveryPudoFee: configuration.deliveryPudoFee,
       },
@@ -124,6 +136,10 @@ export async function POST(request: Request, context: Context) {
         configurationVersionId: configuration.versionId,
         configurationVersionNumber: configuration.versionNumber ?? null,
         ratePerKm: charge.ratePerKm,
+        packageDistanceCharge: charge.packageDistanceCharge,
+        totalWeightKg: charge.totalWeightKg,
+        weightRatePerKgPerKm: charge.weightRatePerKgPerKm,
+        weightCharge: charge.weightCharge,
         collectionPudoFee: charge.collectionPudoFee,
         deliveryPudoFee: charge.deliveryPudoFee,
         distanceCharge: charge.distanceCharge,
