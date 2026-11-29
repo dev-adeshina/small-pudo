@@ -406,9 +406,15 @@ export default function AdminShipmentDetailPage() {
                   </ul> : null}
                   {Array.isArray(shipment.quotationPreflight.pricing.pricingInputs) ? <>
                     <strong>Trusted pricing inputs</strong>
-                    <ul>{(shipment.quotationPreflight.pricing.pricingInputs as RecordValue[]).map((input, index) => <li key={index}>
-                      {text(input.key)}: {text(input.value, "missing")} {text(input.unit)} · source: {text(input.source, "not specified")}
-                    </li>)}</ul>
+                    <ul>{(shipment.quotationPreflight.pricing.pricingInputs as RecordValue[]).map((input, index) => {
+                      const provenance = input.provenance && typeof input.provenance === "object"
+                        ? input.provenance as RecordValue
+                        : null;
+                      return <li key={index}>
+                        {text(input.key)}: {text(input.value, "missing")} {text(input.unit)} · source: {text(input.source, "not specified")}
+                        {provenance && Array.isArray(provenance.documentReferences) ? <small>Evidence records: {(provenance.documentReferences as string[]).join(", ")}</small> : null}
+                      </li>;
+                    })}</ul>
                   </> : null}
                 </> : null}
                 {Array.isArray(shipment.quotationPreflight.pricing.blockers) && shipment.quotationPreflight.pricing.blockers.length ? <ul>
