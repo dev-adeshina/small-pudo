@@ -150,7 +150,7 @@ export async function POST(request: Request, context: Context) {
         throw new TypeError("A shipment parcel is missing a supported package classification. Update its package type before calculating transport pricing.");
       }
         const weight = Number(parcel.declaredWeight);
-        return { packageType: parcel.packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity: Number(parcel.quantity ?? 1) };
+        return { packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity: Number(parcel.quantity ?? 1) };
       });
       const charge = calculateTransportCharge({
         roadRoute: route,
