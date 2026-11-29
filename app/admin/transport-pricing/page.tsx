@@ -56,7 +56,7 @@ export default function TransportPricingPage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Unable to load transport pricing.");
-        if (data.configuration) setConfiguration(data.configuration);
+        if (data.configuration) setConfiguration({ ...EMPTY, ...data.configuration });
       } catch (cause) {
         if (!active) return;
         if (cause instanceof Error && cause.name === "NotAdmin") { router.replace("/account"); return; }
@@ -103,7 +103,7 @@ export default function TransportPricingPage() {
       });
       const latest = await refreshed.json();
       if (!refreshed.ok) throw new Error(latest.error ?? "Pricing was saved but could not be reloaded.");
-      setConfiguration(latest.configuration ?? configuration);
+      setConfiguration(latest.configuration ? { ...EMPTY, ...latest.configuration } : configuration);
       setNotice("Transport pricing published successfully.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to publish transport pricing.");
