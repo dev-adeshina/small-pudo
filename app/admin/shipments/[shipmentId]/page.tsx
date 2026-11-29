@@ -237,7 +237,7 @@ export default function AdminShipmentDetailPage() {
       setRoadRouteCalculation(data as RecordValue);
       await loadShipment(admin, true);
     } catch (cause) {
-      setRoadRouteError(cause instanceof Error ? cause.message : "Unable to calculate the Google Maps road route.");
+      setRoadRouteError(cause instanceof Error ? cause.message : "Unable to calculate the road route.");
     } finally {
       setCalculatingRoadRoute(false);
     }
