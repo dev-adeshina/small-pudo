@@ -13,7 +13,16 @@ import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 
-type PartnerProfile = { businessName: string; contactName: string; email: string };
+type PartnerProfile = {
+  businessName: string;
+  contactName: string;
+  email: string;
+  legalName?: string;
+  ninMasked?: string;
+  selfieSubmitted?: boolean;
+  profileCompletionStatus?: "complete" | "incomplete";
+  identityVerificationStatus?: "not_started" | "pending" | "verified" | "rejected";
+};
 type Application = { locationId: string; locationName: string; status: string; createdAt?: unknown };
 
 const navigation: WorkspaceNavigationItem[] = [
@@ -53,6 +62,12 @@ export default function PudoPartnerDashboard() {
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [nin, setNin] = useState("");
+  const [selfieFile, setSelfieFile] = useState<File | null>(null);
+  const [identityConsent, setIdentityConsent] = useState(false);
   const [locationName, setLocationName] = useState("");
   const [address, setAddress] = useState("");
   const [note, setNote] = useState("");
@@ -92,6 +107,50 @@ export default function PudoPartnerDashboard() {
     ["submitted", "pending_inspection", "inspection_recorded", "clarification_required"].includes(item.status)
   ).length, [applications]);
   const approved = useMemo(() => applications.filter(item => item.status === "approved_to_activate").length, [applications]);
+
+  async function completePartnerProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileBusy(true);
+    setError("");
+    setProfileNotice("");
+    try {
+      if (!user) throw new Error("Please sign in again.");
+      if (!/^\d{11}$/.test(nin.trim())) throw new Error("Enter an 11-digit NIN.");
+      if (!selfieFile) throw new Error("Capture or select a selfie photograph.");
+      if (!identityConsent) throw new Error("Please confirm your consent to store these identity details.");
+
+      const token = await user.getIdToken();
+      const upload = new FormData();
+      upload.append("file", selfieFile);
+      const uploadResponse = await fetch("/api/pudo-partner/identity/selfie", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: upload,
+      });
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok || typeof uploadData.assetId !== "string") {
+        throw new Error(uploadData.error || "Unable to securely upload your selfie.");
+      }
+
+      const response = await fetch("/api/pudo-partner/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ legalName, nin: nin.trim(), selfiePublicId: uploadData.assetId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to complete your partner profile.");
+
+      setNin("");
+      setSelfieFile(null);
+      setIdentityConsent(false);
+      setProfileNotice("Your partner profile is complete. Identity verification has not yet been performed.");
+      setReloadKey(key => key + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to complete your partner profile.");
+    } finally {
+      setProfileBusy(false);
+    }
+  }
 
   async function submitApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
@@ -168,6 +227,57 @@ export default function PudoPartnerDashboard() {
         />
 
         {error && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Something needs attention" description={error} /></div>}
+        {profileNotice && <p className="vl-pudo-footnote" role="status">{profileNotice}</p>}
+
+        <section className="vl-pudo-section-heading" id="partner-profile">
+          <div>
+            <span className="vl-page-header__eyebrow">ACCOUNT PROFILE</span>
+            <h2>Partner profile</h2>
+            <p>Complete your identity details so your partner account has the information required for future verification.</p>
+          </div>
+        </section>
+        <SurfaceCard>
+          {profile.profileCompletionStatus === "complete" ? (
+            <div className="vl-pudo-location-list">
+              <article className="vl-pudo-location-row">
+                <span className="vl-pudo-location-icon"><Camera size={19} /></span>
+                <div className="vl-pudo-location-copy">
+                  <strong>{profile.legalName || profile.contactName}</strong>
+                  <small>NIN: {profile.ninMasked || "Submitted"} · Selfie photograph submitted</small>
+                  <small>Identity verification has not been performed. Your information is stored for a future verification step.</small>
+                </div>
+                <StatusBadge label="Profile complete" tone="success" />
+              </article>
+            </div>
+          ) : (
+            <form className="vl-pudo-form" onSubmit={completePartnerProfile}>
+              <label className="vl-field vl-pudo-form-wide">
+                <span className="vl-field__label">Full legal name</span>
+                <input className="vl-field__input" value={legalName} onChange={event => setLegalName(event.target.value)} required maxLength={160} autoComplete="name" disabled={profileBusy} />
+              </label>
+              <label className="vl-field">
+                <span className="vl-field__label">National Identification Number (NIN)</span>
+                <input className="vl-field__input" type="text" inputMode="numeric" autoComplete="off" value={nin} onChange={event => setNin(event.target.value.replace(/\D/g, "").slice(0, 11))} required minLength={11} maxLength={11} pattern="[0-9]{11}" placeholder="11-digit NIN" disabled={profileBusy} />
+              </label>
+              <label className="vl-field">
+                <span className="vl-field__label">Selfie photograph</span>
+                <input className="vl-field__input" type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={event => setSelfieFile(event.target.files?.[0] ?? null)} required disabled={profileBusy} />
+                <small>Take a clear photo of your face. JPG, PNG or WebP; maximum 5MB.</small>
+              </label>
+              {selfieFile && <p className="vl-pudo-footnote vl-pudo-form-wide">Selected photograph: {selfieFile.name}</p>}
+              <label className="vl-field vl-pudo-form-wide">
+                <span className="vl-field__label">
+                  <input type="checkbox" checked={identityConsent} onChange={event => setIdentityConsent(event.target.checked)} required disabled={profileBusy} />
+                  {" "}I consent to VeriLyft securely storing the NIN and selfie I submit for future identity verification and related PUDO account administration.
+                </span>
+              </label>
+              <div className="vl-pudo-form-actions">
+                <Button type="submit" loading={profileBusy} leadingIcon={<Camera size={16} />}>Complete partner profile</Button>
+              </div>
+              <p className="vl-pudo-footnote vl-pudo-form-wide">Submitting these details only completes your profile. It does not verify your NIN or authenticate your identity. Your NIN is not shown again after submission, and the selfie is stored using private image delivery.</p>
+            </form>
+          )}
+        </SurfaceCard>
 
         <section className="vl-pudo-metrics" aria-label="Partner account summary">
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Registered locations</span><strong>{applications.length}</strong><span className="vl-pudo-metric__hint">Location applications on this account</span></article>
