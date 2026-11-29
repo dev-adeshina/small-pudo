@@ -146,7 +146,7 @@ export async function POST(request: Request, context: Context) {
       recordedBy: authorization.uid,
       source: "Google Maps Routes API v2",
       measuredOn: recordedAt.slice(0, 10),
-      supportingReference: "verilyLyftShipmentData/v1/shipments/" + shipmentId + "/roadRouteSnapshots/" + snapshotRef.id,
+      supportingReference: "verilyftShipmentData/v1/shipments/" + shipmentId + "/roadRouteSnapshots/" + snapshotRef.id,
     };
     await db.runTransaction(async (transaction) => {
       transaction.create(snapshotRef, record);
