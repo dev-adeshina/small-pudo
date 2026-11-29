@@ -132,7 +132,19 @@ export async function GET(request: Request, context: RouteContext) {
     const requestedServiceCode = typeof shipment.serviceCode === "string" ? shipment.serviceCode : "";
     if (["standard", "express", "scheduled"].includes(requestedServiceCode)) {
       try {
-        if (eligibilityEvaluation?.eligible !== true || eligibilityEvaluation?.outcome !== "eligible") {
+        const reviewDecisionRecords = decisionsSnapshot.docs.map((document: { data(): RecordValue }) => document.data());
+        const latestReviewDecision = reviewDecisionRecords.sort((left, right) =>
+          (Date.parse(asIso(right.createdAt) ?? "") || 0) - (Date.parse(asIso(left.createdAt) ?? "") || 0),
+        )[0];
+        const reviewReady = ["Under Review", "Quoted"].includes(String(shipment.status)) &&
+          latestReviewDecision?.decision === "review_completed" &&
+          preflightFlags.every((flag) => Boolean(flag.resolution));
+        if (!reviewReady) {
+          pricingPreview = {
+            status: "blocked",
+            blockers: ["Admin review must be complete and all review issues resolved before pricing preparation."],
+          };
+        } else if (eligibilityEvaluation?.eligible !== true || eligibilityEvaluation?.outcome !== "eligible") {
           pricingPreview = {
             status: "blocked",
             blockers: ["A current positive DEC-047 eligibility decision is required before preparing a service-specific pricing preview."],
