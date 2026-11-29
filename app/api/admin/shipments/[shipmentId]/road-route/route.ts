@@ -67,7 +67,7 @@ export async function POST(request: Request, context: Context) {
     const destinationId = endpointPudoId(shipment.destination);
     if (!originId || !destinationId) {
       return NextResponse.json({
-        error: "Google Maps road pricing currently requires two PUDO endpoints. Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented.",
+        error: "Road-distance pricing currently requires two PUDO endpoints. Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented.",
       }, { status: 409 });
     }
     if (originId === destinationId) {
