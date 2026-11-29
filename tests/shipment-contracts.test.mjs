@@ -49,8 +49,12 @@ test("parcel contract validates positive declared dimensions and keeps intake me
     parcelReference: "P-1", description: "Box", declaredWeight: 2, measurements: { length: 10, width: 8, height: 5 },
     declaredValueMinor: 10000,
   });
+  assert.equal(parcel.packageType, "other");
   assert.equal(parcel.measurementReview.status, "open");
   assert.equal(parcel.intakeMeasurements, null);
+  const document = createParcelContract({ parcelReference: "P-2", packageType: "document", description: "Envelope", declaredWeight: 0.2, weightUnit: "kg", measurements: { length: 20, width: 15, height: 1 }, declaredValueMinor: 0 });
+  assert.equal(document.packageType, "document");
+  assert.throws(() => createParcelContract({ parcelReference: "P-3", packageType: "pallet", description: "Invalid", declaredWeight: 1, measurements: { length: 1, width: 1, height: 1 }, declaredValueMinor: 0 }), /packageType has an unsupported value/);
   assert.throws(() => createParcelContract({
     parcelReference: "P-2", description: "Box", declaredWeight: 2, measurements: { length: 0, width: 8, height: 5 }, declaredValueMinor: 0,
   }), /dimensions.length/);
