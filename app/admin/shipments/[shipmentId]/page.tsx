@@ -143,6 +143,9 @@ export default function AdminShipmentDetailPage() {
   const [flagResolution, setFlagResolution] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [calculatingRoadRoute, setCalculatingRoadRoute] = useState(false);
+  const [roadRouteCalculation, setRoadRouteCalculation] = useState<RecordValue | null>(null);
+  const [roadRouteError, setRoadRouteError] = useState("");
 
   const loadShipment = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -198,6 +201,28 @@ export default function AdminShipmentDetailPage() {
       unsubscribe();
     };
   }, [loadShipment, router]);
+
+  async function calculateRoadRoute() {
+    if (!admin) return;
+    setCalculatingRoadRoute(true);
+    setRoadRouteError("");
+    setRoadRouteCalculation(null);
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/road-route`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to calculate the Google Maps road route.");
+      setRoadRouteCalculation(data as RecordValue);
+    } catch (cause) {
+      setRoadRouteError(cause instanceof Error ? cause.message : "Unable to calculate the Google Maps road route.");
+    } finally {
+      setCalculatingRoadRoute(false);
+    }
+  }
 
   async function handleLogout() {
     setSigningOut(true);
@@ -382,6 +407,22 @@ export default function AdminShipmentDetailPage() {
                 <div><span>PARCEL COUNT</span><strong>{text(shipment.quotationPreflight?.parcelCount, "—")}</strong></div>
                 <div><span>OPEN REVIEW FLAGS</span><strong>{text(shipment.quotationPreflight?.openReviewFlagCount, "—")}</strong></div>
                 <div><span>DEC-047 ELIGIBILITY</span><strong>{readable(shipment.quotationPreflight?.eligibility?.outcome ?? "not evaluated")}</strong></div>
+              </div>
+              <div className="vl-admin-shipment-parcel">
+                <strong>Google Maps road distance and transport charge</strong>
+                <p>Uses the exact registered coordinates of activated PUDO endpoints. Address endpoints are not geocoded or guessed.</p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => void calculateRoadRoute()} loading={calculatingRoadRoute} disabled={shipment.origin?.type !== "pudo" || shipment.destination?.type !== "pudo"}>Calculate road distance and charge</Button>
+                {roadRouteError ? <p role="alert">{roadRouteError}</p> : null}
+                {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
+                  <p>Google Maps road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
+                  <p>Rate per km: {text((roadRouteCalculation.charge as RecordValue).ratePerKm)}</p>
+                  <p>Distance charge: {text((roadRouteCalculation.charge as RecordValue).distanceCharge)}</p>
+                  <p>Collection PUDO fee: {text((roadRouteCalculation.charge as RecordValue).collectionPudoFee)} · Delivery PUDO fee: {text((roadRouteCalculation.charge as RecordValue).deliveryPudoFee)}</p>
+                  <p>Subtotal: {text((roadRouteCalculation.charge as RecordValue).subtotal)} · 10%: {text((roadRouteCalculation.charge as RecordValue).tenPercent)}</p>
+                  <strong>Calculated transport charge: {text((roadRouteCalculation.charge as RecordValue).total)}</strong>
+                  <small>Route snapshot: {text(roadRouteCalculation.snapshotId)} · Pricing version: {text(((roadRouteCalculation.snapshot as RecordValue | undefined)?.pricing as RecordValue | undefined)?.configurationVersionId)}</small>
+                  <p className="vl-admin-shipment-muted">{text(roadRouteCalculation.note)}</p>
+                </> : null}
               </div>
               {shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
                 <strong>Eligibility assessment</strong>
