@@ -200,3 +200,20 @@ The canonical quote command now fails closed when an authority snapshot is absen
 Focused tests have been added for snapshot immutability, exact service/endpoint eligibility binding, pricing-version/terms binding, trusted input provenance, separate deadlines, quote revision persistence and command-level fail-closed issuance. These tests have **not yet been run locally**. The Admin issuance API has not yet been wired to construct this snapshot from current server-side records; no new quote issuance capability is exposed by this foundation alone.
 
 This is the first implementation step toward the complete Phase 5 quotation lifecycle. It is limited to the redesigned Phase 3–5 shipment architecture and does not depend on the legacy shipmentBookingDrafts quotation path.
+
+## 13. Approved minor-unit allocation authority — implementation progress
+
+The immutable quote authority snapshot now requires a distinct approved money-allocation record in addition to approved pricing and DEC-048 commercial terms. It captures the exact currency, itemized integer minor-unit amounts, payable total, allocation-policy identity/version, approver, approval timestamp and approval references.
+
+The snapshot validator verifies that:
+- The allocation currency matches the approved DEC-048 currency.
+- Every itemized amount and the total are non-negative safe integers.
+- The payable total equals the sum of the captured itemized amounts.
+- The allocation policy identity/version and approval references are present.
+- The allocation approval predates or coincides with quote issuance.
+
+The canonical quote command additionally rejects a quote whose currency, payable total or itemized amounts differ from this approved allocation snapshot. This prevents the quote command from treating a non-authoritative rounded preview or arbitrary caller-supplied minor-unit values as a payable amount.
+
+**No allocation policy or algorithm has been invented.** The implementation records an independently approved allocation authority; it does not decide how to convert major-unit calculations into minor units, how to distribute rounding residuals, or how to allocate fees/taxes. Until an actual approved allocation-policy record can be resolved server-side, canonical issuance remains unavailable. The Admin issuance API has not been wired to construct this record, and no browser-provided allocation authority is trusted.
+
+Focused tests now cover allocation snapshot validation, approval timing, total-to-line-item consistency and command-level rejection of altered payable amounts. These tests have not yet been executed locally; lint/build and staging browser verification remain pending.
