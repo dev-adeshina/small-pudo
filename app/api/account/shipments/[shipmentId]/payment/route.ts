@@ -28,6 +28,9 @@ export async function POST(request: Request, context: Context) {
   try {
     const shipmentRuntime = createShipmentFirestoreRuntime();
     runtime = shipmentRuntime;
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== shipmentRuntime.config.projectId) {
+      return NextResponse.json({ error: "Customer authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    }
     const existing = await shipmentRuntime.ports.transaction.run(async (tx: unknown) => {
       const shipment = await shipmentRuntime.ports.shipments.getById(tx, shipmentId);
       if (!shipment || shipment.customerId !== customer.uid) return null;
