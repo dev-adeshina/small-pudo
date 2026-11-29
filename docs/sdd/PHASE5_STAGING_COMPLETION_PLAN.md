@@ -32,7 +32,8 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Phase 4 customer registration, address book and canonical shipment submission/history.
 - Phase 5 Admin shipment register, review, internal flags and customer-facing information requests.
 - DEC-047 exact service/endpoint eligibility; unavailable combinations remain unavailable until valid operational decisions exist.
-- Simple Admin transport pricing configuration at `/admin/transport-pricing`: rate/km, collection PUDO fee, delivery PUDO fee.
+- Named Admin transport-pricing profiles at `/admin/transport-pricing`, each with draft configuration and immutable published versions; exactly one published profile is active for new route calculations.
+- Configurable road-routing provider (OpenRouteService or Google Maps), base rate/km, additional document/parcel/box rates/km, additional weight rate/kg/km, collection PUDO fee and delivery PUDO fee.
 - Server-side GeoMap road-distance retrieval for the actual shipment endpoints.
 - Server-side transport charge calculation using the formula above.
 - Admin review of the calculated amount and quotation issuance.
@@ -52,12 +53,13 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Removed device-location straight-line proximity, radius filtering and distance display from the staging PUDO directory; the directory now provides text/capability/availability discovery and map-coordinate references only.
 - Removed the straight-line/Haversine calculator and method from the staging route-evidence contract, store and staff evidence UI.
 
-## Google Maps Routes integration
+## Selectable road-routing providers
 
-- Provider: Google Maps Platform Routes API v2 `computeRoutes`, `DRIVE`, `TRAFFIC_UNAWARE`, metric units.
-- Server adapter: `lib/server/google-maps-routes.ts`; API key is read only from `GOOGLE_MAPS_ROUTES_API_KEY` and is never sent to the browser.
+- Google Maps Platform Routes API v2 `computeRoutes`, `DRIVE`, `TRAFFIC_UNAWARE`, metric units, and OpenRouteService driving directions are supported server-side providers.
+- The selected provider is stored in the immutable transport-pricing version; changing providers publishes a new version and requires a fresh route calculation. There is no silent provider fallback.
+- Server adapters: `lib/server/google-maps-routes.mjs` and `lib/server/openrouteservice-routes.mjs`; keys are read only from server environment variables and are never sent to the browser.
 - The request uses exact WGS84 coordinates resolved from the shipment's two PUDO IDs and requests only `routes.distanceMeters` using an explicit field mask.
-- The Admin endpoint `/api/admin/shipments/[shipmentId]/road-route` resolves the canonical shipment and exact PUDO records, requires approved physical verification plus activation, calls Google Maps, calculates the owner-approved transport formula, and appends an immutable `roadRouteSnapshots` record bound to shipment and endpoint refs.
+- The Admin endpoint `/api/admin/shipments/[shipmentId]/road-route` resolves the canonical shipment and exact PUDO records, requires approved physical verification plus activation, calls only the selected provider, calculates the approved base + package + weight + applicable PUDO-fee formula, and appends an immutable `roadRouteSnapshots` record bound to shipment, endpoint refs, provider and pricing-profile version.
 - The endpoint writes only the immutable shipment-bound `roadRouteSnapshots` pricing record. It does not create legacy `commercialRouteDistanceEvidence` records. A retrieved pricing route is not, by itself, DEC-047 approval or proof of operational route validity. DEC-047 remains a separate Operations eligibility decision based on the approved service, exact endpoint/action capabilities, coverage, operational route rules, operating availability and capacity. Do not impose a legacy route-evidence approval workflow on staging unless the staging Operations policy explicitly requires it.
 - Admin shipment detail exposes a Calculate road distance and charge action for PUDO-to-PUDO shipments. It displays the calculation as a preview only; it does not issue a customer quote or initialize payment.
 - Added an Admin-only, immutable quotation-preparation record for shipments that have completed review, have no open review flags, pass current positive DEC-047 eligibility, and have a matching current Google Maps route/pricing snapshot. Preparation records are explicitly `prepared_non_payable`; they contain no currency or minor-unit amount and cannot be accepted or paid.
@@ -70,7 +72,7 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 
 ## Remaining work
 
-1. Configure `GOOGLE_MAPS_ROUTES_API_KEY` as a server-side secret in the staging runtime only. Enable Routes API (`routes.googleapis.com`) and billing in the Google Cloud project associated with staging; restrict the key to Routes API and appropriate server application restrictions. Do not place the key in `NEXT_PUBLIC_*` variables or source control.
+1. Configure only the selected routing provider's server-side key in the staging runtime: `OPENROUTESERVICE_API_KEY` or `GOOGLE_MAPS_ROUTES_API_KEY`. Keep it server-only; do not place it in `NEXT_PUBLIC_*` variables or source control.
 2. Keep DEC-047 independent from pricing-route retrieval. The eligibility evaluator must use the staging operational evidence and Operations decision required by DEC-047; it must not treat a Google Maps pricing snapshot as automatic eligibility or add a legacy route-evidence reviewer workflow as a prerequisite. The Maps route snapshot is used for the approved transport-charge calculation and retained for quote provenance.
 3. Complete the canonical Admin issue-quote API/UI using the current positive DEC-047 decision, a current transport-pricing version and a Google route snapshot bound to the exact shipment endpoints. The server must resolve all values; browser-supplied distance and amount are never authoritative.
 4. **Owner decision required before payable quote issuance:** confirm the staging quote currency, decimal precision and conversion from the formula's configured major-unit amounts to the payment provider's integer minor units. The transport formula and Admin configuration currently calculate a decimal charge; the canonical quote/payment contract requires integer minor units. Do not assume NGN, two decimal places, rounding or a conversion factor from the legacy workflow.
