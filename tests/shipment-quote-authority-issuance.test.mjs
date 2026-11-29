@@ -35,7 +35,7 @@ function authoritySnapshot() {
       approvalReferences: ["commercialMoneyAllocationApprovals/approval-1"],
     },
     inputs: [{
-      key: "parcel.weight", source: "parcel.declared.weight", value: 2, unit: "kg",
+      key: "parcelWeight", source: "parcel.declared.weight", value: 2, unit: "kg",
       provenanceReferences: ["parcels/p1"], recordedAt: "2026-11-29T08:00:00Z", recordedBy: "customer-1",
     }],
     issuedAt, validUntil: "2026-11-29T12:00:00Z", handoverDeadline: "2026-11-29T12:30:00Z",
@@ -138,6 +138,17 @@ test("quote issuance rejects substituted line items even when the payable total 
   quote.lineItems = [{ code: "different", description: "Unapproved line", amountMinor: 100 }];
   await assert.rejects(
     commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-line", shipmentId: "s1", quote }),
+    error => error.code === "QUOTE_AUTHORITY_SNAPSHOT_MISMATCH",
+  );
+  assert.equal(revisions.length, 0);
+});
+
+test("quote issuance rejects calculation inputs that differ from captured source provenance", async () => {
+  const { commands, revisions } = fixture();
+  const quote = quoteInput();
+  quote.pricingInputs = { parcelWeight: 3 };
+  await assert.rejects(
+    commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-inputs", shipmentId: "s1", quote }),
     error => error.code === "QUOTE_AUTHORITY_SNAPSHOT_MISMATCH",
   );
   assert.equal(revisions.length, 0);
