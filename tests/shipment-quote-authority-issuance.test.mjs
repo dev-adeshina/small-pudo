@@ -10,6 +10,14 @@ function authoritySnapshot() {
     serviceCode: "express",
     origin: { type: "address", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "Origin" },
     destination: { type: "pudo", pudoLocationId: "pudo-1" },
+    review: {
+      decisionId: "review-decision-1",
+      decision: "review_completed",
+      reviewedBy: "admin-reviewer",
+      reviewedAt: "2026-11-29T09:55:00Z",
+      openFlagCount: 0,
+      resolvedFlagReferences: ["shipmentReviewFlagResolutions/flag-resolution-1"],
+    },
     eligibility: {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
       origin: { type: "address" }, destination: { type: "pudo", pudoLocationId: "pudo-1" },
