@@ -11,6 +11,7 @@ export function createTransportPricingStore(db: Firestore) {
       const data = snapshot.data() ?? {};
       if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
       return {
+        routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
         ratePerKm: data.ratePerKm as number,
         documentRatePerKm: data.documentRatePerKm as number,
         parcelRatePerKm: data.parcelRatePerKm as number,
@@ -32,6 +33,7 @@ export function createTransportPricingStore(db: Firestore) {
         const nextVersion = Number(current.data()?.versionNumber ?? 0) + 1;
         const version = {
           ...configuration,
+          routingProvider: configuration.routingProvider,
           versionId: versionRef.id,
           versionNumber: nextVersion,
           publishedAt: FieldValue.serverTimestamp(),
