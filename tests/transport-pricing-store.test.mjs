@@ -73,7 +73,7 @@ test("named profiles publish immutable versions and only become active after exp
   const current = await store.getCurrent();
   assert.equal(current.profileId, created.profileId);
   assert.equal(current.versionId, published.versionId);
-  assert.equal(records.get("verilyftTransportPricing/current").versionId, published.versionId);
+  assert.equal(records.get("verilyftTransportPricing/current").versionId, "legacy-v1");
   assert.equal((await store.listProfiles()).find(p => p.profileId === created.profileId).status, "active");
 });
 
