@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { createStagingPudoNetworkConnectionStore } from "@/lib/server/pudo-network-connection-store";
 
 /**
  * All staging shipment, DEC-047 and transport-pricing operations must share
@@ -21,5 +22,6 @@ export function createStagingShipmentServices() {
       serverTimestamp: () => FieldValue.serverTimestamp(),
     }),
     transportPricingStore: createTransportPricingStore(runtime.db),
+    pudoNetworkConnectionStore: createStagingPudoNetworkConnectionStore(runtime.db),
   };
 }
