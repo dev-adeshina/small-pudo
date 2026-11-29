@@ -63,6 +63,9 @@ export async function GET(request: Request, context: Context) {
             revisionId: revision.id,
             revisionNumber: quote.revisionNumber,
             currency: quote.currency,
+            decimalPlaces: Number.isSafeInteger(quote.authoritySnapshot?.money?.decimalPlaces)
+              ? quote.authoritySnapshot.money.decimalPlaces
+              : null,
             totalMinor: quote.totalMinor,
             lineItems: quote.lineItems,
             distanceKm: quote.distanceKm,
