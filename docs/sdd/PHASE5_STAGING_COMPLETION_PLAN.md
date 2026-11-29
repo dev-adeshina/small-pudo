@@ -65,12 +65,13 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 ## Remaining work
 
 1. Configure `GOOGLE_MAPS_ROUTES_API_KEY` as a server-side secret in the staging runtime only. Enable Routes API (`routes.googleapis.com`) and billing in the Google Cloud project associated with staging; restrict the key to Routes API and appropriate server application restrictions. Do not place the key in `NEXT_PUBLIC_*` variables or source control.
-2. Connect Google-generated route snapshots to DEC-047 route evidence where a PUDO-to-PUDO eligibility decision requires a reviewed route record. The route snapshot itself does not auto-approve operational eligibility.
-3. Complete the canonical Admin issue-quote API/UI using server-resolved DEC-047, the current transport pricing version, the Google route snapshot and calculated transport charge. Do not use browser-supplied distance or amount.
-4. Reuse canonical customer quote listing, acceptance and payment paths; remove inherited issuance blockers only where they conflict with the confirmed staging model. Currency/decimal precision and payment minor-unit conversion remain unconfirmed and must not be guessed.
-5. Implement authoritative address-to-operational-point mapping before enabling Door endpoints for route pricing.
-6. Run focused tests, lint and production build; owner verifies staging browser journey.
-7. Update this document and PR #184 with actual verification results. Keep PR draft until the owner requests otherwise.
+2. Use the generated `commercialRouteDistanceEvidence` record in the exact DEC-047 decision only after the existing independent reviewer workflow approves it. The route recorder cannot approve their own evidence; route retrieval never auto-approves it.
+3. Complete the canonical Admin issue-quote API/UI using the current positive DEC-047 decision, a current transport-pricing version and a Google route snapshot bound to the exact shipment endpoints. The server must resolve all values; browser-supplied distance and amount are never authoritative.
+4. **Owner decision required before payable quote issuance:** confirm the staging quote currency, decimal precision and conversion from the formula's configured major-unit amounts to the payment provider's integer minor units. The transport formula and Admin configuration currently calculate a decimal charge; the canonical quote/payment contract requires integer minor units. Do not assume NGN, two decimal places, rounding or a conversion factor from the legacy workflow.
+5. Reuse the canonical customer quote listing, exact-current-revision acceptance and server-side payment verification after the quote issuance contract is resolved. The legacy expression-pricing preview has been removed from the staging Admin shipment readiness calculation; it is not an issuance authority.
+6. Implement authoritative address-to-operational-point mapping before enabling Door endpoints for route pricing. Customer-entered address text or a nearest PUDO must never be treated as an authoritative operational point.
+7. Run focused tests, lint and production build; owner verifies the staging browser journey after the Google key is configured.
+8. Update this document and PR #184 with actual verification results. Keep PR draft until the owner requests otherwise.
 
 ## Safety boundaries
 
