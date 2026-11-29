@@ -1,6 +1,5 @@
 import type { FieldValue, Firestore, Transaction } from "firebase-admin/firestore";
 import { hasStaffActionPermissionInTransaction } from "./staff-permission-grants-core.ts";
-import { assertCommercialRouteDistanceEvidence } from "./commercial-route-distance-input-core.ts";
 
 export type CommercialServiceCode = "standard" | "express" | "scheduled";
 export type CommercialEndpointType = "address" | "pudo";
@@ -10,32 +9,6 @@ export type CommercialEligibilityOutcome =
   | "conditionally_eligible"
   | "not_eligible"
   | "revoked";
-export type RouteEvidenceDecision = "approve" | "revoke";
-export interface ApprovedCommercialTerms {
-  serviceCode: CommercialServiceCode;
-  pricingDefinitionId: string;
-  pricingVersionId: string;
-  pricingVersionNumber: number;
-  pricingConfiguration: Record<string, unknown>;
-  approvedVersion: string;
-  currency: string;
-  roundingMode: string;
-  decimalPlaces: number;
-  roundingStage: string;
-  taxTreatment: string;
-  surchargeTreatment: string;
-  discountTreatment: string;
-  feeTreatment: string;
-  quoteValidityMinutes: number;
-  handoverWindowMinutes: number;
-  approvedBy: string;
-  approvedAt: unknown;
-  pricingApprovedBy: string;
-  pricingApprovedAt: unknown;
-  pricingPublishedBy: string;
-  pricingPublishedAt: unknown;
-}
-
 interface Dependencies {
   db: Firestore;
   serverTimestamp: () => FieldValue;
@@ -45,7 +18,6 @@ interface Dependencies {
 const SERVICES = new Set<CommercialServiceCode>(["standard", "express", "scheduled"]);
 const ENDPOINTS = new Set<CommercialEndpointType>(["address", "pudo"]);
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-const ROUTE_REVIEW_PERMISSION = "commercial_route_distance.approve";
 const ELIGIBILITY_PERMISSION = "commercial_service_eligibility.approve";
 const CAPABILITY_PERMISSION = "pudo_location.capability_approve";
 const OPERATIONAL_EVIDENCE_RECORD_PERMISSION = "commercial_operational_evidence.record";
@@ -112,8 +84,6 @@ export function createCommercialQuotationReadinessStore({
   const verifications = db.collection("pudoLocationVerifications");
   const capabilities = db.collection("pudoLocationServiceCapabilities");
   const locations = db.collection("pudoLocations");
-  const pricingDefinitions = db.collection("commercialPricingDefinitions");
-  const commercialTerms = db.collection("commercialServiceCommercialApprovals");
   const operationalEvidence = db.collection("commercialOperationalEvidence");
   const operationalEvidenceReviews = db.collection("commercialOperationalEvidenceReviews");
 
@@ -388,189 +358,6 @@ export function createCommercialQuotationReadinessStore({
         items: rows.filter((row): row is NonNullable<typeof row> => row !== null),
         permissions,
       };
-    },
-
-    async reviewRouteEvidence(actorUid: string, evidenceId: string, decision: RouteEvidenceDecision, reason: string, validUntil?: Date) {
-      assertActor(actorUid);
-      assertId(evidenceId, "Route evidence ID");
-      if (decision !== "approve" && decision !== "revoke") throw new TypeError("A valid route evidence decision is required.");
-      assertText(reason, "A route evidence review reason");
-      if (decision === "approve" && (!(validUntil instanceof Date) || !Number.isFinite(validUntil.getTime()) || validUntil <= now())) {
-        throw new TypeError("Route evidence approval requires an explicit future validity end.");
-      }
-      if (validUntil && (!(validUntil instanceof Date) || !Number.isFinite(validUntil.getTime()) || validUntil <= now())) {
-        throw new TypeError("Route evidence validity must be a future date.");
-      }
-      const evidenceRef = routeEvidence.doc(evidenceId);
-      const reviewRef = routeReviews.doc(evidenceId);
-      const eventRef = reviewRef.collection("events").doc();
-
-      return db.runTransaction(async (transaction) => {
-        await requirePermission(transaction, actorUid, ROUTE_REVIEW_PERMISSION, "review route-distance evidence");
-        const evidenceSnapshot = await transaction.get(evidenceRef);
-        if (!evidenceSnapshot.exists) throw new Error("Route-distance evidence was not found.");
-        const row = evidenceSnapshot.data()!;
-        const evidence = row.evidence as Record<string, unknown> | undefined;
-        if (!evidence || typeof evidence !== "object") throw new Error("Route-distance evidence is malformed.");
-        assertCommercialRouteDistanceEvidence(evidence);
-        if (decision === "approve") {
-          if (evidence.recordedBy === actorUid) {
-            throw new Error("Route evidence approval must be performed by someone other than the evidence recorder.");
-          }
-          if (row.originOperationalPointRef !== evidence.originOperationalPointRef ||
-            row.destinationOperationalPointRef !== evidence.destinationOperationalPointRef ||
-            typeof evidence.source !== "string" || !evidence.source.trim() ||
-            typeof evidence.measuredOn !== "string" ||
-            typeof evidence.supportingReference !== "string" || !evidence.supportingReference.trim()) {
-            throw new Error("Route evidence is missing consistent endpoint, source, measurement-date or supporting-reference provenance.");
-          }
-          const measuredOn = Date.parse(evidence.measuredOn + "T00:00:00Z");
-          if (!Number.isFinite(measuredOn) || measuredOn > now().getTime()) {
-            throw new Error("Route evidence must have a valid measurement date that is not in the future.");
-          }
-        }
-        const timestamp = serverTimestamp();
-        transaction.set(reviewRef, {
-          evidenceId,
-          decision,
-          evidenceSnapshot: evidence,
-          status: decision === "approve" ? "approved" : "revoked",
-          validUntil: decision === "approve" ? validUntil : null,
-          reason: reason.trim(),
-          reviewedBy: actorUid,
-          reviewedAt: timestamp,
-          updatedAt: timestamp,
-        });
-        transaction.create(eventRef, { action: decision, evidenceId, reason: reason.trim(), actorUid, timestamp });
-        return { evidenceId, status: decision === "approve" ? "approved" : "revoked" };
-      });
-    },
-
-    async listRouteEvidenceForReview(actorUid: string) {
-      assertActor(actorUid);
-      await db.runTransaction(async (transaction) => {
-        await requirePermission(transaction, actorUid, ROUTE_REVIEW_PERMISSION, "view the route-distance evidence review queue");
-      });
-      const snapshot = await routeEvidence.limit(100).get();
-      const items = await Promise.all(snapshot.docs.map(async (doc) => {
-        const row = doc.data();
-        const evidence = row.evidence as Record<string, unknown> | undefined;
-        if (!evidence || typeof evidence !== "object") return null;
-        const reviewSnapshot = await routeReviews.doc(doc.id).get();
-        const review = reviewSnapshot.exists ? reviewSnapshot.data()! : null;
-        const iso = (value: unknown) => {
-          const millis = dateMillis(value);
-          if (millis !== null) return new Date(millis).toISOString();
-          if (typeof value === "string" && Number.isFinite(Date.parse(value))) return new Date(value).toISOString();
-          return null;
-        };
-        return {
-          evidenceId: doc.id,
-          originOperationalPointRef: row.originOperationalPointRef ?? evidence.originOperationalPointRef ?? null,
-          destinationOperationalPointRef: row.destinationOperationalPointRef ?? evidence.destinationOperationalPointRef ?? null,
-          distance: evidence.distance ?? null,
-          method: evidence.method ?? null,
-          source: evidence.source ?? null,
-          measuredOn: evidence.measuredOn ?? null,
-          supportingReference: evidence.supportingReference ?? null,
-          recordedBy: evidence.recordedBy ?? null,
-          recordedAt: iso(evidence.recordedAt ?? row.recordedAt),
-          reviewStatus: review?.status ?? "pending_review",
-          decision: review?.decision ?? null,
-          reviewedBy: review?.reviewedBy ?? null,
-          reviewedAt: iso(review?.reviewedAt),
-          validUntil: iso(review?.validUntil),
-          reason: review?.reason ?? null,
-        };
-      }));
-      return { items: items.filter((item): item is NonNullable<typeof item> => item !== null)
-        .sort((a, b) => (b.recordedAt ? Date.parse(b.recordedAt) : 0) - (a.recordedAt ? Date.parse(a.recordedAt) : 0)) };
-    },
-
-    async getRouteEvidenceForReview(actorUid: string, evidenceId: string) {
-      assertActor(actorUid);
-      assertId(evidenceId, "Route evidence ID");
-      return db.runTransaction(async (transaction) => {
-        await requirePermission(transaction, actorUid, ROUTE_REVIEW_PERMISSION, "view route-distance evidence for review");
-        const evidenceRef = routeEvidence.doc(evidenceId);
-        const reviewRef = routeReviews.doc(evidenceId);
-        const [evidenceSnapshot, reviewSnapshot] = await Promise.all([
-          transaction.get(evidenceRef),
-          transaction.get(reviewRef),
-        ]);
-        if (!evidenceSnapshot.exists) throw new Error("Route-distance evidence was not found.");
-        const row = evidenceSnapshot.data()!;
-        const evidence = row.evidence as Record<string, unknown> | undefined;
-        if (!evidence || typeof evidence !== "object") throw new Error("Route-distance evidence is malformed.");
-        assertCommercialRouteDistanceEvidence(evidence);
-        const review = reviewSnapshot.exists ? reviewSnapshot.data()! : null;
-        return {
-          evidenceId,
-          originOperationalPointRef: row.originOperationalPointRef,
-          destinationOperationalPointRef: row.destinationOperationalPointRef,
-          evidence,
-          review: review ? {
-            status: review.status ?? "not_reviewed",
-            decision: review.decision ?? null,
-            reviewedBy: review.reviewedBy ?? null,
-            reviewedAt: dateMillis(review.reviewedAt) === null ? null : new Date(dateMillis(review.reviewedAt)!).toISOString(),
-            validUntil: dateMillis(review.validUntil) === null ? null : new Date(dateMillis(review.validUntil)!).toISOString(),
-            reason: review.reason ?? null,
-          } : null,
-        };
-      });
-    },
-
-    async getUsableRouteEvidence(
-      originId: string,
-      destinationId: string,
-      transaction?: Transaction,
-    ) {
-      assertId(originId, "Origin operational point ID");
-      assertId(destinationId, "Destination operational point ID");
-      if (originId === destinationId) return null;
-      const [originActive, destinationActive] = await Promise.all([
-        isActivePudo(originId, transaction), isActivePudo(destinationId, transaction),
-      ]);
-      if (!originActive || !destinationActive) return null;
-      const routeQuery = routeEvidence
-        .where("originOperationalPointRef", "==", originId)
-        .where("destinationOperationalPointRef", "==", destinationId)
-        .limit(100);
-      const snapshot = transaction ? await transaction.get(routeQuery) : await routeQuery.get();
-      const reviewed = await Promise.all(snapshot.docs.map(async (doc) => {
-        const reviewRef = routeReviews.doc(doc.id);
-        const review = transaction ? await transaction.get(reviewRef) : await reviewRef.get();
-        const data = doc.data();
-        const evidence = data.evidence as Record<string, unknown> | undefined;
-        const reviewData = review.data();
-        if (!review.exists || reviewData?.status !== "approved" ||
-          reviewData?.decision !== "approve" || reviewData?.evidenceId !== doc.id ||
-          typeof reviewData?.reviewedBy !== "string" || !reviewData.reviewedBy ||
-          !evidence || data.originOperationalPointRef !== originId ||
-          data.destinationOperationalPointRef !== destinationId) return null;
-        const reviewExpiry = dateMillis(reviewData.validUntil);
-        if (reviewExpiry === null || reviewExpiry <= now().getTime()) return null;
-        try {
-          assertCommercialRouteDistanceEvidence(evidence);
-        } catch {
-          return null;
-        }
-        if (evidence.originOperationalPointRef !== originId ||
-          evidence.destinationOperationalPointRef !== destinationId ||
-          evidence.recordedBy === reviewData.reviewedBy ||
-          typeof evidence.source !== "string" || !evidence.source.trim() ||
-          typeof evidence.supportingReference !== "string" || !evidence.supportingReference.trim() ||
-          typeof evidence.measuredOn !== "string" ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(evidence.measuredOn) ||
-          !Number.isFinite(Date.parse(evidence.measuredOn + "T00:00:00Z")) ||
-          canonicalJson(reviewData.evidenceSnapshot) !== canonicalJson(evidence)) return null;
-        const measured = Date.parse(evidence.measuredOn + "T00:00:00Z");
-        if (measured > now().getTime()) return null;
-        return { evidenceId: doc.id, evidence, review: reviewData };
-      }));
-      return reviewed.filter((item): item is NonNullable<typeof item> => item !== null)
-        .sort((a, b) => Date.parse(String(b.evidence.measuredOn)) - Date.parse(String(a.evidence.measuredOn)))[0] ?? null;
     },
 
     async recordPudoServiceCapability(input: {
@@ -1060,69 +847,6 @@ export function createCommercialQuotationReadinessStore({
       };
     },
 
-    async getApprovedCommercialTerms(
-      serviceCode: CommercialServiceCode,
-      transaction?: Transaction,
-    ): Promise<ApprovedCommercialTerms | null> {
-      if (!SERVICES.has(serviceCode)) return null;
-      const approvalRef = commercialTerms.doc(serviceCode);
-      const approval = transaction ? await transaction.get(approvalRef) : await approvalRef.get();
-      if (!approval.exists) return null;
-      const data = approval.data()!;
-      if (data.status !== "approved" || data.serviceCode !== serviceCode ||
-        typeof data.pricingDefinitionId !== "string" || !ID.test(data.pricingDefinitionId) ||
-        typeof data.pricingVersionId !== "string" || !ID.test(data.pricingVersionId) ||
-        typeof data.currency !== "string" || !/^[A-Z]{3}$/.test(data.currency) ||
-        !Number.isSafeInteger(data.quoteValidityMinutes) || data.quoteValidityMinutes < 1 ||
-        !Number.isSafeInteger(data.handoverWindowMinutes) || data.handoverWindowMinutes < 1 ||
-        typeof data.approvedBy !== "string" || !data.approvedBy ||
-        !data.approvedAt ||
-        !["none", "half_up", "half_even", "ceil", "floor"].includes(String(data.roundingMode)) ||
-        !Number.isSafeInteger(data.decimalPlaces) || data.decimalPlaces < 0 || data.decimalPlaces > 6 ||
-        (data.roundingMode === "none" && data.decimalPlaces !== 0) ||
-        data.roundingStage !== "total_only" ||
-        !["included_in_components", "not_applicable"].includes(String(data.taxTreatment)) ||
-        !["included_in_components", "not_applicable"].includes(String(data.surchargeTreatment)) ||
-        !["included_in_components", "not_applicable"].includes(String(data.discountTreatment)) ||
-        !["included_in_components", "not_applicable"].includes(String(data.feeTreatment))) return null;
-      const definitionRef = pricingDefinitions.doc(data.pricingDefinitionId);
-      const definition = transaction ? await transaction.get(definitionRef) : await definitionRef.get();
-      if (!definition.exists) return null;
-      const lineage = definition.data()!;
-      if (lineage.currentVersionId !== data.pricingVersionId ||
-        lineage.publishedVersionId !== data.pricingVersionId ||
-        lineage.approvedVersionId !== data.pricingVersionId ||
-        lineage.currentVersionNumber !== lineage.publishedVersionNumber ||
-        lineage.currentVersionNumber !== lineage.approvedVersionNumber) return null;
-      const workflowRef = definition.ref.collection("versions").doc(data.pricingVersionId).collection("approval").doc("workflow");
-      const workflow = transaction ? await transaction.get(workflowRef) : await workflowRef.get();
-      if (!workflow.exists || workflow.data()?.state !== "approved") return null;
-      const workflowData = workflow.data()!;
-      if (typeof lineage.approvedBy !== "string" || !lineage.approvedBy || !lineage.approvedAt ||
-        typeof lineage.publishedBy !== "string" || !lineage.publishedBy || !lineage.publishedAt ||
-        typeof workflowData.approverUid !== "string" || !workflowData.approverUid ||
-        workflowData.approverUid !== lineage.approvedBy) return null;
-      const versionRef = definition.ref.collection("versions").doc(data.pricingVersionId);
-      const version = transaction ? await transaction.get(versionRef) : await versionRef.get();
-      if (!version.exists || version.data()?.serviceCode !== serviceCode ||
-        version.data()?.versionNumber !== lineage.currentVersionNumber ||
-        !version.data()?.pricingModel ||
-        !Array.isArray(version.data()?.components) ||
-        version.data()!.components.length === 0) return null;
-      return {
-        ...data,
-        pricingVersionNumber: version.data()?.versionNumber as number,
-        pricingConfiguration: Object.fromEntries(
-          Object.entries(version.data()!).filter(
-            ([key]) => !["versionNumber", "createdAt", "createdBy"].includes(key),
-          ),
-        ),
-        approvedVersion: data.pricingVersionId,
-        pricingApprovedBy: lineage.approvedBy,
-        pricingApprovedAt: lineage.approvedAt,
-        pricingPublishedBy: lineage.publishedBy,
-        pricingPublishedAt: lineage.publishedAt,
-      } as ApprovedCommercialTerms;
-    },
+
   };
 }
