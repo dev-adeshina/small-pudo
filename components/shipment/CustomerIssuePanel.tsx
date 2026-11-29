@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { Button } from "@/components/design-system/Button";
 
@@ -30,22 +30,34 @@ export function CustomerIssuePanel({ shipmentId, user, mode }: Props) {
   const [responses, setResponses] = useState<Record<string, string>>({});
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
 
-  const load = useCallback(async () => {
-    try {
-      const token = await user.getIdToken();
-      setLoading(true); setError("");
-      const url = mode === "admin"
-        ? `/api/admin/shipments/${encodeURIComponent(shipmentId)}/customer-issues`
-        : `/api/account/shipments/${encodeURIComponent(shipmentId)}/customer-issues`;
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Unable to load shipment information requests.");
-      setIssues(Array.isArray(data.issues) ? data.issues : []);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load shipment information requests."); }
-    finally { setLoading(false); }
-  }, [mode, shipmentId, user]);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+
+    async function fetchIssues() {
+      try {
+        const token = await user.getIdToken();
+        const url = mode === "admin"
+          ? `/api/admin/shipments/${encodeURIComponent(shipmentId)}/customer-issues`
+          : `/api/account/shipments/${encodeURIComponent(shipmentId)}/customer-issues`;
+        const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Unable to load shipment information requests.");
+        if (active) {
+          setIssues(Array.isArray(data.issues) ? data.issues : []);
+          setError("");
+        }
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Unable to load shipment information requests.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void fetchIssues();
+    return () => { active = false; };
+  }, [mode, reloadVersion, shipmentId, user]);
 
   async function submit(payload: Record<string, string>, action: "publish" | "resolve" | "respond", issueId?: string) {
     setBusy(true); setError("");
@@ -64,7 +76,8 @@ export function CustomerIssuePanel({ shipmentId, user, mode }: Props) {
       if (action === "publish") { setTitle(""); setMessage(""); setInstructions(""); }
       if (action === "respond" && issueId) setResponses(current => ({ ...current, [issueId]: "" }));
       if (action === "resolve" && issueId) setResolutions(current => ({ ...current, [issueId]: "" }));
-      await load();
+      setLoading(true);
+      setReloadVersion(current => current + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to save the information request."); }
     finally { setBusy(false); }
   }
