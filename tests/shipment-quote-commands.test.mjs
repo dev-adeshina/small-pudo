@@ -152,3 +152,19 @@ test("legacy quote authority cannot be accepted in staging", async () => {
     shipmentId: "shipment-1", quoteRevisionId: "revision-1",
   }), error => error.code === "QUOTE_NOT_ACCEPTABLE");
 });
+
+
+test("retries with unchanged active authority do not create duplicate quote revisions", async () => {
+  const { state, commands } = fixture();
+  const first = await commands.issueQuote({
+    actor: { type: "admin", id: "admin-1" }, idempotencyKey: "first-issue",
+    shipmentId: "shipment-1", quote: stagingQuote(),
+  });
+  const second = await commands.issueQuote({
+    actor: { type: "admin", id: "admin-1" }, idempotencyKey: "retry-with-new-request-key",
+    shipmentId: "shipment-1", quote: stagingQuote(),
+  });
+  assert.equal(first.revisionId, second.revisionId);
+  assert.equal(second.alreadyIssued, true);
+  assert.equal(state.revisions.length, 1);
+});
