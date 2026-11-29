@@ -14,6 +14,10 @@ import { logoutAdmin } from "@/lib/auth";
 
 type Configuration = {
   ratePerKm: number;
+  documentRatePerKm: number;
+  parcelRatePerKm: number;
+  boxRatePerKm: number;
+  weightRatePerKgPerKm: number;
   collectionPudoFee: number;
   deliveryPudoFee: number;
   versionId?: string;
@@ -22,7 +26,7 @@ type Configuration = {
   publishedBy?: string;
 };
 
-const EMPTY: Configuration = { ratePerKm: 0, collectionPudoFee: 0, deliveryPudoFee: 0 };
+const EMPTY: Configuration = { ratePerKm: 0, documentRatePerKm: 0, parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0, collectionPudoFee: 0, deliveryPudoFee: 0 };
 
 export default function TransportPricingPage() {
   const router = useRouter();
@@ -84,6 +88,10 @@ export default function TransportPricingPage() {
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({
           ratePerKm: Number(configuration.ratePerKm),
+          documentRatePerKm: Number(configuration.documentRatePerKm),
+          parcelRatePerKm: Number(configuration.parcelRatePerKm),
+          boxRatePerKm: Number(configuration.boxRatePerKm),
+          weightRatePerKgPerKm: Number(configuration.weightRatePerKgPerKm),
           collectionPudoFee: Number(configuration.collectionPudoFee),
           deliveryPudoFee: Number(configuration.deliveryPudoFee),
         }),
@@ -132,7 +140,7 @@ export default function TransportPricingPage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">TRANSPORT PRICING</p>
               <h1 className="mt-1 text-2xl font-semibold">Configure transport charges</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Set the three values used to calculate a shipment’s transport charge. These settings apply uniformly to shipments.
+                Configure the universal base rate, additional package-type and weight rates, and endpoint PUDO fees.
               </p>
             </div>
             <form onSubmit={publish} className="mt-6 space-y-5">
@@ -141,6 +149,13 @@ export default function TransportPricingPage() {
                 <span className="mb-2 block text-sm text-slate-500">One rate applied to each kilometre of GeoMap road distance.</span>
                 <input type="number" min="0.000001" step="any" required value={configuration.ratePerKm} onChange={(event) => setConfiguration((current) => ({ ...current, ratePerKm: Number(event.target.value) }))} className="w-full rounded-lg border p-3" />
               </label>
+              {([["documentRatePerKm", "Document additional rate per kilometre"], ["parcelRatePerKm", "Parcel additional rate per kilometre"], ["boxRatePerKm", "Box additional rate per kilometre"], ["weightRatePerKgPerKm", "Additional weight rate per kg per kilometre"]] as const).map(([key, label]) => (
+                <label className="block" key={key}>
+                  <span className="mb-1 block font-medium">{label}</span>
+                  <span className="mb-2 block text-sm text-slate-500">{key === "weightRatePerKgPerKm" ? "Charged for each kilogram over each road kilometre, in addition to the base and package rate." : "Added to the universal base rate for each road kilometre when this package type is present."}</span>
+                  <input type="number" min="0" step="any" required value={configuration[key]} onChange={(event) => setConfiguration((current) => ({ ...current, [key]: Number(event.target.value) }))} className="w-full rounded-lg border p-3" />
+                </label>
+              ))}
               <label className="block">
                 <span className="mb-1 block font-medium">Collection PUDO fee</span>
                 <span className="mb-2 block text-sm text-slate-500">Added only when the shipment’s collection endpoint is a PUDO.</span>
@@ -154,17 +169,15 @@ export default function TransportPricingPage() {
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
                 <strong>How the transport charge is calculated</strong>
-                <p className="mt-2 font-medium">(GeoMap road distance × rate per kilometre + applicable PUDO fees) × 1.10</p>
+                <p className="mt-2 font-medium">(GeoMap km × base rate/km + package rate/km × quantity + total weight kg × weight rate/kg/km × GeoMap km + applicable PUDO fees) × 1.10</p>
                 <p className="mt-2 text-slate-600">
-                  The 10% is applied to the complete subtotal, including applicable PUDO fees. A collection or delivery fee is included only when that endpoint uses a PUDO.
+                  The package and weight rates are additional to the base rate. The 10% is applied to the complete subtotal, including applicable PUDO fees. A collection or delivery fee is included only when that endpoint uses a PUDO.
                 </p>
               </div>
 
               <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
-                <strong>One uniform kilometre rate</strong>
-                <p className="mt-1">
-                  There are no separate rates or multipliers for parcels, documents, boxes, package categories or weight per kilometre. Pricing uses the same configured road-distance rate for every shipment.
-                </p>
+                <strong>How package rates apply</strong>
+                <p className="mt-1">Every shipment pays the base road-distance charge. Each document, parcel or box also adds its configured package rate per kilometre, multiplied by its quantity. Total declared kilograms add the separate kg/km charge. “Other” items use the base and weight rates only.</p>
               </div>
 
               <Button type="submit" loading={saving}>Publish pricing</Button>
