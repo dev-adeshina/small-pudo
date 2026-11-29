@@ -1,0 +1,158 @@
+import { FieldValue } from "firebase-admin/firestore";
+import { NextResponse } from "next/server";
+
+import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
+import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes";
+import { transportPricingStore } from "@/lib/server/transport-pricing-store";
+import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Context = { params: Promise<{ shipmentId: string }> };
+type Row = Record<string, unknown>;
+
+function endpointPudoId(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const endpoint = value as Row;
+  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string"
+    ? endpoint.pudoLocationId
+    : null;
+}
+
+function coordinate(value: unknown, label: string) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(label + " PUDO has no authoritative registered coordinates.");
+  }
+  const geo = value as Row;
+  if (typeof geo.latitude !== "number" || !Number.isFinite(geo.latitude) ||
+      geo.latitude < -90 || geo.latitude > 90 ||
+      typeof geo.longitude !== "number" || !Number.isFinite(geo.longitude) ||
+      geo.longitude < -180 || geo.longitude > 180) {
+    throw new Error(label + " PUDO has invalid registered WGS84 coordinates.");
+  }
+  return { latitude: geo.latitude, longitude: geo.longitude };
+}
+
+function assertSameFirebaseProject(projectId: string) {
+  if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== projectId) {
+    throw new Error("Admin authentication and shipment data must use the same explicitly configured Firebase project.");
+  }
+}
+
+export async function POST(request: Request, context: Context) {
+  const authorization = await authorizeAdminRequest(request, "You are not authorized to calculate shipment transport charges.");
+  if (!authorization.ok) return authorization.response;
+
+  const { shipmentId } = await context.params;
+  if (!shipmentId || !/^[A-Za-z0-9_-]{1,160}$/.test(shipmentId)) {
+    return NextResponse.json({ error: "A valid shipment ID is required." }, { status: 400 });
+  }
+
+  try {
+    const shipmentRuntime = createShipmentFirestoreRuntime();
+    assertSameFirebaseProject(shipmentRuntime.config.projectId);
+    const db = shipmentRuntime.db;
+    const root = db.collection("verilyftShipmentData").doc("v1");
+    const shipmentRef = root.collection("shipments").doc(shipmentId);
+    const shipmentSnapshot = await shipmentRef.get();
+    if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
+
+    const shipment = shipmentSnapshot.data() ?? {};
+    const originId = endpointPudoId(shipment.origin);
+    const destinationId = endpointPudoId(shipment.destination);
+    if (!originId || !destinationId) {
+      return NextResponse.json({
+        error: "Google Maps road pricing currently requires two PUDO endpoints. Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented.",
+      }, { status: 409 });
+    }
+    if (originId === destinationId) {
+      return NextResponse.json({ error: "Origin and destination must be different PUDO locations." }, { status: 409 });
+    }
+
+    const [originSnapshot, destinationSnapshot, originActivation, destinationActivation] = await Promise.all([
+      db.collection("pudoLocations").doc(originId).get(),
+      db.collection("pudoLocations").doc(destinationId).get(),
+      db.collection("pudoLocationActivations").doc(originId).get(),
+      db.collection("pudoLocationActivations").doc(destinationId).get(),
+    ]);
+    if (!originSnapshot.exists || !destinationSnapshot.exists ||
+        !originActivation.exists || !destinationActivation.exists ||
+        originSnapshot.data()?.lifecycle !== "active" ||
+        destinationSnapshot.data()?.lifecycle !== "active" ||
+        originActivation.data()?.status !== "active" ||
+        destinationActivation.data()?.status !== "active") {
+      return NextResponse.json({ error: "Both exact shipment PUDO endpoints must be activated and operational." }, { status: 409 });
+    }
+
+    const originCoordinates = coordinate(originSnapshot.data()?.geo, "Origin");
+    const destinationCoordinates = coordinate(destinationSnapshot.data()?.geo, "Destination");
+    const configuration = await transportPricingStore.getCurrent();
+    if (!configuration) {
+      return NextResponse.json({ error: "Admin must publish the rate per kilometre and both PUDO fees before calculating a transport charge." }, { status: 409 });
+    }
+
+    const roadRoute = await computeGoogleRoadRoute({
+      originCoordinates,
+      destinationCoordinates,
+      originEndpointRef: "pudoLocations/" + originId,
+      destinationEndpointRef: "pudoLocations/" + destinationId,
+    });
+    const charge = calculateTransportCharge({
+      roadRoute,
+      configuration,
+      originIsPudo: true,
+      destinationIsPudo: true,
+    });
+
+    const snapshotRef = shipmentRef.collection("roadRouteSnapshots").doc();
+    const recordedAt = new Date().toISOString();
+    const record = {
+      schemaVersion: 1,
+      shipmentId,
+      route: roadRoute,
+      pricing: {
+        configurationVersionId: configuration.versionId,
+        configurationVersionNumber: configuration.versionNumber ?? null,
+        ratePerKm: charge.ratePerKm,
+        collectionPudoFee: charge.collectionPudoFee,
+        deliveryPudoFee: charge.deliveryPudoFee,
+        distanceCharge: charge.distanceCharge,
+        subtotal: charge.subtotal,
+        tenPercent: charge.tenPercent,
+        total: charge.total,
+      },
+      recordedAt,
+      recordedBy: authorization.uid,
+      createdAt: FieldValue.serverTimestamp(),
+    };
+    await snapshotRef.create(record);
+
+    return NextResponse.json({
+      success: true,
+      snapshotId: snapshotRef.id,
+      snapshot: { ...record, createdAt: recordedAt },
+      charge,
+      currency: null,
+      quotationIssued: false,
+      note: "This is an Admin calculation preview only. It does not issue a quotation, establish DEC-047 eligibility, or initialize payment.",
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+    if (code === "GOOGLE_MAPS_NOT_CONFIGURED") {
+      return NextResponse.json({ error: "Google Maps Routes API is not configured. Set GOOGLE_MAPS_ROUTES_API_KEY on the staging server." }, { status: 503 });
+    }
+    if (code === "GOOGLE_MAPS_RATE_LIMITED") {
+      return NextResponse.json({ error: "Google Maps route quota was reached. Try again later." }, { status: 503 });
+    }
+    if (code.startsWith("GOOGLE_MAPS_")) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Google Maps route calculation failed." }, { status: 502 });
+    }
+    if (error instanceof TypeError) return NextResponse.json({ error: error.message }, { status: 400 });
+    console.error("Google Maps shipment route calculation failed:", error);
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to calculate this shipment's road distance." }, { status: 503 });
+  }
+}
