@@ -101,7 +101,15 @@ M5.3 can be called complete only when all of the following are true:
 9. Tests, lint and production build pass, followed by owner-run staging browser verification.
 10. No production Firebase changes or PR merge occur without explicit owner approval.
 
-## 7. Current verified status
+## 7. Safe technical progress after the initial audit
+
+Commit `70065f9a1794add0629a02f4f43337218340a9e9` changes the canonical quote revision contract so `distanceKm` is optional rather than universally required. If a distance is supplied, it must still be finite and positive. The contract omits the field when absent. This allows a future approved pricing definition to calculate a service without distance while preserving strict validation for distance-based configurations at the pricing-input layer.
+
+Commit `bcfd4374917392ee37c11ee04bf0ef808d474566` adds a contract test for a valid quote revision that has no distance input, while retaining the existing distance-bearing quote test.
+
+This is a narrow contract correction only. It does not authorize quotation issuance, waive a configured `route.distance` input, change DEC-047 eligibility, or resolve the existing route-evidence coupling in the legacy draft quotation path. The new test has been added but has not yet been executed in the user's local environment.
+
+## 8. Current verified status
 
 - M5.2 shipment review: owner-reported browser verification passed.
 - M5.2.1 customer information requests: owner-reported end-to-end browser verification passed.
