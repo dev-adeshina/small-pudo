@@ -38,14 +38,6 @@ function assertTimestamp(value: unknown, label: string): asserts value is string
     throw new TypeError(label + " must be an ISO 8601 timestamp with timezone");
   }
 }
-function assertCoordinate(value: unknown, label: string): asserts value is {latitude:number;longitude:number} {
-  assertMap(value, label);
-  if (Object.keys(value).some(k => k !== "latitude" && k !== "longitude") ||
-    typeof value.latitude !== "number" || !Number.isFinite(value.latitude) || value.latitude < -90 || value.latitude > 90 ||
-    typeof value.longitude !== "number" || !Number.isFinite(value.longitude) || value.longitude < -180 || value.longitude > 180) {
-    throw new TypeError(label + " must contain valid WGS84 latitude and longitude");
-  }
-}
 export function assertCommercialRouteDistanceEvidence(value: unknown): asserts value is CommercialRouteDistanceEvidence {
   assertMap(value, "Commercial route-distance evidence");
   const allowed = new Set(["schemaVersion","originOperationalPointRef","destinationOperationalPointRef","distance","method","recordedAt","recordedBy","source","measuredOn","supportingReference"]);
