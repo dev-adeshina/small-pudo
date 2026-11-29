@@ -26,7 +26,7 @@ function iso(value: unknown): string {
   const timestamp = asRow(value);
   const date = typeof timestamp.toDate === "function"
     ? (timestamp.toDate as () => Date)()
-    : new Date(value as string | number | Date);
+    : new Date(value instanceof Date ? value.getTime() : value as string | number);
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new TypeError("An authoritative timestamp is missing or invalid.");
   return date.toISOString();
 }
