@@ -187,3 +187,16 @@ The preflight remains blocked even when the preview is ready. Authoritative issu
 **Known monetary boundary:** the canonical quote contract requires integer minor-unit line items and total. DEC-048 currently records total-only rounding, but no approved component-to-minor-unit allocation method is established in the existing contract. This preview therefore does not fabricate line-item minor amounts or claim the rounded preview is an issuable quote total. Batch 3 must resolve and enforce a consistent, approved conversion/allocation rule before quote issuance.
 
 Focused pure tests cover approved total-only rounding modes, exact service/version/terms binding, currency-unit mismatch, negative amounts, non-authoritative status and preservation of pricing input provenance. Owner-run tests, lint, build and staging verification remain required after pulling this batch.
+
+
+## 12. Immutable quote authority snapshot foundation — implementation in progress
+
+The redesigned canonical quote revision contract now supports an immutable authority snapshot. The snapshot captures the requested service, exact persisted endpoints, positive DEC-047 decision identity and evidence references, the exact approved pricing definition/version, approved DEC-048 terms and currency, trusted input values with source/provenance references, issue time, quote validity and the separate physical handover deadline.
+
+The snapshot validator deliberately does not define or import legacy pricing policy. It does not invent service rates, currency precision, rounding, tax/fee treatment, or a component allocation algorithm. Those values must come from the exact approved commercial terms and pricing version selected for the shipment.
+
+The canonical quote command now fails closed when an authority snapshot is absent, when the captured service/endpoints do not match the shipment, when DEC-047 evidence is expired, or when the quote's pricing version, currency or validity does not match the snapshot. The quote revision contract preserves the validated immutable snapshot when supplied.
+
+Focused tests have been added for snapshot immutability, exact service/endpoint eligibility binding, pricing-version/terms binding, trusted input provenance, separate deadlines, quote revision persistence and command-level fail-closed issuance. These tests have **not yet been run locally**. The Admin issuance API has not yet been wired to construct this snapshot from current server-side records; no new quote issuance capability is exposed by this foundation alone.
+
+This is the first implementation step toward the complete Phase 5 quotation lifecycle. It is limited to the redesigned Phase 3–5 shipment architecture and does not depend on the legacy shipmentBookingDrafts quotation path.
