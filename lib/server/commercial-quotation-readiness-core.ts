@@ -573,18 +573,27 @@ export function createCommercialQuotationReadinessStore({
       });
     },
 
-    async getUsableRouteEvidence(originId: string, destinationId: string) {
+    async getUsableRouteEvidence(
+      originId: string,
+      destinationId: string,
+      transaction?: Transaction,
+    ) {
       assertId(originId, "Origin operational point ID");
       assertId(destinationId, "Destination operational point ID");
       if (originId === destinationId) return null;
-      const [originActive, destinationActive] = await Promise.all([isActivePudo(originId), isActivePudo(destinationId)]);
+      const [originActive, destinationActive] = await Promise.all([
+        isActivePudo(originId, transaction), isActivePudo(destinationId, transaction),
+      ]);
       if (!originActive || !destinationActive) return null;
-      const snapshot = await routeEvidence
+      const routeQuery = routeEvidence
         .where("originOperationalPointRef", "==", originId)
         .where("destinationOperationalPointRef", "==", destinationId)
-        .limit(100).get();
+        .limit(100);
+      const snapshot = transaction ? await transaction.get(routeQuery) : await routeQuery.get();
       const reviewed = await Promise.all(snapshot.docs.map(async (doc) => {
-        const [review, data] = await Promise.all([routeReviews.doc(doc.id).get(), Promise.resolve(doc.data())]);
+        const reviewRef = routeReviews.doc(doc.id);
+        const review = transaction ? await transaction.get(reviewRef) : await reviewRef.get();
+        const data = doc.data();
         const evidence = data.evidence as Record<string, unknown> | undefined;
         const reviewData = review.data();
         if (!review.exists || reviewData?.status !== "approved" ||
