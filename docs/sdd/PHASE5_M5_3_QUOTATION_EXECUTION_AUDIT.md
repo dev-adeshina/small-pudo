@@ -171,7 +171,7 @@ Focused tests now cover all twelve service-level/endpoint-type combinations, exa
 
 ## 11. Approved pricing binding and read-only calculation preview — Batch 2 progress
 
-The canonical Admin shipment detail now resolves the currently approved DEC-048 commercial terms through the existing quotation-readiness authority. That resolver verifies the service-specific terms record and the exact pricing definition/version remains current, approved, published and matched to the requested service.
+The canonical Admin shipment detail now resolves the currently approved DEC-048 commercial terms through the existing quotation-readiness authority, and only after Admin review is complete, all review flags are resolved and the exact DEC-047 combination has a positive decision. That resolver verifies the service-specific terms record and the exact pricing definition/version remains current, approved, published and matched to the requested service.
 
 When (and only when) the shipment has a positive exact DEC-047 eligibility decision, the Admin API prepares a server-side pricing preview from:
 
