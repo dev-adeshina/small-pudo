@@ -40,6 +40,10 @@ test("current transport pricing preserves the immutable published version ID", a
       versionId: "pricing-version-7",
       versionNumber: 7,
       ratePerKm: 100,
+      documentRatePerKm: 10,
+      parcelRatePerKm: 20,
+      boxRatePerKm: 30,
+      weightRatePerKgPerKm: 2,
       collectionPudoFee: 20,
       deliveryPudoFee: 30,
     },
@@ -57,6 +61,10 @@ test("publishing transport pricing appends an immutable version and updates curr
   const store = createTransportPricingStore(db);
   const result = await store.publish("admin-1", {
     ratePerKm: 125,
+    documentRatePerKm: 12,
+    parcelRatePerKm: 22,
+    boxRatePerKm: 32,
+    weightRatePerKgPerKm: 3,
     collectionPudoFee: 25,
     deliveryPudoFee: 35,
   });
@@ -64,6 +72,8 @@ test("publishing transport pricing appends an immutable version and updates curr
   assert.equal(current.versionId, result.versionId);
   assert.equal(current.versionNumber, 4);
   assert.equal(current.ratePerKm, 125);
+  assert.equal(current.parcelRatePerKm, 22);
+  assert.equal(current.weightRatePerKgPerKm, 3);
   assert.equal(records.get("verilyftTransportPricing/current/versions/" + result.versionId).versionNumber, 4);
   assert.equal(records.get("verilyftTransportPricing/current/versions/" + result.versionId).publishedBy, "admin-1");
 });
