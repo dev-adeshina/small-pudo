@@ -98,7 +98,7 @@ export default function CommercialPricingDefinitionsPage() {
       navigation={adminWorkspaceNavigation}
       topbarContent={<div className="flex items-center gap-3"><span>{email}</span><Button variant="secondary" onClick={() => void logoutAdmin()}><LogOut size={16} /> Sign out</Button></div>}
     >
-      {loading ? <FeedbackState title="Loading transport pricing" description="Retrieving the current published configuration." /> : (
+      {loading ? <FeedbackState variant="loading" title="Loading transport pricing" description="Retrieving the current published configuration." /> : (
         <main className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
           {error ? <p role="alert" className="rounded-lg border border-red-300 p-3 text-red-800">{error}</p> : null}
           {notice ? <p role="status" className="rounded-lg border border-green-300 p-3 text-green-800">{notice}</p> : null}
