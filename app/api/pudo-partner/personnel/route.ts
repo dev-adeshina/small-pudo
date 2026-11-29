@@ -67,7 +67,7 @@ export async function PATCH(request: Request) {
     }
     const personnel = await pudoPersonnelStore.update(auth.uid, locationId, personnelId, {
       name: record.name as string,
-      role: record.role as string,
+      role: record.role as PudoPersonnelRole,
     });
     return response({ personnel });
   } catch (error) {
