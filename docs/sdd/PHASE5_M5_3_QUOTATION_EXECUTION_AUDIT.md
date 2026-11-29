@@ -96,7 +96,7 @@ The canonical Admin shipment detail now includes a read-only quotation preflight
 - It explicitly reports that approved pricing/terms and DEC-047 eligibility remain unbound/unverified.
 - It never calculates a price, creates a quote, or authorises issuance.
 
-**Important schema finding:** the current canonical M4 shipment contract and customer submission API persist the four endpoint service types (`pudo_to_pudo`, `door_to_pudo`, `pudo_to_door`, `door_to_door`) but do not capture the separate DEC-048 commercial service level (Standard, Express or Scheduled). The preflight therefore blocks rather than guessing a level or silently defaulting to Standard.
+**Initial schema finding (now addressed by section 9):** the canonical M4 shipment contract originally persisted only the four endpoint service types. The implementation in section 9 adds an explicit requested DEC-046 serviceCode to new customer-portal submissions; legacy records remain readable without it. The request is not a confirmation or eligibility result.
 
 Focused unit tests cover latest-review-decision precedence, unresolved flags, one-parcel scope, missing service level and the non-authoritative commercial/eligibility gates. These tests still require execution in the user's local worktree. The Firestore rules test suite separately requires a running Firestore emulator.
 
