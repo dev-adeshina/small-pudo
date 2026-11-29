@@ -150,6 +150,7 @@ export function createPudoPartnerPortalStore({
         identitySubmissionStatus: profile.identitySubmissionStatus ?? "not_submitted",
         identityVerificationStatus: profile.identityVerificationStatus ?? "not_started",
         accountStatus: profile.accountStatus,
+        reportStatus: profile.reportStatus === "flagged" ? "flagged" : "clear",
       };
     },
 
@@ -173,7 +174,7 @@ export function createPudoPartnerPortalStore({
       const now = serverTimestamp();
       await db.runTransaction(async (tx) => {
         const account = await tx.get(ref);
-        if (!account.exists || account.data()?.accountStatus !== "active") {
+        if (!account.exists || ["suspended", "revoked"].includes(String(account.data()?.accountStatus))) {
           throw new Error("A registered PUDO partner account is required.");
         }
         tx.update(ref, {
