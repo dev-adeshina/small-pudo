@@ -97,7 +97,12 @@ export function createTransportPricingStore(db: Firestore) {
       const active = await activeProfile();
       const legacySnapshot = active ? null : await legacyRef.get();
       const source = active ?? (legacySnapshot?.exists ? legacySnapshot.data() : null);
-      const startingConfiguration = source ? assertTransportPricingConfiguration(source) : {
+      const startingConfiguration = source ? assertTransportPricingConfiguration({
+        routingProvider: source.routingProvider, ratePerKm: source.ratePerKm,
+        documentRatePerKm: source.documentRatePerKm, parcelRatePerKm: source.parcelRatePerKm,
+        boxRatePerKm: source.boxRatePerKm, weightRatePerKgPerKm: source.weightRatePerKgPerKm,
+        collectionPudoFee: source.collectionPudoFee, deliveryPudoFee: source.deliveryPudoFee,
+      }) : {
         routingProvider: "openrouteservice" as const, ratePerKm: 0, documentRatePerKm: 0,
         parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0,
         collectionPudoFee: 0, deliveryPudoFee: 0,
