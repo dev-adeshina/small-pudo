@@ -40,6 +40,9 @@ export async function GET(request: Request) {
           revisionId: revision.id,
           revisionNumber: quoteRevision.revisionNumber,
           currency: quoteRevision.currency,
+          decimalPlaces: Number.isSafeInteger(quoteRevision.authoritySnapshot?.money?.decimalPlaces)
+            ? quoteRevision.authoritySnapshot.money.decimalPlaces
+            : null,
           totalMinor: quoteRevision.totalMinor,
           validUntil: quoteRevision.validUntil,
           handoverDeadline: quoteRevision.authoritySnapshot?.handoverDeadline ?? null,
