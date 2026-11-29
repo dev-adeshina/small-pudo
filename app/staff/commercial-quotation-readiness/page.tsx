@@ -40,7 +40,6 @@ export default function CommercialQuotationReadinessPage() {
   const [notice, setNotice] = useState("");
 
   const [serviceCode, setServiceCode] = useState<ServiceCode | "">("");
-  const [termsServiceCode, setTermsServiceCode] = useState<ServiceCode | "">("");
   const [eligibilityOriginType, setEligibilityOriginType] = useState<"address" | "pudo">("pudo");
   const [eligibilityDestinationType, setEligibilityDestinationType] = useState<"address" | "pudo">("pudo");
   const [originPudoLocationId, setOriginPudoLocationId] = useState("");
