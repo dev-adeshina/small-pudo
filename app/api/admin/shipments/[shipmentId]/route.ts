@@ -122,15 +122,14 @@ export async function GET(request: Request, context: RouteContext) {
       ? await readinessStore.evaluateEligibility(eligibilityMapping.request)
       : null;
 
-    // The staging pricing model is the Admin-configured GeoMap transport
-    // charge. Do not calculate or expose inherited expression-based pricing
-    // as a quote authority. Quote issuance remains blocked until the staging
-    // currency/minor-unit contract is explicitly approved and integrated.
+    // Staging money policy is owner-approved: NGN, 2 decimals, decimal
+    // half-up on the final transport total, then 100 kobo per naira. The
+    // canonical quote-issuance bridge remains a separate readiness gate.
     const pricingPreview: RecordValue = {
       status: "blocked",
       blockers: [
         "Staging quotation issuance uses the Admin-configured GeoMap road-distance transport charge. Legacy expression pricing and inherited commercial approvals are not authoritative for staging.",
-        "The staging currency, decimal precision and payment minor-unit conversion must be explicitly approved before a payable quote can be issued.",
+        "The staging money policy is NGN with two decimals, decimal half-up on the final transport total, and 100 kobo per naira. Canonical quote issuance is still being connected to the verified shipment authority.",
       ],
     };
 
