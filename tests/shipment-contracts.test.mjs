@@ -60,6 +60,16 @@ test("quote revision requires increasing validity and reconciled integer minor-u
     issuedAt: "2026-11-27T10:00:00Z", validUntil: "2026-11-27T11:00:00Z",
   });
   assert.equal(quote.totalMinor, 60000);
+  assert.equal(quote.distanceKm, 620);
+
+  const nonDistanceQuote = createQuoteRevisionContract({
+    revisionId: "rev-no-distance", revisionNumber: 1, shipmentId: "s-no-distance", currency: "NGN",
+    lineItems: [{ code: "service", description: "Configured service charge", amountMinor: 1000 }],
+    totalMinor: 1000, pricingInputs: { parcelCount: 1 }, pricingVersion: "approved-version-1",
+    issuedBy: { type: "admin", id: "a1" },
+    issuedAt: "2026-11-27T10:00:00Z", validUntil: "2026-11-27T11:00:00Z",
+  });
+  assert.equal(Object.hasOwn(nonDistanceQuote, "distanceKm"), false);
   assert.throws(() => createQuoteRevisionContract({
     revisionId: "r", revisionNumber: 1, shipmentId: "s", lineItems: [{ code: "x", description: "X", amountMinor: 1 }],
     totalMinor: 2, distanceKm: 10, pricingInputs: { ratePerKmMinor: 100 }, pricingVersion: "v1", issuedBy: { type: "admin", id: "a" },
