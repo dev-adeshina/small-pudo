@@ -228,7 +228,7 @@ export async function POST(request: Request, context: Context) {
         }
 
         const resolvedFlagReferences = [...resolvedFlags.entries()].map(([flagId, resolution]) =>
-          `verilyftShipmentData/v1/shipments/${shipmentId}/reviewFlagResolutions/${String(resolution.resolutionId ?? flagId)}`
+          `verilyftShipmentData/v1/shipments/${shipmentId}/reviewFlagResolutions/${String(resolution.resolutionDocId ?? flagId)}`
         );
         const profileId = String(currentPricing.profileId ?? "legacy-current");
         const profileName = String(currentPricing.name ?? currentPricing.profileName ?? "Transport Pricing 1");
