@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes.mjs";
+import { computeOpenRouteServiceRoadRoute } from "@/lib/server/openrouteservice-routes.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
 
@@ -99,12 +100,15 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Admin must publish the base rate, package and weight rates, and both PUDO fees before calculating a transport charge." }, { status: 409 });
     }
 
-    const roadRoute = await computeGoogleRoadRoute({
-      originCoordinates,
-      destinationCoordinates,
+    const routeInput = {
+      originCoordinates, destinationCoordinates,
       originEndpointRef: "pudoLocations/" + originId,
       destinationEndpointRef: "pudoLocations/" + destinationId,
-    });
+    };
+    const routingProvider = configuration.routingProvider ?? "openrouteservice";
+    const roadRoute = routingProvider === "google_maps"
+      ? await computeGoogleRoadRoute(routeInput)
+      : await computeOpenRouteServiceRoadRoute(routeInput);
     const packages = parcelSnapshot.docs.map((doc: { data(): Row }) => {
       const parcel = doc.data();
       const rawPackageType = parcel.packageType;
@@ -175,6 +179,15 @@ export async function POST(request: Request, context: Context) {
     const code = typeof error === "object" && error !== null && "code" in error
       ? String((error as { code?: unknown }).code)
       : "";
+    if (code === "OPENROUTESERVICE_NOT_CONFIGURED") {
+      return NextResponse.json({ error: "OpenRouteService is selected but not configured. Set OPENROUTESERVICE_API_KEY on the staging server." }, { status: 503 });
+    }
+    if (code === "OPENROUTESERVICE_RATE_LIMITED") {
+      return NextResponse.json({ error: "OpenRouteService request limit was reached. Try again later." }, { status: 503 });
+    }
+    if (code.startsWith("OPENROUTESERVICE_")) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "OpenRouteService route calculation failed." }, { status: 502 });
+    }
     if (code === "GOOGLE_MAPS_NOT_CONFIGURED") {
       return NextResponse.json({ error: "Google Maps Routes API is not configured. Set GOOGLE_MAPS_ROUTES_API_KEY on the staging server." }, { status: 503 });
     }
@@ -185,7 +198,7 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Google Maps route calculation failed." }, { status: 502 });
     }
     if (error instanceof TypeError) return NextResponse.json({ error: error.message }, { status: 400 });
-    console.error("Google Maps shipment route calculation failed:", error);
+    console.error("Shipment road-route calculation failed:", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to calculate this shipment's road distance." }, { status: 503 });
   }
 }
