@@ -32,6 +32,24 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  const auth = await authorizePudoPartner(request);
+  if (!auth.ok) return response({ error: auth.error }, auth.status);
+  let body: unknown;
+  try { body = await request.json(); } catch { return response({ error: "A valid JSON body is required." }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return response({ error: "A valid partner profile is required." }, 400);
+  }
+  try {
+    const profile = await pudoPartnerPortalStore.completePartnerProfile(auth.uid, body as {
+      legalName: string; nin: string; selfiePublicId: string;
+    });
+    return response({ profile });
+  } catch (error) {
+    return response({ error: error instanceof Error ? error.message : "Unable to complete partner profile." }, 400);
+  }
+}
+
 export async function GET(request: Request) {
   const auth = await authorizePudoPartner(request);
   if (!auth.ok) return response({ error: auth.error }, auth.status);
