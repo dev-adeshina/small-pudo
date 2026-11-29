@@ -94,14 +94,18 @@ export function createTransportPricingStore(db: Firestore) {
       if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 60) {
         throw new TypeError("Profile name must contain between 2 and 60 characters.");
       }
+      const active = await activeProfile();
+      const legacySnapshot = active ? null : await legacyRef.get();
+      const source = active ?? (legacySnapshot?.exists ? legacySnapshot.data() : null);
+      const startingConfiguration = source ? assertTransportPricingConfiguration(source) : {
+        routingProvider: "openrouteservice" as const, ratePerKm: 0, documentRatePerKm: 0,
+        parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0,
+        collectionPudoFee: 0, deliveryPudoFee: 0,
+      };
       const ref = profiles.doc();
       await ref.create({
         name: name.trim(),
-        draftConfiguration: {
-          routingProvider: "openrouteservice", ratePerKm: 0, documentRatePerKm: 0,
-          parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0,
-          collectionPudoFee: 0, deliveryPudoFee: 0,
-        },
+        draftConfiguration: startingConfiguration,
         createdAt: FieldValue.serverTimestamp(), createdBy: actorUid,
         updatedAt: FieldValue.serverTimestamp(), updatedBy: actorUid,
       });
