@@ -1,10 +1,10 @@
-# Phase 6 — PUDO partner dashboard and profile completion
+# Phase 6 — PUDO partner dashboard, profile and account management
 
-**Implementation slice:** Partner dashboard and profile completion  
+**Implementation slice:** Partner dashboard, profile completion and Admin account management  
 **Target branch:** `feat/phase6-pudo-partner-profile`  
 **Base:** `feat/phase5-admin-operations`
 
-## Scope
+## Partner profile
 
 Extend the existing PUDO partner account and dashboard. Do not create a second partner authentication or registration system.
 
@@ -15,46 +15,61 @@ Partner profile completion captures:
 - Selfie photograph.
 - Explicit consent to store the submitted identity information for future verification and PUDO account administration.
 
-## Completion and verification are separate
-
+Profile completion and identity verification remain separate:
 - New partner accounts start with `profileCompletionStatus: incomplete`.
 - Submitting the required details changes profile completion to `complete`.
 - Identity submission is recorded as `submitted`.
-- Identity verification remains `not_started` until a later phase integrates an independent verification process.
-- No NIN authenticity, facial match, liveness or identity verification is claimed by this implementation.
-- A partner must complete this profile before submitting a new PUDO location application.
+- Identity verification remains `not_started`; this slice performs no identity verification.
+- No NIN authenticity, facial match, liveness or identity verification is claimed.
+- Profile completion is not an eligibility condition for partner onboarding in this temporary policy.
+
+## Temporary partner account eligibility policy (owner-approved 29 November 2026)
+
+Admin approval is the only partner-account eligibility condition for proceeding with PUDO onboarding and partner operational functions at this stage. This is a temporary policy; stronger identity and authenticity checks may be introduced in a future phase.
+
+Account states:
+- `pending`: default for new registrations; may complete the profile but cannot proceed with PUDO onboarding or operational functions.
+- `approved`: Admin has approved the partner to proceed with PUDO onboarding. This does not verify identity or activate any PUDO location.
+- `suspended`: partner access is disabled until an authorised Admin reinstates the account.
+- `revoked`: partner approval and access have been withdrawn.
+- Reporting is a separate `reportStatus: flagged` marker and does not itself change account status.
+
+Admin actions are reason-required and recorded in server-managed audit records with the acting Admin, previous/new status where applicable, and timestamp. The partner register exposes account status, report status, account actions and review history. Only an Admin-authorized request can perform these actions. Reinstatement is available for suspended accounts; revoked accounts are not self-reinstatable.
+
+The server enforces the approval gate when creating PUDO location applications. Pending accounts may submit or update their profile but cannot submit new location applications. Suspended and revoked accounts are blocked by the partner account guard. Existing legacy `active` accounts are treated as pending until explicitly approved by Admin; no automatic approval migration is performed.
+
+Partner approval is not PUDO location activation. Location review, location activation, capabilities and operational readiness remain separate controls.
 
 ## Sensitive information handling
 
 - Partner profile records remain server-managed in Firestore; Firestore rules deny direct client reads and writes to `pudoPartnerAccounts`.
-- The NIN is stored in the partner account record for later verification, but the raw NIN is never returned by the partner account API. The dashboard displays only a masked suffix.
+- The NIN is stored in the partner account record for potential future verification, but raw NIN is never returned by partner or Admin directory APIs. Only a masked suffix is exposed.
 - Selfies are uploaded through a partner-authenticated server endpoint.
-- The upload endpoint validates the image MIME type and file signature, enforces a 5MB limit, and stores the Cloudinary asset with authenticated (non-public) delivery.
-- Only the opaque asset identifier is stored in Firestore; the public image URL is not returned or persisted.
+- The upload endpoint validates image MIME type and file signature, enforces a 5MB limit, and stores the Cloudinary asset with authenticated (non-public) delivery.
+- Only the opaque asset identifier is stored in Firestore; public image URLs are not returned or persisted.
 - NIN values and image bytes must not be written to application logs.
-- The partner must explicitly consent before submission.
+- The partner must explicitly consent before submission. Admin selfie access remains private and time-limited.
 
-## Not included in this slice
+## Explicitly deferred
 
 - Dojah or any other NIN verification provider.
-- Admin identity-verification review or approval.
-- Worker profile identity capture (covered by the workforce stage).
-- PUDO operating availability, capacity or parcel operations.
-- Any Firestore data migration, rules deployment, staging data edit or production change.
+- NIN authenticity checks, selfie matching, liveness checks or other identity verification.
+- Admin identity-verification decisions.
+- Worker identity profile and worker NIN/selfie capture (workforce stage).
+- PUDO operating availability, capacity, parcel intake and custody operations.
+- Firestore data migration, rules deployment, staging data edits or production changes.
+
+## Admin partner directory and account actions
+
+- `/admin/pudo-partners` is available inside the verified Admin workspace.
+- The directory is protected by the existing Admin authorization guard and is bounded to the latest 100 partner accounts.
+- It displays business/contact details, submitted legal name, masked NIN, profile status, identity submission status, account status, report flag and registration date.
+- Raw NIN values and Cloudinary storage identifiers are never returned to the browser.
+- The Admin-only selfie endpoint validates the partner-owned private asset and creates a signed download URL expiring after five minutes.
+- Admin can approve, suspend, revoke, reinstate a suspended account, or report a partner. Each action requires a reason.
+- Account-action history is available from the Admin directory. Reports remain separate from account status.
+- Admin approval is not identity verification, partner authenticity, or PUDO location activation.
 
 ## Verification
 
-Focused tests cover profile completion, the explicit unverified state, masked account projection, invalid NIN rejection and partner-owned selfie asset validation.
-
-
-## Admin-side partner visibility
-
-The Phase 6 partner-profile slice now includes a read-only Admin partner register:
-
-- `/admin/pudo-partners` is available inside the verified Admin workspace.
-- The list API is protected by the existing Admin authorization guard and reads server-managed partner account records.
-- The Admin projection includes business/contact details, legal name, masked NIN, profile completion, identity submission, identity verification and account status.
-- Raw NIN values and Cloudinary storage identifiers are never returned to the browser.
-- Selfies remain Cloudinary authenticated assets. An Admin-only endpoint validates the partner-owned asset and creates a signed private-download URL that expires after five minutes.
-- No identity verification, approval, rejection or partner activation action is provided. The verification status remains whatever the independent verification process has recorded; profile submission alone does not change it.
-- The Admin list is bounded to the 100 most recently registered partner accounts.
+Focused tests cover profile completion, the explicit unverified state, masked account projection, invalid NIN rejection, partner-owned selfie asset validation, pending account creation, pending profile completion, and the Admin approval gate for location applications. Emulator-dependent Firestore rules tests remain dependent on the user's configured emulator environment.
