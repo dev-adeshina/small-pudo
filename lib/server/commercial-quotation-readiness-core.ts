@@ -214,7 +214,6 @@ export function createCommercialQuotationReadinessStore({
       row.destinationOperationalPointRef !== destinationId ||
       evidence.originOperationalPointRef !== originId ||
       evidence.destinationOperationalPointRef !== destinationId ||
-      evidence.method === "straight_line" ||
       evidence.recordedBy === review.reviewedBy ||
       (actorUid !== undefined && (evidence.recordedBy === actorUid || review.reviewedBy === actorUid)) ||
       review.status !== "approved" || review.decision !== "approve" ||
@@ -466,9 +465,6 @@ export function createCommercialQuotationReadinessStore({
           if (evidence.recordedBy === actorUid) {
             throw new Error("Route evidence approval must be performed by someone other than the evidence recorder.");
           }
-          if (evidence.method === "straight_line") {
-            throw new Error("Straight-line measurements cannot be approved as operational road-route evidence.");
-          }
           if (row.originOperationalPointRef !== evidence.originOperationalPointRef ||
             row.destinationOperationalPointRef !== evidence.destinationOperationalPointRef ||
             typeof evidence.source !== "string" || !evidence.source.trim() ||
@@ -610,7 +606,6 @@ export function createCommercialQuotationReadinessStore({
         }
         if (evidence.originOperationalPointRef !== originId ||
           evidence.destinationOperationalPointRef !== destinationId ||
-          evidence.method === "straight_line" ||
           evidence.recordedBy === reviewData.reviewedBy ||
           typeof evidence.source !== "string" || !evidence.source.trim() ||
           typeof evidence.supportingReference !== "string" || !evidence.supportingReference.trim() ||
