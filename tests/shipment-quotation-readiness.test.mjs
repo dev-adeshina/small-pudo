@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateShipmentQuotationPreflight } from "../lib/shipment/quotation-readiness.mjs";
+import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "../lib/shipment/quotation-readiness.mjs";
 
 const base = {
   shipment: { status: "Under Review", serviceType: "pudo_to_pudo" },
@@ -54,7 +54,7 @@ test("resolved flags and one explicit service level pass only their local checks
   assert.equal(result.checks.serviceLevel, "passed");
   assert.equal(result.issuanceAllowed, false);
   assert.equal(result.checks.commercialAuthority, "not_evaluated");
-  assert.equal(result.checks.eligibility, "not_evaluated");
+  assert.equal(result.checks.eligibility, "blocked");
 });
 
 test("each DEC-046 service level is recognised without authorising quotation issuance", () => {
@@ -76,4 +76,129 @@ test("a shipment outside review cannot pass preflight", () => {
   });
   assert.equal(result.checks.review, "blocked");
   assert.equal(result.issuanceAllowed, false);
+});
+
+
+test("canonical shipment maps all four endpoint combinations to exact DEC-047 endpoint identities", () => {
+  const cases = [
+    {
+      serviceType: "pudo_to_pudo",
+      origin: { type: "pudo", pudoLocationId: "origin_1" },
+      destination: { type: "pudo", pudoLocationId: "destination_1" },
+      expected: { originType: "pudo", destinationType: "pudo", originPudoLocationId: "origin_1", destinationPudoLocationId: "destination_1" },
+    },
+    {
+      serviceType: "door_to_pudo",
+      origin: { type: "address", city: "Lagos" },
+      destination: { type: "pudo", pudoLocationId: "destination_2" },
+      expected: { originType: "address", destinationType: "pudo", destinationPudoLocationId: "destination_2" },
+    },
+    {
+      serviceType: "pudo_to_door",
+      origin: { type: "pudo", pudoLocationId: "origin_3" },
+      destination: { type: "address", city: "Abuja" },
+      expected: { originType: "pudo", destinationType: "address", originPudoLocationId: "origin_3" },
+    },
+    {
+      serviceType: "door_to_door",
+      origin: { type: "address", city: "Lagos" },
+      destination: { type: "address", city: "Ibadan" },
+      expected: { originType: "address", destinationType: "address" },
+    },
+  ];
+
+  for (const item of cases) {
+    const mapped = buildShipmentEligibilityRequest({
+      serviceType: item.serviceType,
+      serviceCode: "express",
+      origin: item.origin,
+      destination: item.destination,
+    });
+    assert.equal(mapped.reason, null);
+    assert.deepEqual(mapped.request, { serviceCode: "express", ...item.expected });
+  }
+});
+
+test("DEC-047 mapping fails closed when the requested service or exact endpoints are missing or inconsistent", () => {
+  const missingService = buildShipmentEligibilityRequest({
+    serviceType: "pudo_to_pudo",
+    origin: { type: "pudo", pudoLocationId: "origin_1" },
+    destination: { type: "pudo", pudoLocationId: "destination_1" },
+  });
+  assert.equal(missingService.request, null);
+  assert.match(missingService.reason, /requested service level/i);
+
+  const mismatchedEndpoints = buildShipmentEligibilityRequest({
+    serviceType: "door_to_pudo",
+    serviceCode: "standard",
+    origin: { type: "pudo", pudoLocationId: "origin_1" },
+    destination: { type: "pudo", pudoLocationId: "destination_1" },
+  });
+  assert.equal(mismatchedEndpoints.request, null);
+  assert.match(mismatchedEndpoints.reason, /do not match/i);
+
+  const missingPudoId = buildShipmentEligibilityRequest({
+    serviceType: "pudo_to_door",
+    serviceCode: "scheduled",
+    origin: { type: "pudo" },
+    destination: { type: "address", city: "Lagos" },
+  });
+  assert.equal(missingPudoId.request, null);
+  assert.match(missingPudoId.reason, /origin PUDO location ID/i);
+});
+
+test("quotation preflight requires a positive DEC-047 decision for the exact requested service and endpoints", () => {
+  const shipment = {
+    ...base.shipment,
+    serviceCode: "standard",
+    origin: { type: "pudo", pudoLocationId: "origin_1" },
+    destination: { type: "pudo", pudoLocationId: "destination_1" },
+  };
+  const mapping = buildShipmentEligibilityRequest(shipment);
+  const blocked = evaluateShipmentQuotationPreflight({
+    ...base,
+    shipment,
+    eligibilityRequest: mapping.request,
+    eligibilityEvaluation: {
+      eligible: false,
+      outcome: "pending_verification",
+      reason: "No DEC-047 eligibility decision has been recorded.",
+    },
+  });
+  assert.equal(blocked.checks.eligibility, "blocked");
+  assert.equal(blocked.eligibility.request.originPudoLocationId, "origin_1");
+  assert.equal(blocked.eligibility.request.destinationPudoLocationId, "destination_1");
+  assert.ok(blocked.blockers.some((item) => item.includes("No DEC-047 eligibility decision")));
+
+  const passedEligibility = evaluateShipmentQuotationPreflight({
+    ...base,
+    shipment,
+    eligibilityRequest: mapping.request,
+    eligibilityEvaluation: {
+      eligible: true,
+      outcome: "eligible",
+      recordId: "standard__pudo__pudo__origin_1__destination_1",
+      evidenceReferences: ["commercialOperationalEvidence/coverage_1"],
+    },
+  });
+  assert.equal(passedEligibility.checks.eligibility, "passed");
+  assert.equal(passedEligibility.eligibility.status, "passed");
+  assert.equal(passedEligibility.issuanceAllowed, false);
+  assert.ok(passedEligibility.blockers.some((item) => item.includes("DEC-048")));
+});
+
+test("conditional DEC-047 eligibility does not pass quotation preflight until conditions are satisfied", () => {
+  const result = evaluateShipmentQuotationPreflight({
+    ...base,
+    shipment: { ...base.shipment, serviceCode: "express" },
+    eligibilityEvaluation: {
+      eligible: true,
+      outcome: "conditionally_eligible",
+      reason: "Conditional eligibility requirements remain.",
+      conditions: ["commercialOperationalEvidence/condition_1"],
+    },
+  });
+  assert.equal(result.checks.eligibility, "blocked");
+  assert.equal(result.eligibility.outcome, "conditionally_eligible");
+  assert.ok(result.blockers.some((item) => item.includes("Conditional eligibility requirements remain")));
 });
