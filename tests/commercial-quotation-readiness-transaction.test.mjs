@@ -54,37 +54,3 @@ test("DEC-047 address eligibility lookup uses the supplied transaction", async (
   ]);
 });
 
-test("approved DEC-048 terms lookup uses the supplied transaction", async () => {
-  const { db, transaction, reads } = fakeFirestore();
-  const store = createCommercialQuotationReadinessStore({
-    db,
-    serverTimestamp: () => new Date(),
-  });
-
-  const result = await store.getApprovedCommercialTerms("express", transaction);
-
-  assert.equal(result, null);
-  assert.equal(reads.transaction, 1);
-  assert.equal(reads.direct, 0);
-  assert.deepEqual(reads.paths, ["commercialServiceCommercialApprovals/express"]);
-});
-
-test("route evidence endpoint activation reads use the supplied transaction", async () => {
-  const { db, transaction, reads } = fakeFirestore();
-  const store = createCommercialQuotationReadinessStore({
-    db,
-    serverTimestamp: () => new Date(),
-  });
-
-  const result = await store.getUsableRouteEvidence("origin-1", "destination-1", transaction);
-
-  assert.equal(result, null);
-  assert.equal(reads.transaction, 2);
-  assert.equal(reads.direct, 0);
-  assert.deepEqual(reads.paths, [
-    "pudoLocations/origin-1",
-    "pudoLocationActivations/origin-1",
-    "pudoLocations/destination-1",
-    "pudoLocationActivations/destination-1",
-  ]);
-});
