@@ -88,7 +88,7 @@ function quoteInput(snapshot = authoritySnapshot()) {
 test("quote issuance fails closed without an immutable authority snapshot", async () => {
   const { commands } = fixture();
   await assert.rejects(
-    commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-1", shipmentId: "s1", quote: quoteInput(null) && { ...quoteInput(null), authoritySnapshot: null } }),
+    commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-1", shipmentId: "s1", quote: { ...quoteInput(), authoritySnapshot: null } }),
     error => error.code === "QUOTE_AUTHORITY_SNAPSHOT_REQUIRED",
   );
 });
