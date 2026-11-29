@@ -207,11 +207,11 @@ export async function GET(request: Request, context: RouteContext) {
             selectedCharacteristics,
           );
 
-          const requiresRouteDistance = configuration.inputs.some((definition) =>
-            definition.source === "route.distance" && definition.required,
+          const usesRouteDistance = configuration.inputs.some((definition) =>
+            definition.source === "route.distance",
           );
           let routeEvidence: CommercialRouteDistanceEvidence | undefined;
-          if (requiresRouteDistance &&
+          if (usesRouteDistance &&
               eligibilityMapping.request?.originType === "pudo" &&
               eligibilityMapping.request.destinationType === "pudo") {
             const usableRoute = await commercialQuotationReadinessStore.getUsableRouteEvidence(
