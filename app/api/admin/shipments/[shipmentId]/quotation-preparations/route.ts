@@ -105,6 +105,13 @@ export async function POST(request: Request, context: Context) {
       const originId = pudoId(shipment.origin);
       const destinationId = pudoId(shipment.destination);
       if (!originId || !destinationId) throw Object.assign(new Error("Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."), { status: 409 });
+      const [originPudoSnapshot, destinationPudoSnapshot] = await Promise.all([
+        transaction.get(db.collection("pudoLocations").doc(originId)),
+        transaction.get(db.collection("pudoLocations").doc(destinationId)),
+      ]);
+      if (!originPudoSnapshot.exists || !destinationPudoSnapshot.exists) {
+        throw Object.assign(new Error("Both exact shipment PUDO records must still exist."), { status: 409 });
+      }
       const routeDoc = routeQuery.docs[0];
       if (!routeDoc) throw Object.assign(new Error("Calculate a Google Maps road route for this exact shipment before preparing its quotation."), { status: 409 });
       const routeRecord = routeDoc.data() as Row;
@@ -118,8 +125,25 @@ export async function POST(request: Request, context: Context) {
       }
       if (!pricingSnapshot.exists || !pricing) throw Object.assign(new Error("A current Admin transport-pricing configuration is required."), { status: 409 });
       const currentPricing = pricingSnapshot.data() ?? {};
-      if (pricing.configurationVersionId !== currentPricing.versionId) {
+      if (typeof currentPricing.versionId !== "string" || pricing.configurationVersionId !== currentPricing.versionId) {
         throw Object.assign(new Error("Transport pricing changed after the saved route calculation. Recalculate the route using the current Admin pricing configuration."), { status: 409 });
+      }
+      const pricingVersionSnapshot = await transaction.get(currentPricingRef.collection("versions").doc(currentPricing.versionId));
+      if (!pricingVersionSnapshot.exists) throw Object.assign(new Error("The immutable Admin transport-pricing version referenced by this route is missing."), { status: 409 });
+      const pricingVersion = pricingVersionSnapshot.data() ?? {};
+      for (const key of ["ratePerKm", "collectionPudoFee", "deliveryPudoFee"]) {
+        if (typeof currentPricing[key] !== "number" || currentPricing[key] !== pricingVersion[key]) {
+          throw Object.assign(new Error("The current Admin transport-pricing record does not match its immutable published version."), { status: 409 });
+        }
+      }
+      const originGeo = originPudoSnapshot.data()?.geo as Row | undefined;
+      const destinationGeo = destinationPudoSnapshot.data()?.geo as Row | undefined;
+      const routeOriginGeo = route.originCoordinates as Row | undefined;
+      const routeDestinationGeo = route.destinationCoordinates as Row | undefined;
+      if (!originGeo || !destinationGeo || !routeOriginGeo || !routeDestinationGeo ||
+          originGeo.latitude !== routeOriginGeo.latitude || originGeo.longitude !== routeOriginGeo.longitude ||
+          destinationGeo.latitude !== routeDestinationGeo.latitude || destinationGeo.longitude !== routeDestinationGeo.longitude) {
+        throw Object.assign(new Error("A PUDO's registered coordinates changed after this route was calculated. Recalculate the Google Maps route."), { status: 409 });
       }
       const charge = calculateTransportCharge({
         roadRoute: route,
@@ -131,7 +155,7 @@ export async function POST(request: Request, context: Context) {
         originIsPudo: true,
         destinationIsPudo: true,
       });
-      for (const key of ["distanceCharge", "subtotal", "tenPercent", "total"]) {
+      for (const key of ["ratePerKm", "distanceCharge", "collectionPudoFee", "deliveryPudoFee", "subtotal", "tenPercent", "total"]) {
         if (typeof pricing[key] !== "number" || pricing[key] !== charge[key as keyof typeof charge]) {
           throw Object.assign(new Error("The saved transport charge does not match its immutable route and current pricing configuration. Recalculate the route."), { status: 409 });
         }
@@ -154,6 +178,7 @@ export async function POST(request: Request, context: Context) {
           decisionId: decisionQuery.docs[0].id,
           reviewedBy: (latestDecision.createdBy as Row | undefined)?.id ?? latestDecision.createdBy ?? null,
           reviewedAt: iso(latestDecision.createdAt),
+          reason: latestDecision.reason ?? null,
           resolvedFlagIds: [...resolvedFlags],
         },
         eligibility: {
@@ -168,15 +193,18 @@ export async function POST(request: Request, context: Context) {
           capacityEvidenceReferences: eligibility.capacityEvidenceReferences,
           originRequiredActions: eligibility.originRequiredActions,
           destinationRequiredActions: eligibility.destinationRequiredActions,
+          capabilityEvidence: eligibility.capabilityEvidence,
+          operationalEvidence: eligibility.operationalEvidence,
         },
         transport: {
           formula: "(GeoMap road distance km × configured rate/km + applicable collection PUDO fee + applicable delivery PUDO fee) × 1.10",
           routeSnapshotId: routeDoc.id,
+          routeSnapshotReference: `verilyftShipmentData/v1/shipments/${shipmentId}/roadRouteSnapshots/${routeDoc.id}`,
           routeProvider: route.provider,
           routeDistanceMeters: route.distanceMeters,
           routeDistanceKm: charge.roadDistanceKm,
           pricingConfigurationVersionId: currentPricing.versionId,
-          pricingVersionNumber: currentPricing.versionNumber ?? null,
+          pricingVersionNumber: pricingVersion.versionNumber ?? currentPricing.versionNumber ?? null,
           ratePerKm: charge.ratePerKm,
           collectionPudoFee: charge.collectionPudoFee,
           deliveryPudoFee: charge.deliveryPudoFee,
