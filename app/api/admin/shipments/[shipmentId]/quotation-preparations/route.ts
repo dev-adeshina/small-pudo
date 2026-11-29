@@ -88,7 +88,7 @@ export async function POST(request: Request, context: Context) {
       ]);
       if (!shipmentSnapshot.exists) throw Object.assign(new Error("Shipment not found."), { status: 404 });
       const shipment = shipmentSnapshot.data() ?? {};
-      if (shipment.status !== "Under Review") throw Object.assign(new Error("Shipment must be under Admin review before quotation preparation."), { status: 409 });
+      if (!["Under Review", "Quoted"].includes(String(shipment.status))) throw Object.assign(new Error("Shipment must remain in Admin review before quotation preparation."), { status: 409 });
       const latestDecision = decisionQuery.docs[0]?.data();
       if (latestDecision?.decision !== "review_completed") throw Object.assign(new Error("The latest Admin review decision must be review completed."), { status: 409 });
       const resolvedFlags = new Set(resolutionQuery.docs.map((doc: { id: string; data(): Row }) => doc.data().flagId).filter((id: unknown): id is string => typeof id === "string"));
