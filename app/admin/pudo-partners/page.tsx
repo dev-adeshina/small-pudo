@@ -15,7 +15,6 @@ import { PageHeader } from "@/components/design-system/PageHeader";
 import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
-import { SurfaceCard } from "@/components/design-system/SurfaceCard";
 
 type Partner = {
   uid: string;
