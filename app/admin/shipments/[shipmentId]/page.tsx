@@ -376,8 +376,16 @@ export default function AdminShipmentDetailPage() {
               </div>
               {shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
                 <strong>Eligibility assessment</strong>
+                {shipment.quotationPreflight.eligibility.request ? <p>
+                  Checked combination: {readable(text(shipment.quotationPreflight.eligibility.request.serviceCode))} ·
+                  Origin: {readable(text(shipment.quotationPreflight.eligibility.request.originType))}
+                  {typeof shipment.quotationPreflight.eligibility.request.originPudoLocationId === "string" ? ` (${shipment.quotationPreflight.eligibility.request.originPudoLocationId})` : ""} ·
+                  Destination: {readable(text(shipment.quotationPreflight.eligibility.request.destinationType))}
+                  {typeof shipment.quotationPreflight.eligibility.request.destinationPudoLocationId === "string" ? ` (${shipment.quotationPreflight.eligibility.request.destinationPudoLocationId})` : ""}
+                </p> : null}
                 <p>{text(shipment.quotationPreflight.eligibility.reason)}</p>
                 {shipment.quotationPreflight.eligibility.recordId ? <small>Decision record: {shipment.quotationPreflight.eligibility.recordId}</small> : null}
+                {shipment.quotationPreflight.eligibility.evidenceReferences.length ? <p>Decision evidence: {shipment.quotationPreflight.eligibility.evidenceReferences.join(", ")}</p> : <p>No current decision evidence references were returned.</p>}
                 {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
               </div> : null}
               {shipment.quotationPreflight?.blockers?.length ? <>
