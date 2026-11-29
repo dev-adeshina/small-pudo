@@ -47,6 +47,15 @@ type ShipmentDetail = RecordValue & {
     parcelCount: number;
     openReviewFlagCount: number;
     checks: Record<string, string>;
+    eligibility?: {
+      status: string;
+      outcome: string;
+      reason: string;
+      recordId: string | null;
+      evidenceReferences: string[];
+      conditions: string[];
+      request: RecordValue | null;
+    };
     explanation: string;
   };
 };
@@ -363,12 +372,19 @@ export default function AdminShipmentDetailPage() {
                 <div><span>REQUESTED SERVICE LEVEL</span><strong>{readable(shipment.serviceCode ?? shipment.quotationPreflight?.serviceLevel ?? "not recorded")}</strong></div>
                 <div><span>PARCEL COUNT</span><strong>{text(shipment.quotationPreflight?.parcelCount, "—")}</strong></div>
                 <div><span>OPEN REVIEW FLAGS</span><strong>{text(shipment.quotationPreflight?.openReviewFlagCount, "—")}</strong></div>
+                <div><span>DEC-047 ELIGIBILITY</span><strong>{readable(shipment.quotationPreflight?.eligibility?.outcome ?? "not evaluated")}</strong></div>
               </div>
+              {shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
+                <strong>Eligibility assessment</strong>
+                <p>{text(shipment.quotationPreflight.eligibility.reason)}</p>
+                {shipment.quotationPreflight.eligibility.recordId ? <small>Decision record: {shipment.quotationPreflight.eligibility.recordId}</small> : null}
+                {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
+              </div> : null}
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
                 <ul>{shipment.quotationPreflight.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>
               </> : <p className="vl-admin-shipment-muted">No preflight blockers were reported.</p>}
-              <p className="vl-admin-shipment-muted">The service level above is the customer\u2019s request only. It is not an availability decision or confirmation. This preflight is not a DEC-047 decision, pricing calculation or quote authorisation.</p>
+              <p className="vl-admin-shipment-muted">The service level above is the customer’s request only. DEC-047 is read against this exact service and endpoint combination; this page does not create or approve an eligibility decision. Pricing approval and quote authorisation remain separate.</p>
             </section>
 
             <div className="vl-admin-shipment-detail-grid">
