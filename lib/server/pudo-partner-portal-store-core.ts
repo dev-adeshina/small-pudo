@@ -6,6 +6,12 @@ export interface PudoPartnerProfileInput {
   phone: string;
 }
 
+export interface PudoPartnerIdentityProfileInput {
+  legalName: string;
+  nin: string;
+  selfiePublicId: string;
+}
+
 export interface PudoPartnerApplicationInput {
   locationName: string;
   address: string;
@@ -111,6 +117,8 @@ export function createPudoPartnerPortalStore({
           businessName: input.businessName.trim(),
           contactName: input.contactName.trim(),
           phone: input.phone.trim(),
+          profileCompletionStatus: "incomplete",
+          identityVerificationStatus: "not_started",
           accountStatus: "active",
           createdAt: now,
           updatedAt: now,
@@ -127,7 +135,56 @@ export function createPudoPartnerPortalStore({
         businessName: profile.businessName,
         contactName: profile.contactName,
         phone: profile.phone,
+        legalName: profile.legalName ?? "",
+        ninMasked: typeof profile.ninLast4 === "string" ? `•••••••${profile.ninLast4}` : "",
+        selfieSubmitted: typeof profile.selfiePublicId === "string" && profile.selfiePublicId.length > 0,
+        profileCompletionStatus: profile.profileCompletionStatus === "complete" ? "complete" : "incomplete",
+        identityVerificationStatus: profile.identityVerificationStatus ?? "not_started",
         accountStatus: profile.accountStatus,
+      };
+    },
+
+    async completePartnerProfile(uid: string, input: PudoPartnerIdentityProfileInput) {
+      assertUid(uid);
+      if (!input || typeof input !== "object" || Array.isArray(input) ||
+          Object.keys(input).some((key) => !["legalName", "nin", "selfiePublicId"].includes(key))) {
+        throw new TypeError("A valid identity profile is required.");
+      }
+      assertText(input.legalName, "Legal name", 160);
+      const nin = typeof input.nin === "string" ? input.nin.replace(/\s/g, "") : "";
+      if (!/^\d{11}$/.test(nin)) throw new TypeError("NIN must contain exactly 11 digits.");
+      const expectedPrefix = `pudo-partner-identity/${uid}/`;
+      if (typeof input.selfiePublicId !== "string" ||
+          !input.selfiePublicId.startsWith(expectedPrefix) ||
+          !/^[A-Za-z0-9_-]{36}$/.test(input.selfiePublicId.slice(expectedPrefix.length))) {
+        throw new TypeError("Upload a valid partner selfie before completing your profile.");
+      }
+
+      const ref = partners.doc(uid);
+      const now = serverTimestamp();
+      await db.runTransaction(async (tx) => {
+        const account = await tx.get(ref);
+        if (!account.exists || account.data()?.accountStatus !== "active") {
+          throw new Error("A registered PUDO partner account is required.");
+        }
+        tx.update(ref, {
+          legalName: input.legalName.trim(),
+          nin,
+          ninLast4: nin.slice(-4),
+          selfiePublicId: input.selfiePublicId,
+          profileCompletionStatus: "complete",
+          identitySubmissionStatus: "submitted",
+          identityVerificationStatus: "not_started",
+          profileCompletedAt: now,
+          updatedAt: now,
+        });
+      });
+      return {
+        profileCompletionStatus: "complete" as const,
+        identitySubmissionStatus: "submitted" as const,
+        identityVerificationStatus: "not_started" as const,
+        ninMasked: `•••••••${nin.slice(-4)}`,
+        selfieSubmitted: true,
       };
     },
 
@@ -143,6 +200,9 @@ export function createPudoPartnerPortalStore({
         const account = await tx.get(partners.doc(uid));
         if (!account.exists || account.data()?.accountStatus !== "active") {
           throw new Error("Your PUDO partner account is not active.");
+        }
+        if (account.data()?.profileCompletionStatus !== "complete") {
+          throw new Error("Complete your partner profile, including NIN and selfie, before registering a PUDO location.");
         }
         tx.create(locationRef, {
           name: input.locationName.trim(),
