@@ -278,7 +278,7 @@ export async function POST(request: Request, context: Context) {
         },
         blockers: [
           "This is a non-payable quotation preparation record, not a customer quote.",
-          "Canonical immutable customer quote issuance is not yet connected to this preparation record.",
+          "This preparation is not payable itself. Use the separate Admin issue-quote action to revalidate its authorities and create an immutable customer quote revision.",
         ],
         createdAt,
         createdBy: { type: "admin", id: authorization.uid },
