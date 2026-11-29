@@ -194,8 +194,9 @@ export default function AdminPudoPartnersPage() {
         <section className="vl-admin-shipment-metrics" aria-label="PUDO partner summary">
           <article><span>PARTNER ACCOUNTS</span><strong>{loading || error ? "—" : partners.length}</strong><small>Latest 100 records</small></article>
           <article><span>PROFILES COMPLETE</span><strong>{loading || error ? "—" : partners.filter((partner) => partner.profileCompletionStatus === "complete").length}</strong><small>Required profile details submitted</small></article>
-          <article><span>IDENTITY SUBMISSIONS</span><strong>{loading || error ? "—" : partners.filter((partner) => partner.identitySubmissionStatus === "submitted").length}</strong><small>Awaiting an independent verification process</small></article>
-          <article><span>VERIFIED IDENTITIES</span><strong>{loading || error ? "—" : partners.filter((partner) => partner.identityVerificationStatus === "verified").length}</strong><small>Only if verified by a separate process</small></article>
+          <article><span>PENDING APPROVAL</span><strong>{loading || error ? "—" : partners.filter((partner) => partner.accountStatus === "pending").length}</strong><small>Awaiting Admin decision</small></article>
+          <article><span>APPROVED ACCOUNTS</span><strong>{loading || error ? "—" : partners.filter((partner) => partner.accountStatus === "approved").length}</strong><small>Eligible to proceed with PUDO onboarding</small></article>
+          <article><span>REPORTED ACCOUNTS</span><strong>{loading || error ? "—" : partners.filter((partner) => partner.reportStatus === "flagged").length}</strong><small>Flagged for Admin attention</small></article>
         </section>
 
         <section className="vl-admin-shipments-panel">
@@ -214,7 +215,7 @@ export default function AdminPudoPartnersPage() {
           ) : (
             <div className="vl-admin-shipments-table-wrap">
               <table className="vl-admin-shipments-table">
-                <thead><tr><th>Partner</th><th>Legal identity</th><th>NIN</th><th>Profile</th><th>Identity submission</th><th>Identity submission</th><th>Registered</th><th>Selfie</th><th>Account actions</th></tr></thead>
+                <thead><tr><th>Partner</th><th>Legal identity</th><th>NIN</th><th>Profile</th><th>Identity submission</th><th>Identity submission</th><th>Account status</th><th>Report</th><th>Registered</th><th>Selfie</th><th>Account actions</th></tr></thead>
                 <tbody>
                   {filtered.map((partner) => (
                     <tr key={partner.uid}>
@@ -233,7 +234,7 @@ export default function AdminPudoPartnersPage() {
               </table>
             </div>
           )}
-          <p className="vl-admin-shipments-footnote">The register is bounded to the latest 100 partner accounts. Raw NIN values and storage identifiers are never returned to this page. Viewing a selfie creates a private link that expires after five minutes. This page does not verify identities or approve partners.</p>
+          <p className="vl-admin-shipments-footnote">The register is bounded to the latest 100 partner accounts. Admin approval controls partner eligibility to proceed with PUDO onboarding; it is not identity verification or location activation. Raw NIN values and storage identifiers are never returned to this page. Viewing a selfie creates a private link that expires after five minutes.</p>
         </section>
       </div>
 
