@@ -31,6 +31,23 @@ test("calculates GeoMap road distance plus both PUDO fees and 10% on the whole s
   assert.equal(result.total, 8690);
 });
 
+test("applies the configured document, parcel and box rates in addition to the base rate", () => {
+  const result = calculateTransportCharge({
+    roadRoute, configuration,
+    packages: [
+      { packageType: "document", weightKg: 0.5, quantity: 2 },
+      { packageType: "parcel", weightKg: 2, quantity: 1 },
+      { packageType: "box", weightKg: 4, quantity: 1 },
+    ],
+  });
+  assert.equal(result.distanceCharge, 5000);
+  assert.equal(result.packageDistanceCharge, 1100);
+  assert.equal(result.totalWeightKg, 7);
+  assert.equal(result.weightCharge, 350);
+  assert.equal(result.subtotal, 6450);
+  assert.equal(result.total, 7095);
+});
+
 test("does not charge a PUDO fee when the corresponding endpoint is an address", () => {
   const result = calculateTransportCharge({ roadRoute, configuration, packages, originIsPudo: false, destinationIsPudo: true });
   assert.equal(result.subtotal, 6900);
