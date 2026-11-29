@@ -66,3 +66,10 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - No staging Firebase data changes are part of this code-only implementation slice.
 - Do not fabricate operational eligibility, GeoMap distance, pricing, currency precision, payment evidence or shipment records.
 - No PR merge without explicit owner approval.
+
+
+### GeoMap / geolocation design
+- Straight-line/Haversine and manually entered distances are explicitly rejected by the staging transport-pricing calculator.
+- Added `docs/sdd/PHASE5_GEOMAP_ROAD_DISTANCE_DESIGN.md` defining endpoint coordinate resolution, a server-only provider-neutral road-routing adapter, immutable route provenance, failure behavior and DEC-047 boundaries.
+- Updated the calculator to require a provider-generated `road_network` snapshot bound to the exact origin and destination endpoint references. Bare numeric distances, `straight_line` and `manual` route objects are rejected.
+- A concrete routing provider adapter and staging credentials remain to be selected/configured; no provider key or existing staging integration was found in the repository. The system must fail closed until connected.
