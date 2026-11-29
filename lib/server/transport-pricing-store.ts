@@ -9,7 +9,8 @@ export function createTransportPricingStore(db: Firestore) {
       const snapshot = await configRef.get();
       if (!snapshot.exists) return null;
       const data = snapshot.data() ?? {};
-      return { ...data, versionId: snapshot.id };
+      if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
+      return { ...data, versionId: data.versionId };
     },
 
     async publish(actorUid: string, input: unknown) {
