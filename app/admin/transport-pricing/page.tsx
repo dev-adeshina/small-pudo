@@ -146,8 +146,6 @@ export default function TransportPricingPage() {
                 Configure the universal base rate, additional package-type and weight rates, and endpoint PUDO fees.
               </p>
             </div>
-
-            </div>
             {publishedConfiguration ? <div className="border-b border-slate-200 p-6 md:p-8">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div><h2 className="text-lg font-semibold">Active published configuration</h2><p className="text-sm text-slate-500">These are the values used for new road-route calculations.</p></div>
@@ -172,8 +170,8 @@ export default function TransportPricingPage() {
             <div className="p-6 md:p-8">
               <div className="mb-5"><h2 className="text-lg font-semibold">Edit pricing configuration</h2><p className="text-sm text-slate-500">Edits remain unpublished until you publish a new version.</p></div>
             <form onSubmit={publish} className="space-y-5">
-              <label className="block">
-                <span className="mb-1 block font-medium">Road routing provider</span>
+              <label className="block rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <span className="mb-1 block font-semibold">Road routing provider</span>
                 <span className="mb-2 block text-sm text-slate-500">Choose which provider calculates shipment-specific driving distance. The pricing formula stays the same.</span>
                 <select value={configuration.routingProvider} onChange={(event) => setConfiguration((current) => ({ ...current, routingProvider: event.target.value as Configuration["routingProvider"] }))} className="w-full rounded-lg border border-slate-300 bg-white p-3 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100">
                   <option value="openrouteservice">OpenRouteService (recommended for staging)</option>
@@ -183,7 +181,7 @@ export default function TransportPricingPage() {
               <label className="block">
                 <span className="mb-1 block font-medium">Rate per kilometre</span>
                 <span className="mb-2 block text-sm text-slate-500">One rate applied to each kilometre of GeoMap road distance.</span>
-                <input type="number" min="0.000001" step="any" required value={configuration.ratePerKm} onChange={(event) => setConfiguration((current) => ({ ...current, ratePerKm: Number(event.target.value) }))} className="w-full rounded-lg border p-3" />
+                <input type="number" min="0.000001" step="any" required value={configuration.ratePerKm} onChange={(event) => setConfiguration((current) => ({ ...current, ratePerKm: Number(event.target.value) }))} className="w-full rounded-lg border border-slate-300 bg-white p-3 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
               </label>
               {([["documentRatePerKm", "Document additional rate per kilometre"], ["parcelRatePerKm", "Parcel additional rate per kilometre"], ["boxRatePerKm", "Box additional rate per kilometre"], ["weightRatePerKgPerKm", "Additional weight rate per kg per kilometre"]] as const).map(([key, label]) => (
                 <label className="block" key={key}>
