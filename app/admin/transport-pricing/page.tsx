@@ -24,13 +24,14 @@ type Configuration = {
 
 const EMPTY: Configuration = { ratePerKm: 0, collectionPudoFee: 0, deliveryPudoFee: 0 };
 
-export default function CommercialPricingDefinitionsPage() {
+export default function TransportPricingPage() {
   const router = useRouter();
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
   const [configuration, setConfiguration] = useState<Configuration>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -62,6 +63,16 @@ export default function CommercialPricingDefinitionsPage() {
     });
     return () => { active = false; unsubscribe(); };
   }, [router]);
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await logoutAdmin();
+      router.replace("/admin/sign-in");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   async function publish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,31 +107,73 @@ export default function CommercialPricingDefinitionsPage() {
       workspaceName="VeriLyft"
       workspaceLabel="Admin workspace"
       navigation={adminWorkspaceNavigation}
-      topbarContent={<div className="flex items-center gap-3"><span>{email}</span><Button variant="secondary" onClick={() => void logoutAdmin()}><LogOut size={16} /> Sign out</Button></div>}
+      topbarContent={
+        <div className="vl-admin-topbar">
+          <span className="vl-admin-identity" title={email}>{email}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            leadingIcon={<LogOut size={16} />}
+            onClick={handleLogout}
+            loading={signingOut}
+            aria-label="Sign out"
+          >
+            Sign out
+          </Button>
+        </div>
+      }
     >
       {loading ? <FeedbackState variant="loading" title="Loading transport pricing" description="Retrieving the current published configuration." /> : (
         <main className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
           {error ? <p role="alert" className="rounded-lg border border-red-300 p-3 text-red-800">{error}</p> : null}
           {notice ? <p role="status" className="rounded-lg border border-green-300 p-3 text-green-800">{notice}</p> : null}
           <section className="rounded-xl border p-5">
-            <h2 className="text-xl font-semibold">Transport charge configuration</h2>
-            <p className="mt-2 text-sm text-slate-600">Admin sets the rate and PUDO fees. The system obtains road distance from GeoMap and calculates the charge using the formula below.</p>
-            <form onSubmit={publish} className="mt-5 space-y-4">
-              <label className="block"><span className="mb-1 block font-medium">Rate per kilometre</span><input type="number" min="0.000001" step="any" required value={configuration.ratePerKm} onChange={(event) => setConfiguration((current) => ({ ...current, ratePerKm: Number(event.target.value) }))} className="w-full rounded-lg border p-3" /></label>
-              <label className="block"><span className="mb-1 block font-medium">Collection PUDO fee</span><input type="number" min="0" step="any" required value={configuration.collectionPudoFee} onChange={(event) => setConfiguration((current) => ({ ...current, collectionPudoFee: Number(event.target.value) }))} className="w-full rounded-lg border p-3" /></label>
-              <label className="block"><span className="mb-1 block font-medium">Delivery PUDO fee</span><input type="number" min="0" step="any" required value={configuration.deliveryPudoFee} onChange={(event) => setConfiguration((current) => ({ ...current, deliveryPudoFee: Number(event.target.value) }))} className="w-full rounded-lg border p-3" /></label>
-              <div className="rounded-lg bg-slate-50 p-4 text-sm">
-                <strong>Calculation</strong>
-                <p className="mt-1">(GeoMap road distance × rate per km + collection PUDO fee + delivery PUDO fee) × 1.10</p>
-                <p className="mt-2 text-slate-600">The 10% is applied to the complete subtotal, including both PUDO fees. A fee is applied only when that shipment endpoint uses a PUDO.</p>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">TRANSPORT PRICING</p>
+              <h1 className="mt-1 text-2xl font-semibold">Configure transport charges</h1>
+              <p className="mt-2 text-sm text-slate-600">
+                Set the three values used to calculate a shipment’s transport charge. These settings apply uniformly to shipments.
+              </p>
+            </div>
+            <form onSubmit={publish} className="mt-6 space-y-5">
+              <label className="block">
+                <span className="mb-1 block font-medium">Rate per kilometre</span>
+                <span className="mb-2 block text-sm text-slate-500">One rate applied to each kilometre of GeoMap road distance.</span>
+                <input type="number" min="0.000001" step="any" required value={configuration.ratePerKm} onChange={(event) => setConfiguration((current) => ({ ...current, ratePerKm: Number(event.target.value) }))} className="w-full rounded-lg border p-3" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block font-medium">Collection PUDO fee</span>
+                <span className="mb-2 block text-sm text-slate-500">Added only when the shipment’s collection endpoint is a PUDO.</span>
+                <input type="number" min="0" step="any" required value={configuration.collectionPudoFee} onChange={(event) => setConfiguration((current) => ({ ...current, collectionPudoFee: Number(event.target.value) }))} className="w-full rounded-lg border p-3" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block font-medium">Delivery PUDO fee</span>
+                <span className="mb-2 block text-sm text-slate-500">Added only when the shipment’s delivery endpoint is a PUDO.</span>
+                <input type="number" min="0" step="any" required value={configuration.deliveryPudoFee} onChange={(event) => setConfiguration((current) => ({ ...current, deliveryPudoFee: Number(event.target.value) }))} className="w-full rounded-lg border p-3" />
+              </label>
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
+                <strong>How the transport charge is calculated</strong>
+                <p className="mt-2 font-medium">(GeoMap road distance × rate per kilometre + applicable PUDO fees) × 1.10</p>
+                <p className="mt-2 text-slate-600">
+                  The 10% is applied to the complete subtotal, including applicable PUDO fees. A collection or delivery fee is included only when that endpoint uses a PUDO.
+                </p>
               </div>
+
+              <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
+                <strong>One uniform kilometre rate</strong>
+                <p className="mt-1">
+                  There are no separate rates or multipliers for parcels, documents, boxes, package categories or weight per kilometre. Pricing uses the same configured road-distance rate for every shipment.
+                </p>
+              </div>
+
               <Button type="submit" loading={saving}>Publish pricing</Button>
             </form>
           </section>
           {configuration.versionNumber ? <section className="rounded-xl border p-5 text-sm">
-            <h3 className="font-semibold">Current published version</h3>
-            <p>Version {configuration.versionNumber} · {configuration.versionId}</p>
-            <p>Published by Admin UID: {configuration.publishedBy ?? "—"}</p>
+            <h2 className="font-semibold">Current published version</h2>
+            <p className="mt-1">Version {configuration.versionNumber} · {configuration.versionId}</p>
+            <p className="mt-1">Published by Admin UID: {configuration.publishedBy ?? "—"}</p>
           </section> : <p className="text-sm text-slate-600">No transport pricing has been published yet.</p>}
         </main>
       )}
