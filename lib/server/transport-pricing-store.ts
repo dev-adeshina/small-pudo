@@ -67,10 +67,13 @@ export function createTransportPricingStore(db: Firestore) {
       const activeId = settingsSnapshot.data()?.activeProfileId;
       const rows = profileSnapshot.docs.map((doc: any) => {
         const data = doc.data() ?? {};
+        const draft = data.draftConfiguration ?? null;
+        const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"].some((key) => draft[key] !== data[key]));
         return {
           profileId: doc.id,
           name: String(data.name ?? "Untitled profile"),
           status: doc.id === activeId ? "active" : data.versionId ? "published" : "draft",
+          hasDraftChanges,
           versionId: data.versionId ?? null,
           versionNumber: data.versionNumber ?? null,
           routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
