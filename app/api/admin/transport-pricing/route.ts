@@ -18,7 +18,8 @@ async function authorizedStore(request: Request) {
 
 export async function GET(request: Request) {
   const access = await authorizedStore(request);
-  if (!access.authorization.ok || !access.store) return access.authorization.response;
+  if (!access.authorization.ok) return access.authorization.response;
+  if (!access.store) return NextResponse.json({ error: "Transport pricing is unavailable." }, { status: 503 });
   try {
     const [configuration, profiles] = await Promise.all([access.store.getCurrent(), access.store.listProfiles()]);
     return NextResponse.json({ configuration, profiles }, { headers: { "Cache-Control": "private, no-store" } });
