@@ -71,8 +71,9 @@ test("staging quote builder rejects non-positive DEC-047 eligibility", () => {
 test("staging quote authority rejects a quote validity other than 30 minutes", () => {
   const input = fixture();
   const quote = buildStagingQuoteFromAuthority(input);
+  const invalidAuthority = { ...quote.authoritySnapshot, validUntil: "2026-11-29T12:45:00.000Z" };
   assert.throws(() => createQuoteRevisionContract({
-    ...quote, validUntil: "2026-11-29T12:45:00.000Z",
+    ...quote, validUntil: "2026-11-29T12:45:00.000Z", authoritySnapshot: invalidAuthority,
     revisionId: "revision-1", revisionNumber: 1, shipmentId: "shipment-1",
     issuedBy: { type: "admin", id: "admin-1" }, issuedAt: input.issuedAt,
   }), /30 minutes/);
