@@ -1,8 +1,18 @@
 import type { DocumentData, FieldValue, Firestore } from "firebase-admin/firestore";
 
+export const PUDO_PERSONNEL_ROLES = [
+  "bike_rider",
+  "driver",
+  "parcel_handler",
+  "collection_personnel",
+  "delivery_personnel",
+] as const;
+
+export type PudoPersonnelRole = (typeof PUDO_PERSONNEL_ROLES)[number];
+
 export interface PudoPersonnelInput {
   name: string;
-  role: string;
+  role: PudoPersonnelRole;
 }
 
 function assertId(value: string, label: string) {
@@ -23,7 +33,9 @@ function validateInput(input: PudoPersonnelInput) {
     throw new TypeError("A valid personnel record is required.");
   }
   assertText(input.name, "Personnel name", 120);
-  assertText(input.role, "Operational role", 80);
+  if (!PUDO_PERSONNEL_ROLES.includes(input.role as PudoPersonnelRole)) {
+    throw new TypeError("Select a valid PUDO operational role.");
+  }
 }
 
 function timestampMillis(value: unknown): number {
@@ -47,21 +59,54 @@ export function createPudoPersonnelStore({
 }) {
   const partners = db.collection("pudoPartnerAccounts");
   const locations = db.collection("pudoLocations");
+  const activations = db.collection("pudoLocationActivations");
+
+  function assertPartnerCanManage(partner: { accountStatus?: unknown } | undefined) {
+    if (partner?.accountStatus !== "approved") {
+      throw new Error("An Admin-approved PUDO partner account is required to manage personnel.");
+    }
+  }
+
+  function assertLocationActivated(
+    location: { partnerUid?: unknown; lifecycle?: unknown } | undefined,
+    activation: { status?: unknown } | undefined,
+    partnerUid: string,
+  ) {
+    if (location?.partnerUid !== partnerUid) {
+      throw new Error("This PUDO location is not available to your partner account.");
+    }
+    if (location.lifecycle !== "active" || activation?.status !== "active") {
+      throw new Error("Personnel registration and management are available only after this PUDO location has been activated.");
+    }
+  }
 
   async function requireOwnedLocation(partnerUid: string, locationId: string) {
     assertId(partnerUid, "partner identity");
     assertId(locationId, "PUDO location ID");
-    const [partner, location] = await Promise.all([
+    const [partner, location, activation] = await Promise.all([
       partners.doc(partnerUid).get(),
       locations.doc(locationId).get(),
+      activations.doc(locationId).get(),
     ]);
-    if (!partner.exists || partner.data()?.accountStatus !== "active") {
-      throw new Error("An active PUDO partner account is required.");
-    }
-    if (!location.exists || location.data()?.partnerUid !== partnerUid) {
-      throw new Error("This PUDO location is not available to your partner account.");
-    }
+    assertPartnerCanManage(partner.data());
+    if (!location.exists) throw new Error("This PUDO location is not available to your partner account.");
+    assertLocationActivated(location.data(), activation.data(), partnerUid);
     return locations.doc(locationId);
+  }
+
+  async function assertCanManageInTransaction(
+    transaction: import("firebase-admin/firestore").Transaction,
+    partnerUid: string,
+    locationRef: import("firebase-admin/firestore").DocumentReference,
+  ) {
+    const [partner, location, activation] = await Promise.all([
+      transaction.get(partners.doc(partnerUid)),
+      transaction.get(locationRef),
+      transaction.get(activations.doc(locationRef.id)),
+    ]);
+    assertPartnerCanManage(partner.data());
+    if (!location.exists) throw new Error("This PUDO location is not available to your partner account.");
+    assertLocationActivated(location.data(), activation.data(), partnerUid);
   }
 
   function mapPersonnel(id: string, data: DocumentData) {
@@ -91,14 +136,7 @@ export function createPudoPersonnelStore({
       const auditRef = locationRef.collection("auditEvents").doc();
       const now = serverTimestamp();
       await db.runTransaction(async (transaction) => {
-        const [partner, location] = await Promise.all([
-          transaction.get(partners.doc(partnerUid)),
-          transaction.get(locationRef),
-        ]);
-        if (!partner.exists || partner.data()?.accountStatus !== "active" ||
-            !location.exists || location.data()?.partnerUid !== partnerUid) {
-          throw new Error("Your partner account is not authorised to manage this location.");
-        }
+        await assertCanManageInTransaction(transaction, partnerUid, locationRef);
         transaction.create(personnelRef, {
           name: input.name.trim(),
           role: input.role.trim(),
@@ -129,14 +167,9 @@ export function createPudoPersonnelStore({
       const auditRef = locationRef.collection("auditEvents").doc();
       const now = serverTimestamp();
       await db.runTransaction(async (transaction) => {
-        const [partner, location, personnel] = await Promise.all([
-          transaction.get(partners.doc(partnerUid)),
-          transaction.get(locationRef),
-          transaction.get(personnelRef),
-        ]);
-        if (!partner.exists || partner.data()?.accountStatus !== "active" ||
-            !location.exists || location.data()?.partnerUid !== partnerUid ||
-            !personnel.exists || personnel.data()?.partnerUid !== partnerUid) {
+        const personnel = await transaction.get(personnelRef);
+        await assertCanManageInTransaction(transaction, partnerUid, locationRef);
+        if (!personnel.exists || personnel.data()?.partnerUid !== partnerUid) {
           throw new Error("Personnel record not found for this PUDO location.");
         }
         if (personnel.data()?.status !== "active") {
@@ -167,14 +200,9 @@ export function createPudoPersonnelStore({
       const auditRef = locationRef.collection("auditEvents").doc();
       const now = serverTimestamp();
       await db.runTransaction(async (transaction) => {
-        const [partner, location, personnel] = await Promise.all([
-          transaction.get(partners.doc(partnerUid)),
-          transaction.get(locationRef),
-          transaction.get(personnelRef),
-        ]);
-        if (!partner.exists || partner.data()?.accountStatus !== "active" ||
-            !location.exists || location.data()?.partnerUid !== partnerUid ||
-            !personnel.exists || personnel.data()?.partnerUid !== partnerUid) {
+        const personnel = await transaction.get(personnelRef);
+        await assertCanManageInTransaction(transaction, partnerUid, locationRef);
+        if (!personnel.exists || personnel.data()?.partnerUid !== partnerUid) {
           throw new Error("Personnel record not found for this PUDO location.");
         }
         if (personnel.data()?.status === "inactive") return;
