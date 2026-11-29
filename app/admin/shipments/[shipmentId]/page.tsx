@@ -37,6 +37,17 @@ type ShipmentDetail = RecordValue & {
   customer?: RecordValue;
   reviewFlags?: RecordValue[];
   reviewDecisions?: RecordValue[];
+  quotationPreflight?: {
+    status: string;
+    issuanceAllowed: boolean;
+    blockers: string[];
+    serviceType: string;
+    serviceLevel: string | null;
+    parcelCount: number;
+    openReviewFlagCount: number;
+    checks: Record<string, string>;
+    explanation: string;
+  };
 };
 
 const SERVICE_LABELS: Record<string, string> = {
@@ -338,9 +349,25 @@ export default function AdminShipmentDetailPage() {
 
 
             <section className="vl-admin-shipment-card">
-              <h2>Quotation handoff</h2>
-              <StatusBadge label="Independent eligibility and pricing gate required" tone="warning" />
-              <p className="vl-admin-shipment-muted">A completed Admin review is not transportation acceptance or quotation approval. This shipment can move to quotation only after its service/endpoint combination has an independently approved DEC-047 eligibility decision and the service has a current approved version in the shared pricing authority, approved commercial terms and complete operational evidence. The current owner-approved M2 readiness specification explicitly keeps quote calculation, issuance and acceptance disabled until those prerequisites and their technical acceptance contracts are approved. M5.3 therefore remains gated; this workspace must not accept manually entered prices or issue a quote from unapproved values.</p>
+              <h2>Quotation readiness</h2>
+              <StatusBadge
+                label={shipment.quotationPreflight?.issuanceAllowed ? "Ready for controlled issuance" : "Quotation blocked"}
+                tone={shipment.quotationPreflight?.issuanceAllowed ? "success" : "warning"}
+              />
+              <p className="vl-admin-shipment-muted">
+                {shipment.quotationPreflight?.explanation ?? "The read-only quotation preflight is unavailable."}
+              </p>
+              <div className="vl-admin-shipment-two-col">
+                <div><span>SHIPMENT SERVICE</span><strong>{readable(shipment.quotationPreflight?.serviceType ?? shipment.serviceType)}</strong></div>
+                <div><span>COMMERCIAL SERVICE LEVEL</span><strong>{readable(shipment.quotationPreflight?.serviceLevel ?? "not recorded")}</strong></div>
+                <div><span>PARCEL COUNT</span><strong>{text(shipment.quotationPreflight?.parcelCount, "—")}</strong></div>
+                <div><span>OPEN REVIEW FLAGS</span><strong>{text(shipment.quotationPreflight?.openReviewFlagCount, "—")}</strong></div>
+              </div>
+              {shipment.quotationPreflight?.blockers?.length ? <>
+                <h3>Outstanding prerequisites</h3>
+                <ul>{shipment.quotationPreflight.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>
+              </> : <p className="vl-admin-shipment-muted">No preflight blockers were reported.</p>}
+              <p className="vl-admin-shipment-muted">This preflight is not a DEC-047 decision, pricing calculation or quote authorisation. It does not permit manual amount entry or quote issuance.</p>
             </section>
 
             <div className="vl-admin-shipment-detail-grid">
