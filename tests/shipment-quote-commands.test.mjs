@@ -1,13 +1,51 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createQuoteCommands } from "../lib/shipment/quote-commands.mjs";
-import { createQuoteAuthoritySnapshot } from "../lib/shipment/quote-authority-snapshot.mjs";
+import { buildStagingQuoteFromAuthority } from "../lib/shipment/quote-issuance-builder.mjs";
 
-function fixture({ status = "Under Review", customerId = "customer-1", currentQuote = null, now = "2026-11-27T10:00:00.000Z" } = {}) {
+const issuedAt = "2026-11-27T10:00:00.000Z";
+const shipmentRecord = {
+  shipmentId: "shipment-1", customerId: "customer-1", status: "Under Review",
+  serviceCode: "express",
+  origin: { type: "pudo", pudoLocationId: "origin-1" },
+  destination: { type: "pudo", pudoLocationId: "destination-1" },
+};
+function stagingQuote() {
+  return buildStagingQuoteFromAuthority({
+    shipment: shipmentRecord,
+    review: {
+      decision: "review_completed", decisionId: "review-1", reviewedBy: "admin-1",
+      reviewedAt: "2026-11-27T09:00:00.000Z", openFlagCount: 0, resolvedFlagReferences: [],
+    },
+    eligibility: {
+      eligible: true, outcome: "eligible", recordId: "eligibility-1", serviceCode: "express",
+      origin: shipmentRecord.origin, destination: shipmentRecord.destination,
+      decidedBy: "operations-1", decidedAt: "2026-11-27T09:10:00.000Z",
+      validUntil: "2026-11-28T09:10:00.000Z", evidenceReferences: ["eligibility/eligibility-1"],
+    },
+    pricing: {
+      profileId: "profile-1", profileName: "Express Transport", versionId: "profile-version-1",
+      versionNumber: 2, publishedAt: "2026-11-27T09:16:00.000Z",
+      calculation: { distanceCharge: 1000, packageDistanceCharge: 200, weightCharge: 100, subtotal: 1300, tenPercent: 130, total: 1430 },
+    },
+    money: {
+      policyId: "verilyft-staging-ngn", policyVersion: 1, currency: "NGN",
+      decimalPlaces: 2, rounding: "half_up", majorUnitTotal: 1430,
+      totalMinor: 143000, minorUnitName: "kobo", minorUnitsPerMajor: 100,
+      paymentProvider: "paystack",
+    },
+    route: {
+      provider: "google_maps_routes_v2", snapshotId: "route-1",
+      snapshotReference: "verilyLyftShipmentData/v1/shipments/shipment-1/roadRouteSnapshots/route-1",
+      distanceKm: 18.5, recordedAt: "2026-11-27T09:05:00.000Z",
+    },
+    issuedAt,
+  });
+}
+function fixture({ status = "Under Review", customerId = "customer-1", currentQuote = null, now = issuedAt } = {}) {
   const state = {
-    shipment: { shipmentId: "shipment-1", customerId, status, quoteId: currentQuote ? "quote-1" : null, serviceCode: "express", origin: { type: "pudo", pudoLocationId: "origin-1" }, destination: { type: "pudo", pudoLocationId: "destination-1" } },
-    currentQuote,
-    lineages: [], revisions: [], events: [], idempotency: new Map(), updates: [],
+    shipment: { ...shipmentRecord, customerId, status, quoteId: currentQuote ? "quote-1" : null },
+    currentQuote, lineages: [], revisions: [], events: [], idempotency: new Map(), updates: [],
   };
   const ports = {
     transaction: { run: callback => callback({ id: "tx-1" }) },
@@ -21,8 +59,7 @@ function fixture({ status = "Under Review", customerId = "customer-1", currentQu
     quotes: {
       createLineage: async (_tx, id, value) => state.lineages.push({ id, value }),
       appendRevision: async (_tx, id, value) => { state.revisions.push({ id, value }); state.currentQuote = value; },
-      getCurrent: async () => state.currentQuote,
-      withdraw: async () => {},
+      getCurrent: async () => state.currentQuote, withdraw: async () => {},
     },
     payments: { createAttempt: async () => {}, getById: async () => null, getByProviderReference: async () => null, updateAttempt: async () => {} },
     events: { append: async (_tx, event) => state.events.push(event), listByShipment: async () => [] },
@@ -36,82 +73,42 @@ function fixture({ status = "Under Review", customerId = "customer-1", currentQu
   const commands = createQuoteCommands({ ports, idFactory: kind => `${kind}-${++id}`, clock: () => new Date(now) });
   return { state, commands };
 }
+function acceptedQuote({ revisionId = "revision-1", validUntil = "2026-11-27T10:30:00.000Z" } = {}) {
+  return {
+    revisionId, revisionNumber: 1, validUntil, currency: "NGN", totalMinor: 143000,
+    authoritySnapshot: {
+      policy: "verilyft-staging-quote",
+      money: { policyId: "verilyft-staging-ngn", currency: "NGN", paymentProvider: "paystack", minorUnitsPerMajor: 100 },
+    },
+  };
+}
 
-const issuedAt = "2026-11-27T10:00:00.000Z";
-const quoteInput = {
-  currency: "NGN",
-  lineItems: [{ code: "base", description: "Base delivery", amountMinor: 50000 }],
-  totalMinor: 50000,
-  distanceKm: 18.5,
-  pricingInputs: { ratePerKmMinor: 2500, fuelAdjustmentMinor: 5000, routeDistanceKm: 18.5 },
-  pricingVersion: "DEC-048-v1",
-  validUntil: "2026-11-27T11:00:00.000Z",
-  authoritySnapshot: createQuoteAuthoritySnapshot({
-    serviceCode: "express",
-    origin: { type: "pudo", pudoLocationId: "origin-1" },
-    destination: { type: "pudo", pudoLocationId: "destination-1" },
-    review: {
-      decisionId: "review-1", decision: "review_completed", reviewedBy: "reviewer-1",
-      reviewedAt: "2026-11-27T09:00:00.000Z", openFlagCount: 0, resolvedFlagReferences: [],
-    },
-    eligibility: {
-      decisionId: "eligibility-1", outcome: "eligible", serviceCode: "express",
-      origin: { type: "pudo", pudoLocationId: "origin-1" },
-      destination: { type: "pudo", pudoLocationId: "destination-1" },
-      approvedBy: "operations-1", approvedAt: "2026-11-27T09:10:00.000Z",
-      validUntil: "2026-11-28T09:10:00.000Z", evidenceReferences: ["eligibility/eligibility-1"],
-    },
-    pricing: {
-      definitionId: "definition-1", versionId: "DEC-048-v1", approvedBy: "finance-1",
-      approvedAt: "2026-11-27T09:15:00.000Z", publishedAt: "2026-11-27T09:16:00.000Z",
-    },
-    terms: {
-      termsId: "terms-1", serviceCode: "express", pricingDefinitionId: "definition-1",
-      pricingVersionId: "DEC-048-v1", currency: "NGN", approvedBy: "terms-approver",
-      approvedAt: "2026-11-27T09:20:00.000Z",
-    },
-    money: {
-      currency: "NGN", decimalPlaces: 2, totalMinor: 50000,
-      lineItems: [{ code: "base", description: "Base delivery", amountMinor: 50000 }],
-      allocationPolicyId: "allocation-1", allocationPolicyVersion: "v1",
-      approvedBy: "allocation-approver", approvedAt: "2026-11-27T09:30:00.000Z",
-      approvalReferences: ["commercialMoneyAllocationApprovals/approval-1"],
-    },
-    inputs: [
-      { key: "ratePerKmMinor", source: "commercial.pricing.rate", value: 2500, unit: "NGN/km", provenanceReferences: ["pricingDefinitions/definition-1"], recordedAt: "2026-11-27T09:15:00.000Z", recordedBy: "finance-1" },
-      { key: "fuelAdjustmentMinor", source: "commercial.pricing.adjustment", value: 5000, unit: "NGN", provenanceReferences: ["pricingDefinitions/definition-1"], recordedAt: "2026-11-27T09:15:00.000Z", recordedBy: "finance-1" },
-      { key: "routeDistanceKm", source: "route.distance", value: 18.5, unit: "km", provenanceReferences: ["commercialRouteDistanceEvidence/route-1", "commercialRouteDistanceReviews/route-1"], recordedAt: "2026-11-27T09:05:00.000Z", recordedBy: "operations-2" },
-    ],
-    issuedAt, validUntil: "2026-11-27T11:00:00.000Z", handoverDeadline: "2026-11-27T11:30:00.000Z",
-  }),
-};
-
-test("Admin issues first quote and atomically records lineage, revision, shipment status and event", async () => {
+test("Admin issues immutable staging quote and records lineage, revision, shipment status and event", async () => {
   const { state, commands } = fixture();
   const result = await commands.issueQuote({
     actor: { type: "admin", id: "admin-1" }, idempotencyKey: "quote-1",
-    shipmentId: "shipment-1", quote: quoteInput,
+    shipmentId: "shipment-1", quote: stagingQuote(),
   });
   assert.equal(result.status, "Quoted");
   assert.equal(result.revisionNumber, 1);
+  assert.equal(result.totalMinor, 143000);
   assert.equal(state.lineages.length, 1);
   assert.equal(state.revisions.length, 1);
   assert.equal(state.shipment.status, "Quoted");
   assert.equal(state.events[0].eventType, "quote_issued");
-  assert.equal(state.revisions[0].value.distanceKm, quoteInput.distanceKm);
-  assert.deepEqual(state.revisions[0].value.pricingInputs, quoteInput.pricingInputs);
+  assert.equal(state.revisions[0].value.validUntil, "2026-11-27T10:30:00.000Z");
 });
 
-test("non-Admin cannot issue a quote", async () => {
+test("non-Admin cannot issue a staging quote", async () => {
   const { commands } = fixture();
   await assert.rejects(commands.issueQuote({
     actor: { type: "customer", id: "customer-1" }, idempotencyKey: "no",
-    shipmentId: "shipment-1", quote: quoteInput,
+    shipmentId: "shipment-1", quote: stagingQuote(),
   }), error => error.code === "FORBIDDEN_ACTOR");
 });
 
-test("customer can accept only their own current unexpired quote revision", async () => {
-  const currentQuote = { revisionId: "revision-1", revisionNumber: 1, validUntil: "2026-11-27T11:00:00.000Z" };
+test("customer accepts only their own current unexpired staging quote revision", async () => {
+  const currentQuote = acceptedQuote();
   const { state, commands } = fixture({ status: "Quoted", currentQuote });
   const result = await commands.acceptQuote({
     actor: { type: "customer", id: "customer-1" }, idempotencyKey: "accept-1",
@@ -124,8 +121,7 @@ test("customer can accept only their own current unexpired quote revision", asyn
 
 test("customer cannot accept another customer's quote", async () => {
   const { commands } = fixture({
-    status: "Quoted", customerId: "someone-else",
-    currentQuote: { revisionId: "revision-1", validUntil: "2026-11-27T11:00:00.000Z" },
+    status: "Quoted", customerId: "someone-else", currentQuote: acceptedQuote(),
   });
   await assert.rejects(commands.acceptQuote({
     actor: { type: "customer", id: "customer-1" }, idempotencyKey: "accept-foreign",
@@ -134,15 +130,25 @@ test("customer cannot accept another customer's quote", async () => {
 });
 
 test("stale and expired quote revisions cannot be accepted", async () => {
-  const stale = fixture({ status: "Quoted", currentQuote: { revisionId: "current", validUntil: "2026-11-27T11:00:00.000Z" } });
+  const stale = fixture({ status: "Quoted", currentQuote: acceptedQuote({ revisionId: "current" }) });
   await assert.rejects(stale.commands.acceptQuote({
     actor: { type: "customer", id: "customer-1" }, idempotencyKey: "stale",
     shipmentId: "shipment-1", quoteRevisionId: "old",
   }), error => error.code === "QUOTE_REVISION_STALE");
 
-  const expired = fixture({ status: "Quoted", currentQuote: { revisionId: "expired", validUntil: "2026-11-27T09:59:59.000Z" } });
+  const expired = fixture({ status: "Quoted", currentQuote: acceptedQuote({ revisionId: "expired", validUntil: "2026-11-27T09:59:59.000Z" }) });
   await assert.rejects(expired.commands.acceptQuote({
     actor: { type: "customer", id: "customer-1" }, idempotencyKey: "expired",
     shipmentId: "shipment-1", quoteRevisionId: "expired",
   }), error => error.code === "QUOTE_EXPIRED");
+});
+
+test("legacy quote authority cannot be accepted in staging", async () => {
+  const legacy = acceptedQuote();
+  legacy.authoritySnapshot.policy = "legacy-commercial-terms";
+  const { commands } = fixture({ status: "Quoted", currentQuote: legacy });
+  await assert.rejects(commands.acceptQuote({
+    actor: { type: "customer", id: "customer-1" }, idempotencyKey: "legacy",
+    shipmentId: "shipment-1", quoteRevisionId: "revision-1",
+  }), error => error.code === "QUOTE_NOT_ACCEPTABLE");
 });
