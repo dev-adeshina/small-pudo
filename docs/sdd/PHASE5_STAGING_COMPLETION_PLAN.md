@@ -58,6 +58,7 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Server adapter: `lib/server/google-maps-routes.ts`; API key is read only from `GOOGLE_MAPS_ROUTES_API_KEY` and is never sent to the browser.
 - The request uses exact WGS84 coordinates resolved from the shipment's two PUDO IDs and requests only `routes.distanceMeters` using an explicit field mask.
 - The Admin endpoint `/api/admin/shipments/[shipmentId]/road-route` resolves the canonical shipment and exact PUDO records, requires approved physical verification plus activation, calls Google Maps, calculates the owner-approved transport formula, and appends an immutable `roadRouteSnapshots` record bound to shipment and endpoint refs.
+- The same server transaction creates a linked `commercialRouteDistanceEvidence` record so DEC-047 can use the measured road route after a separate, attributable independent review. The generated route evidence is not automatically approved and does not itself establish eligibility.
 - Admin shipment detail now exposes a Calculate road distance and charge action for PUDO-to-PUDO shipments. It displays the calculation as a preview only; it does not issue a customer quote or initialize payment.
 - Missing key, provider failure, no route, inactive/unverified PUDO, missing pricing configuration, or address endpoint causes a fail-closed response.
 
