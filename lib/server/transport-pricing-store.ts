@@ -1,11 +1,19 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { assertTransportPricingConfiguration } from "../shipment/transport-pricing.mjs";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 
-function iso(value: any): string | null {
-  if (value && typeof value.toDate === "function") return value.toDate().toISOString();
+function asRow(value: unknown): Row {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
+}
+
+function iso(value: unknown): string | null {
   if (value instanceof Date) return value.toISOString();
+  const timestamp = asRow(value);
+  if (typeof timestamp.toDate === "function") {
+    const date = (timestamp.toDate as () => Date)();
+    return date instanceof Date ? date.toISOString() : null;
+  }
   return typeof value === "string" ? value : null;
 }
 
@@ -64,9 +72,9 @@ export function createTransportPricingStore(db: Firestore) {
         profiles.get(), settingsRef.get(), legacyRef.get(),
       ]);
       const activeId = settingsSnapshot.data()?.activeProfileId;
-      const rows = profileSnapshot.docs.map((doc: any) => {
-        const data = doc.data() ?? {};
-        const draft = data.draftConfiguration ?? null;
+      const rows = profileSnapshot.docs.map((doc) => {
+        const data = asRow(doc.data());
+        const draft = data.draftConfiguration && typeof data.draftConfiguration === "object" ? asRow(data.draftConfiguration) : null;
         const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"].some((key) => draft[key] !== data[key]));
         return {
           profileId: doc.id,
@@ -81,8 +89,8 @@ export function createTransportPricingStore(db: Firestore) {
           publishedBy: data.publishedBy ?? null,
         };
       });
-      if (legacySnapshot.exists && !rows.some((row: any) => row.profileId === activeId)) {
-        const legacy = publicConfiguration(legacySnapshot.data() ?? {}, { profileId: "legacy-current", profileName: "Transport Pricing 1" });
+      if (legacySnapshot.exists && !rows.some((row) => row.profileId === activeId)) {
+        const legacy = publicConfiguration(asRow(legacySnapshot.data()), { profileId: "legacy-current", profileName: "Transport Pricing 1" });
         if (legacy) rows.unshift({
           profileId: "legacy-current", name: "Transport Pricing 1", hasDraftChanges: false,
           status: activeId === "legacy-current" || !activeId ? "active" : "published", versionId: legacy.versionId,
@@ -100,7 +108,7 @@ export function createTransportPricingStore(db: Firestore) {
       }
       const active = await activeProfile();
       const legacySnapshot = active ? null : await legacyRef.get();
-      const source = active ?? (legacySnapshot?.exists ? legacySnapshot.data() : null);
+      const source: Row | null = active ? active as unknown as Row : legacySnapshot?.exists ? asRow(legacySnapshot.data()) : null;
       const startingConfiguration = source ? assertTransportPricingConfiguration({
         routingProvider: source.routingProvider, ratePerKm: source.ratePerKm,
         documentRatePerKm: source.documentRatePerKm, parcelRatePerKm: source.parcelRatePerKm,
@@ -173,7 +181,6 @@ export function createTransportPricingStore(db: Firestore) {
         if (!profile.exists || typeof profile.data()?.versionId !== "string") {
           throw new TypeError("Publish this pricing profile before activating it.");
         }
-        const data = profile.data() ?? {};
         transaction.set(settingsRef, {
           activeProfileId: profileId, activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid,
         });
