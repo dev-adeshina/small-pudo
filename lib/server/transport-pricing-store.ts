@@ -1,7 +1,6 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { assertTransportPricingConfiguration } from "../shipment/transport-pricing.mjs";
 
-type PricingConfiguration = ReturnType<typeof assertTransportPricingConfiguration>;
 type Row = Record<string, any>;
 
 function iso(value: any): string | null {
