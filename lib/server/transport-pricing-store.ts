@@ -33,7 +33,7 @@ export function createTransportPricingStore(db: Firestore) {
         const nextVersion = Number(current.data()?.versionNumber ?? 0) + 1;
         const version = {
           ...configuration,
-          routingProvider: configuration.routingProvider,
+          routingProvider: configuration.routingProvider ?? "openrouteservice",
           versionId: versionRef.id,
           versionNumber: nextVersion,
           publishedAt: FieldValue.serverTimestamp(),
