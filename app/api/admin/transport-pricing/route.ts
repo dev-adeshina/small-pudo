@@ -6,34 +6,72 @@ import { createTransportPricingStore } from "@/lib/server/transport-pricing-stor
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+async function authorizedStore(request: Request) {
   const authorization = await authorizeAdminRequest(request, "You are not authorized to manage transport pricing.");
-  if (!authorization.ok) return authorization.response;
+  if (!authorization.ok) return { authorization, store: null };
+  const runtime = createShipmentFirestoreRuntime();
+  if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+    return { authorization: { ok: false as const, response: NextResponse.json({ error: "Admin authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 }) }, store: null };
+  }
+  return { authorization, store: createTransportPricingStore(runtime.db) };
+}
+
+export async function GET(request: Request) {
+  const access = await authorizedStore(request);
+  if (!access.authorization.ok || !access.store) return access.authorization.response;
   try {
-    const runtime = createShipmentFirestoreRuntime();
-    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
-      return NextResponse.json({ error: "Admin authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
-    }
-    const configuration = await createTransportPricingStore(runtime.db).getCurrent();
-    return NextResponse.json({ configuration }, { headers: { "Cache-Control": "private, no-store" } });
+    const [configuration, profiles] = await Promise.all([access.store.getCurrent(), access.store.listProfiles()]);
+    return NextResponse.json({ configuration, profiles }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Transport pricing retrieval failed:", error);
     return NextResponse.json({ error: "Transport pricing is temporarily unavailable." }, { status: 503 });
   }
 }
 
-export async function PUT(request: Request) {
-  const authorization = await authorizeAdminRequest(request, "You are not authorized to manage transport pricing.");
-  if (!authorization.ok) return authorization.response;
-  let body: unknown;
-  try { body = await request.json(); }
-  catch { return NextResponse.json({ error: "A valid pricing configuration is required." }, { status: 400 }); }
+export async function POST(request: Request) {
+  const access = await authorizedStore(request);
+  if (!access.authorization.ok || !access.store) return access.authorization.response;
+  let body: any;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "A valid profile request is required." }, { status: 400 }); }
   try {
-    const runtime = createShipmentFirestoreRuntime();
-    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
-      return NextResponse.json({ error: "Admin authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    const result = await access.store.createProfile(access.authorization.uid, body?.name);
+    return NextResponse.json({ success: true, ...result }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof TypeError) return NextResponse.json({ error: error.message }, { status: 400 });
+    console.error("Transport pricing profile creation failed:", error);
+    return NextResponse.json({ error: "Pricing profile could not be created." }, { status: 503 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  const access = await authorizedStore(request);
+  if (!access.authorization.ok || !access.store) return access.authorization.response;
+  let body: any;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "A valid profile action is required." }, { status: 400 }); }
+  try {
+    if (body?.action === "activate") {
+      const result = await access.store.activate(access.authorization.uid, body.profileId);
+      return NextResponse.json({ success: true, ...result }, { headers: { "Cache-Control": "no-store" } });
     }
-    const result = await createTransportPricingStore(runtime.db).publish(authorization.uid, body);
+    if (body?.action === "save_draft") {
+      const result = await access.store.saveDraft(access.authorization.uid, body.profileId, body.configuration);
+      return NextResponse.json({ success: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+    }
+    return NextResponse.json({ error: "Unsupported pricing profile action." }, { status: 400 });
+  } catch (error) {
+    if (error instanceof TypeError) return NextResponse.json({ error: error.message }, { status: 400 });
+    console.error("Transport pricing profile action failed:", error);
+    return NextResponse.json({ error: "Pricing profile action could not be completed." }, { status: 503 });
+  }
+}
+
+export async function PUT(request: Request) {
+  const access = await authorizedStore(request);
+  if (!access.authorization.ok || !access.store) return access.authorization.response;
+  let body: any;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "A valid pricing configuration is required." }, { status: 400 }); }
+  try {
+    const result = await access.store.publish(access.authorization.uid, body?.configuration ?? body, body?.profileId);
     return NextResponse.json({ success: true, ...result }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof TypeError) return NextResponse.json({ error: error.message }, { status: 400 });
