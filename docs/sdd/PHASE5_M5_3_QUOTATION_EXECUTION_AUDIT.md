@@ -130,3 +130,18 @@ This is a narrow contract correction only. It does not authorize quotation issua
 - ESLint: owner reported clean output on commit `7ea82d3`.
 - M5.3: source audit completed; canonical issuance integration and owner-approved commercial/DEC-047 prerequisites remain outstanding.
 - No staging or production Firebase data was created or changed by this audit.
+
+## 9. Requested service-level capture — implementation progress
+
+The canonical customer shipment workflow now captures the DEC-046 service catalogue as an explicit customer request:
+
+- `standard`, `express`, and `scheduled` are validated as the only supported requested service-level codes.
+- The customer must choose a level; the form does not silently default to Standard.
+- Standard and Express copy preserves the approved relationship: journey-specific estimates, with Express shorter for a comparable eligible journey; neither is represented as a guarantee.
+- Scheduled is a request for an available date/time window. No dates, slots, cutoffs, reservations or scheduling algorithms are fabricated or offered before those rules and availability sources are approved.
+- The selected code is persisted on the canonical shipment record and surfaced in the customer shipment detail and Admin review.
+- The Admin view labels it as a **requested** service level, not an eligibility decision or confirmation.
+- The quotation preflight recognises all three values but remains fail-closed. DEC-047 operational eligibility, approved pricing configuration and DEC-048 terms remain separate prerequisites.
+- Existing legacy/Admin-assisted records without a service code remain readable; new customer-portal submissions require an explicit valid service code.
+
+This is request capture only. It does not activate any of the twelve service/endpoint combinations, produce delivery estimates, reserve scheduled capacity, price a shipment, issue a quote, or confirm a booking.
