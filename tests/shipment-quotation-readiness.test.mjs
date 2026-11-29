@@ -242,7 +242,8 @@ test("approved pricing preview can pass preparation but never authorises quotati
   assert.equal(result.pricing.status, "ready_for_commercial_review");
   assert.equal(result.issuanceAllowed, false);
   assert.ok(result.blockers.some((item) => item.includes("issuance")));
-  assert.ok(result.blockers.some((item) => item.includes("minor-unit allocation policy")));
+  assert.ok(result.blockers.some((item) => item.includes("Authoritative quotation issuance")));
+  assert.ok(result.blockers.every((item) => !item.includes("minor-unit allocation policy")));
 });
 
 test("missing staging GeoMap calculation remains an explicit blocker", () => {
