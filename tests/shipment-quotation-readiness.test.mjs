@@ -245,13 +245,13 @@ test("approved pricing preview can pass preparation but never authorises quotati
   assert.ok(result.blockers.some((item) => item.includes("minor-unit allocation policy")));
 });
 
-test("missing DEC-048 pricing approval and trusted inputs remain explicit blockers", () => {
+test("missing staging GeoMap calculation remains an explicit blocker", () => {
   const result = evaluateShipmentQuotationPreflight({
     ...base,
     shipment: { ...base.shipment, serviceCode: "express" },
     pricingPreview: {
       status: "blocked",
-      blockers: ["No current approved DEC-048 terms are available."],
+      blockers: ["The staging transport charge has not been calculated from the exact Google Maps road route and current Admin pricing configuration."],
     },
   });
   assert.equal(result.checks.commercialAuthority, "blocked");
