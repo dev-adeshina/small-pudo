@@ -342,9 +342,9 @@ This section supersedes the inherited/main-version commercial pricing assumption
 
 **Active staging transport-charge formula:**
 
-`Transport charge = (GeoMap road distance in km × Admin-configured rate per km + collection PUDO fee + delivery PUDO fee) × 1.10`
+`Transport charge = (base road-distance charge + package-type additional road-distance charge + weight additional road-distance charge + applicable collection/delivery PUDO fees) × 1.10`
 
-The 10% applies to the complete subtotal, including both PUDO fees. Apply each PUDO fee only when that corresponding shipment endpoint is a PUDO.
+The 10% applies to the complete subtotal, including both PUDO fees. Base charge is road distance × base rate/km. Package charge is road distance × the configured document/parcel/box rate/km × quantity. Weight charge is road distance × total declared weight in kg × the configured weight rate/kg/km. Each PUDO fee applies only when its corresponding endpoint is a PUDO. Apply each PUDO fee only when that corresponding shipment endpoint is a PUDO.
 
 **Authority:** Admin is Finance for staging. Admin configures and publishes the rate and fees, reviews the server-calculated transport charge, and issues the quotation. There is no separate Finance role, independent Finance approval, or proposer/approver workflow for this staging price configuration.
 
