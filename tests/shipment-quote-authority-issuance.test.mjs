@@ -102,6 +102,41 @@ function quoteInput(snapshot = authoritySnapshot()) {
   };
 }
 
+test("server authority factory runs inside the quote write transaction against the locked shipment", async () => {
+  const { commands, shipment, revisions, events } = fixture();
+  let factoryContext;
+  const result = await commands.issueQuote({
+    actor: { type: "admin", id: "admin-1" },
+    idempotencyKey: "transactional-authority",
+    shipmentId: "s1",
+    quote: async context => {
+      factoryContext = context;
+      assert.equal(context.shipment, shipment);
+      assert.equal(context.issuedAt, issuedAt);
+      assert.ok(context.tx);
+      return quoteInput();
+    },
+  });
+  assert.ok(factoryContext);
+  assert.equal(result.status, "Quoted");
+  assert.equal(revisions.length, 1);
+  assert.equal(events.length, 1);
+});
+
+test("server authority factory cannot return an incomplete quote", async () => {
+  const { commands, revisions } = fixture();
+  await assert.rejects(
+    commands.issueQuote({
+      actor: { type: "admin", id: "admin-1" },
+      idempotencyKey: "incomplete-authority-factory",
+      shipmentId: "s1",
+      quote: async () => ({ currency: "NGN", totalMinor: 1 }),
+    }),
+    error => error.code === "QUOTE_AUTHORITY_SNAPSHOT_REQUIRED",
+  );
+  assert.equal(revisions.length, 0);
+});
+
 test("quote issuance fails closed without an immutable authority snapshot", async () => {
   const { commands } = fixture();
   await assert.rejects(
