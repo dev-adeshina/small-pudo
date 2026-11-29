@@ -168,7 +168,7 @@ export default function TransportPricingPage() {
                     const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Unable to create profile.");
                     const refreshed = await fetch("/api/admin/transport-pricing", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
                     const latest = await refreshed.json(); if (!refreshed.ok) throw new Error(latest.error ?? "Unable to reload profiles.");
-                    setProfiles(latest.profiles ?? []); setSelectedProfileId(data.profileId); setConfiguration(EMPTY); setPublishedConfiguration(null); setNewProfileName(""); setNotice("Pricing profile created. Configure and publish it before activation.");
+                    setProfiles(latest.profiles ?? []); setSelectedProfileId(data.profileId); const createdProfile = (latest.profiles ?? []).find((profile: Profile) => profile.profileId === data.profileId); setConfiguration({ ...EMPTY, ...(createdProfile?.configuration ?? {}) }); setPublishedConfiguration(null); setNewProfileName(""); setNotice("Pricing profile created. Configure and publish it before activation.");
                   } catch (e) { setError(e instanceof Error ? e.message : "Unable to create profile."); }
                 }}>Create profile</Button>
               </div>
