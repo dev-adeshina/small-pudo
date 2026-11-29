@@ -346,7 +346,7 @@ export default function AdminShipmentDetailPage() {
             {actionError && <div className="vl-admin-shipment-alert" role="alert">{actionError}</div>}
 
             <section className="vl-admin-shipment-action-bar">
-              <div><strong>Review status</strong><p>{shipment.status === "Submitted" ? "This shipment is awaiting its initial Admin review." : shipment.status === "Under Review" ? "Review is in progress. Completing review does not establish service eligibility; a separate M5.3 eligibility and approved-pricing gate must pass before a quotation can be issued." : "Review actions are controlled by the current shipment lifecycle state."}</p></div>
+              <div><strong>Review status</strong><p>{shipment.status === "Submitted" ? "This shipment is awaiting its initial Admin review." : shipment.status === "Under Review" ? "Review is in progress. Completing review does not establish service eligibility; separate DEC-047 eligibility and staging transport-pricing checks must pass before a quotation can be issued." : "Review actions are controlled by the current shipment lifecycle state."}</p></div>
               {shipment.status === "Submitted" && <Button onClick={() => void startReview()} loading={startingReview}>Start shipment review</Button>}
               {shipment.status === "Under Review" && <StatusBadge label="In review" tone="warning" />}
             </section>
@@ -451,7 +451,7 @@ export default function AdminShipmentDetailPage() {
                 {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
               </div> : null}
               {shipment.quotationPreflight?.pricing ? <div className="vl-admin-shipment-parcel">
-                <strong>Approved pricing preparation — preview only</strong>
+                <strong>Staging quotation issuance checks</strong>
                 <p>Status: {readable(text(shipment.quotationPreflight.pricing.status, "blocked"))}</p>
                 {shipment.quotationPreflight.pricing.status === "ready_for_commercial_review" ? <>
                   <p>Pricing version: {text(shipment.quotationPreflight.pricing.pricingDefinitionId)} / {text(shipment.quotationPreflight.pricing.pricingVersionId)} (v{text(shipment.quotationPreflight.pricing.pricingVersionNumber)})</p>
@@ -484,7 +484,7 @@ export default function AdminShipmentDetailPage() {
                 {Array.isArray(shipment.quotationPreflight.pricing.blockers) && shipment.quotationPreflight.pricing.blockers.length ? <ul>
                   {(shipment.quotationPreflight.pricing.blockers as string[]).map((blocker, index) => <li key={index}>{blocker}</li>)}
                 </ul> : null}
-                <p className="vl-admin-shipment-muted">This is a non-authoritative preparation preview, not an issued customer quote. No payment amount or customer commitment is created here.</p>
+                <p className="vl-admin-shipment-muted">The legacy expression-pricing preview is disabled for staging. A customer quote is not issued until the GeoMap transport charge is bound to an approved currency and payment minor-unit contract.</p>
               </div> : null}
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
