@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createQuoteCommands } from "../lib/shipment/quote-commands.mjs";
 import { createQuoteAuthoritySnapshot } from "../lib/shipment/quote-authority-snapshot.mjs";
 
-function fixture({ status = "Submitted", customerId = "customer-1", currentQuote = null, now = "2026-11-27T10:00:00.000Z" } = {}) {
+function fixture({ status = "Under Review", customerId = "customer-1", currentQuote = null, now = "2026-11-27T10:00:00.000Z" } = {}) {
   const state = {
     shipment: { shipmentId: "shipment-1", customerId, status, quoteId: currentQuote ? "quote-1" : null, serviceCode: "express", origin: { type: "pudo", pudoLocationId: "origin-1" }, destination: { type: "pudo", pudoLocationId: "destination-1" } },
     currentQuote,
