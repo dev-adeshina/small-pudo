@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
@@ -14,22 +14,31 @@ import { createQuoteCommands } from "@/lib/shipment/quote-commands.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
+
+function asRow(value: unknown): Row {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
+}
 type Context = { params: Promise<{ shipmentId: string }> };
 type PackageType = "document" | "parcel" | "box" | "other";
 
-function iso(value: any): string {
-  const date = value && typeof value.toDate === "function" ? value.toDate() : new Date(value);
+function iso(value: unknown): string {
+  const timestamp = asRow(value);
+  const date = typeof timestamp.toDate === "function"
+    ? (timestamp.toDate as () => Date)()
+    : new Date(value as string | number | Date);
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) throw new TypeError("An authoritative timestamp is missing or invalid.");
   return date.toISOString();
 }
-function actorId(value: any): string {
+function actorId(value: unknown): string {
   if (typeof value === "string" && value.trim()) return value.trim();
-  if (value && typeof value.id === "string" && value.id.trim()) return value.id.trim();
+  const actor = asRow(value);
+  if (typeof actor.id === "string" && actor.id.trim()) return actor.id.trim();
   throw new TypeError("An attributable authority actor is missing.");
 }
-function pudoId(value: any): string | null {
-  return value?.type === "pudo" && typeof value.pudoLocationId === "string" ? value.pudoLocationId : null;
+function pudoId(value: unknown): string | null {
+  const endpoint = asRow(value);
+  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string" ? endpoint.pudoLocationId : null;
 }
 function projectMatches(projectId: string) {
   return Boolean(process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID === projectId);
@@ -46,15 +55,17 @@ export async function POST(request: Request, context: Context) {
   const { shipmentId } = await context.params;
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(shipmentId)) return NextResponse.json({ error: "A valid shipment ID is required." }, { status: 400 });
 
-  let body: Row;
-  try { body = await request.json(); }
+  let parsedBody: unknown;
+  try { parsedBody = await request.json(); }
   catch { return NextResponse.json({ error: "A quotation preparation reference is required." }, { status: 400 }); }
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
+  const body = asRow(parsedBody);
+  if (parsedBody === null || typeof parsedBody !== "object" || Array.isArray(parsedBody) ||
       Object.keys(body).some(key => key !== "preparationId") ||
       typeof body.preparationId !== "string" || !/^[a-f0-9]{64}$/.test(body.preparationId)) {
     return NextResponse.json({ error: "A valid immutable quotation preparation reference is required." }, { status: 400 });
   }
-  const idempotencyKey = request.headers.get("idempotency-key")?.trim() || `issue_quote_${body.preparationId}`;
+  const preparationId = body.preparationId as string;
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim() || `issue_quote_${preparationId}`;
   if (idempotencyKey.length > 160 || /[\r\n]/.test(idempotencyKey)) return NextResponse.json({ error: "The idempotency key is invalid." }, { status: 400 });
 
   try {
@@ -75,8 +86,8 @@ export async function POST(request: Request, context: Context) {
       actor: { type: "admin", id: authorization.uid },
       idempotencyKey,
       shipmentId,
-      quote: async ({ tx, shipment, issuedAt }: { tx: any; shipment: Row; issuedAt: string }) => {
-        const preparationRef = shipmentRef.collection("quotationPreparations").doc(body.preparationId);
+      quote: async ({ tx, shipment, issuedAt }: { tx: Transaction; shipment: Row; issuedAt: string }) => {
+        const preparationRef = shipmentRef.collection("quotationPreparations").doc(preparationId);
         const [preparationSnapshot, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSettingsSnapshot, parcelQuery] = await Promise.all([
           tx.get(preparationRef),
           tx.get(shipmentRef.collection("roadRouteSnapshots").orderBy("recordedAt", "desc").limit(1)),
@@ -87,7 +98,7 @@ export async function POST(request: Request, context: Context) {
           tx.get(root.collection("parcels").where("shipmentId", "==", shipmentId)),
         ]);
         if (!preparationSnapshot.exists) throw Object.assign(new Error("The quotation preparation was not found."), { code: "QUOTE_PREPARATION_NOT_FOUND" });
-        const preparation = preparationSnapshot.data() as Row;
+        const preparation = asRow(preparationSnapshot.data());
         if (preparation.shipmentId !== shipmentId || preparation.status !== "prepared_non_payable" || preparation.payable !== false) {
           throw Object.assign(new Error("This preparation is not eligible for issuance."), { code: "QUOTE_PREPARATION_INVALID" });
         }
@@ -96,16 +107,16 @@ export async function POST(request: Request, context: Context) {
         }
 
         const latestDecisionDoc = decisionQuery.docs[0];
-        const latestDecision = latestDecisionDoc?.data() as Row | undefined;
+        const latestDecision = latestDecisionDoc ? asRow(latestDecisionDoc.data()) : undefined;
         if (!latestDecisionDoc || latestDecision?.decision !== "review_completed") {
           throw Object.assign(new Error("The latest Admin review decision must still be review completed."), { code: "QUOTE_REVIEW_NOT_COMPLETE" });
         }
         const resolvedFlags = new Map<string, Row>();
-        resolutionQuery.docs.forEach((doc: any) => {
-          const value = doc.data() as Row;
+        resolutionQuery.docs.forEach(doc => {
+          const value = asRow(doc.data());
           if (typeof value.flagId === "string") resolvedFlags.set(value.flagId, { ...value, resolutionDocId: doc.id });
         });
-        const openFlags = flagQuery.docs.filter((doc: any) => !resolvedFlags.has(doc.id));
+        const openFlags = flagQuery.docs.filter(doc => !resolvedFlags.has(doc.id));
         if (openFlags.length) throw Object.assign(new Error("Resolve every shipment review flag before issuing a quote."), { code: "QUOTE_REVIEW_FLAGS_OPEN" });
 
         const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
@@ -126,9 +137,9 @@ export async function POST(request: Request, context: Context) {
 
         const routeDoc = routeQuery.docs[0];
         if (!routeDoc) throw Object.assign(new Error("A current provider-generated road-route snapshot is required."), { code: "QUOTE_ROUTE_MISSING" });
-        const routeRecord = routeDoc.data() as Row;
-        const route = routeRecord.route as Row;
-        const routePricing = routeRecord.pricing as Row;
+        const routeRecord = asRow(routeDoc.data());
+        const route = asRow(routeRecord.route);
+        const routePricing = asRow(routeRecord.pricing);
         if (!route || !routePricing || routeRecord.shipmentId !== shipmentId || route?.method !== "road_network" ||
             !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
             route.originEndpointRef !== "pudoLocations/" + originId ||
@@ -136,7 +147,7 @@ export async function POST(request: Request, context: Context) {
           throw Object.assign(new Error("The route snapshot does not match the exact shipment PUDO endpoints."), { code: "QUOTE_ROUTE_MISMATCH" });
         }
 
-        const settings = pricingSettingsSnapshot.data() ?? {};
+        const settings = asRow(pricingSettingsSnapshot.data());
         const activeProfileId = settings.activeProfileId;
         const legacy = typeof activeProfileId !== "string" || activeProfileId === "legacy-current";
         const pricingRef = legacy
@@ -144,7 +155,7 @@ export async function POST(request: Request, context: Context) {
           : db.collection("verilyftTransportPricingProfiles").doc(String(activeProfileId));
         const pricingSnapshot = await tx.get(pricingRef);
         if (!pricingSnapshot.exists) throw Object.assign(new Error("The active transport-pricing profile is unavailable."), { code: "QUOTE_PRICING_UNAVAILABLE" });
-        const currentPricing = pricingSnapshot.data() as Row;
+        const currentPricing = asRow(pricingSnapshot.data());
         const versionId = String(currentPricing.versionId ?? "");
         if (!versionId || routePricing.configurationVersionId !== versionId ||
             (routePricing.pricingProfileId && currentPricing.profileId && routePricing.pricingProfileId !== currentPricing.profileId)) {
@@ -155,7 +166,7 @@ export async function POST(request: Request, context: Context) {
           : db.collection("verilyftTransportPricingProfiles").doc(String(activeProfileId)).collection("versions").doc(versionId);
         const versionSnapshot = await tx.get(versionRef);
         if (!versionSnapshot.exists) throw Object.assign(new Error("The immutable published pricing version is missing."), { code: "QUOTE_PRICING_VERSION_MISSING" });
-        const version = versionSnapshot.data() as Row;
+        const version = asRow(versionSnapshot.data());
         for (const key of ["ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"]) {
           if (typeof currentPricing[key] !== "number" || currentPricing[key] !== version[key]) {
             throw Object.assign(new Error("The active profile differs from its immutable published pricing version."), { code: "QUOTE_PRICING_VERSION_MISMATCH" });
@@ -169,18 +180,18 @@ export async function POST(request: Request, context: Context) {
         const expectedProvider = currentRoutingProvider === "google_maps" ? "google_maps_routes_v2" : "openrouteservice_directions";
         if (route.provider !== expectedProvider) throw Object.assign(new Error("The route was calculated by a different provider than the currently selected provider."), { code: "QUOTE_ROUTE_PROVIDER_STALE" });
 
-        const originGeo = originPudoSnapshot.data()?.geo as Row | undefined;
-        const destinationGeo = destinationPudoSnapshot.data()?.geo as Row | undefined;
-        const routeOrigin = route.originCoordinates as Row | undefined;
-        const routeDestination = route.destinationCoordinates as Row | undefined;
+        const originGeo = asRow(originPudoSnapshot.data()?.geo);
+        const destinationGeo = asRow(destinationPudoSnapshot.data()?.geo);
+        const routeOrigin = asRow(route.originCoordinates);
+        const routeDestination = asRow(route.destinationCoordinates);
         if (!originGeo || !destinationGeo || !routeOrigin || !routeDestination ||
             originGeo.latitude !== routeOrigin.latitude || originGeo.longitude !== routeOrigin.longitude ||
             destinationGeo.latitude !== routeDestination.latitude || destinationGeo.longitude !== routeDestination.longitude) {
           throw Object.assign(new Error("A PUDO coordinate changed after route calculation. Recalculate the road route."), { code: "QUOTE_ROUTE_COORDINATES_STALE" });
         }
 
-        const packages = parcelQuery.docs.map((doc: any) => {
-          const parcel = doc.data() as Row;
+        const packages = parcelQuery.docs.map(doc => {
+          const parcel = asRow(doc.data());
           const packageType = parcel.packageType as PackageType;
           if (!["document", "parcel", "box", "other"].includes(packageType)) throw new TypeError("A supported package classification is required for every parcel.");
           const weight = Number(parcel.declaredWeight);
@@ -190,7 +201,7 @@ export async function POST(request: Request, context: Context) {
         });
         if (!packages.length) throw new TypeError("At least one classified, weighted parcel is required.");
         const charge = calculateTransportCharge({
-          roadRoute: route,
+          roadRoute: route as Parameters<typeof calculateTransportCharge>[0]["roadRoute"],
           packages,
           configuration: {
             ratePerKm: Number(currentPricing.ratePerKm),
@@ -207,10 +218,10 @@ export async function POST(request: Request, context: Context) {
         if (!sameCharge(routePricing, charge)) throw Object.assign(new Error("The route's saved calculation does not match the current pricing inputs. Recalculate the route."), { code: "QUOTE_CALCULATION_MISMATCH" });
 
         const money = createStagingPayableMoney(charge.total);
-        const preparedMoney = preparation.money as Row;
-        const preparedTransport = preparation.transport as Row;
-        const preparedEligibility = preparation.eligibility as Row;
-        const preparedReview = preparation.adminReview as Row;
+        const preparedMoney = asRow(preparation.money);
+        const preparedTransport = asRow(preparation.transport);
+        const preparedEligibility = asRow(preparation.eligibility);
+        const preparedReview = asRow(preparation.adminReview);
         const preparedEvidence = Array.isArray(preparedEligibility?.evidenceReferences) ? [...preparedEligibility.evidenceReferences].sort().join("|") : "";
         const currentEvidence = [...eligibility.evidenceReferences].sort().join("|");
         if (preparation.serviceCode !== shipment.serviceCode ||
