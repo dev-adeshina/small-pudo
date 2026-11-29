@@ -113,7 +113,7 @@ export async function POST(request: Request, context: Context) {
       }
       const weight = Number(parcel.declaredWeight);
       const weightKg = parcel.weightUnit === "g" ? weight / 1000 : weight;
-      return { packageType: parcel.packageType, weightKg, quantity: Number(parcel.quantity ?? 1) };
+      return { packageType, weightKg, quantity: Number(parcel.quantity ?? 1) };
     });
     const charge = calculateTransportCharge({
       roadRoute,
