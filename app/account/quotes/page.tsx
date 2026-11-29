@@ -16,17 +16,29 @@ import { StatusBadge } from "@/components/design-system/StatusBadge";
 
 type Quote = {
   quoteId: string; shipmentId: string; shipmentReference: string;
-  shipmentStatus: string; accepted: boolean;
+  shipmentStatus: string; serviceCode: string | null; accepted: boolean;
   revision: {
-    revisionId: string; revisionNumber: number; currency: string;
-    totalMinor: number; validUntil: string; issuedAt: string;
-    distanceKm: number; lineItems: Array<{ code: string; description: string; amountMinor: number }>;
+    revisionId: string; revisionNumber: number; currency: string; decimalPlaces: number | null;
+    totalMinor: number; validUntil: string; handoverDeadline: string | null; issuedAt: string;
+    distanceKm?: number; lineItems: Array<{ code: string; description: string; amountMinor: number }>;
   };
 };
 
-function money(amountMinor: number, currency: string) {
-  try { return new Intl.NumberFormat("en-NG", { style: "currency", currency }).format(amountMinor / 100); }
-  catch { return `${currency} ${(amountMinor / 100).toFixed(2)}`; }
+function money(amountMinor: number, currency: string, decimalPlaces: number | null) {
+  if (!Number.isSafeInteger(amountMinor) || decimalPlaces === null ||
+      !Number.isSafeInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 100) {
+    return `${currency} ${amountMinor} minor units`;
+  }
+  try {
+    const scale = 10 ** decimalPlaces;
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency", currency,
+      minimumFractionDigits: decimalPlaces,
+      maximumFractionDigits: decimalPlaces,
+    }).format(amountMinor / scale);
+  } catch {
+    return `${currency} ${amountMinor} minor units`;
+  }
 }
 function date(value: string) {
   const parsed = new Date(value);
@@ -99,7 +111,7 @@ export default function CustomerQuotesPage() {
       breadcrumbs={[{ label: "Customer", href: "/account" }, { label: "Quotations" }]}
       topbarContent={<div className="vl-workspace__account-actions"><span>{user.email}</span><Button variant="outline" size="sm" onClick={signOut}>Sign out</Button></div>}>
       <div className="customer-page"><div className="customer-shell shipment-shell">
-        <div className="shipment-heading"><span className="eyebrow">VERILYFT / COMMERCIAL QUOTATIONS</span><h1>Your shipment <em>quotations.</em></h1><p>Review the latest quotation issued for each submitted shipment. Acceptance is recorded against the exact current revision.</p></div>
+        <div className="shipment-heading"><span className="eyebrow">VERILYFT / COMMERCIAL QUOTATIONS</span><h1>Your shipment <em>quotations.</em></h1><p>Review the latest quotation issued for each submitted shipment. Quotes are valid for 30 minutes. If you need to negotiate, contact Admin through your agreed chat/support channel before expiry; acceptance is recorded against the exact current revision.</p></div>
         {error && <p className="customer-error" role="alert">{error}</p>}
         {notice && <p className="shipment-success" role="status">{notice}</p>}
         <section className="customer-panel">
@@ -110,10 +122,13 @@ export default function CustomerQuotesPage() {
               const accepted = quote.accepted || quote.shipmentStatus === "Awaiting Payment" || quote.shipmentStatus === "Confirmed";
               return <article className="shipment-draft-row" key={quote.quoteId}>
                 <div><span className="shipment-draft-status">{quote.shipmentReference} · Revision {quote.revision.revisionNumber}</span>
-                  <strong>{money(quote.revision.totalMinor, quote.revision.currency)} <StatusBadge label={accepted ? "Accepted" : expired ? "Expired" : "Awaiting decision"} tone={accepted ? "success" : expired ? "warning" : "neutral"}/></strong>
-                  <p>Issued {date(quote.revision.issuedAt)} · Valid until {date(quote.revision.validUntil)}</p>
-                  <p>Distance used for pricing: {quote.revision.distanceKm} km</p>
-                  <div>{quote.revision.lineItems?.map((line,index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, quote.revision.currency)}</p>)}</div>
+                  <strong>{money(quote.revision.totalMinor, quote.revision.currency, quote.revision.decimalPlaces)} <StatusBadge label={accepted ? "Accepted" : expired ? "Expired" : "Awaiting decision"} tone={accepted ? "success" : expired ? "warning" : "neutral"}/></strong>
+                  <p>Service requested: {quote.serviceCode ? quote.serviceCode.charAt(0).toUpperCase() + quote.serviceCode.slice(1) : "Not recorded"}</p>
+                  <p>Issued {date(quote.revision.issuedAt)} · Quote valid until {date(quote.revision.validUntil)}</p>
+                  <p>If you need to negotiate, contact Admin through your agreed chat/support channel before the quote expires. A chat message does not change the payable amount or automatically extend validity; Admin must issue a new revision after an agreed pricing change.</p>
+                  <p>Physical handover deadline: {quote.revision.handoverDeadline ? date(quote.revision.handoverDeadline) : "Not recorded"}</p>
+                  {typeof quote.revision.distanceKm === "number" && <p>Distance used for pricing: {quote.revision.distanceKm} km</p>}
+                  <div>{quote.revision.lineItems?.map((line,index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, quote.revision.currency, quote.revision.decimalPlaces)}</p>)}</div>
                   <small>Shipment status: {quote.shipmentStatus}</small>
                   {accepted && <p><CheckCircle2 size={15}/> Accepted quotation. Payment is the next step.</p>}
                   {!accepted && !expired && quote.shipmentStatus === "Quoted" && <Button size="sm" loading={busyId === quote.quoteId} onClick={() => void accept(quote)}>Accept quotation</Button>}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { authorizeStaffWorkspace } from "@/lib/server/staff-workspace-auth";
-import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createStagingShipmentServices } from "@/lib/server/staging-shipment-services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +19,8 @@ export async function POST(request: Request, context: { params: Promise<{ eviden
   const input = body as Record<string, unknown>;
   try {
     const { evidenceId } = await context.params;
-    const result = await commercialQuotationReadinessStore.reviewOperationalEvidence(
+    const { readinessStore } = createStagingShipmentServices();
+    const result = await readinessStore.reviewOperationalEvidence(
       auth.uid,
       evidenceId,
       input.decision as "approve" | "reject",

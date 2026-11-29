@@ -13,10 +13,9 @@ export const customerWorkspaceNavigation: WorkspaceNavigationItem[] = [
 
 export const adminWorkspaceNavigation: WorkspaceNavigationItem[] = [
   { label: "Dashboard", href: "/admin", section: "OVERVIEW" },
+  { label: "Shipment preparation", href: "/admin/shipments", section: "OPERATIONS" },
   { label: "Store orders", href: "/admin/orders", section: "STORE" },
   { label: "Products", href: "/admin/products", section: "STORE" },
   { label: "Categories", href: "/admin/categories", section: "STORE" },
-  { label: "Pricing definitions", href: "/admin/commercial-pricing-definitions", section: "COMMERCIAL" },
-  { label: "Operational costs", href: "/admin/operational-cost-definitions", section: "COMMERCIAL" },
-  { label: "Route distance evidence", href: "/admin/commercial-route-distance", section: "COMMERCIAL" },
+  { label: "Transport pricing", href: "/admin/transport-pricing", section: "COMMERCIAL" },
 ];

@@ -16,6 +16,9 @@ export async function GET(request: Request) {
 
   try {
     const runtime = createShipmentFirestoreRuntime();
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+      return NextResponse.json({ error: "Customer authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    }
     const shipments = await runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments")
       .where("customerId", "==", customer.uid).limit(100).get();
     const quotes = await Promise.all(shipments.docs.map(async (shipment: { id: string; data(): Record<string, unknown> }) => {
@@ -29,18 +32,25 @@ export async function GET(request: Request) {
       const revision = await lineageRef.collection("revisions").doc(lineageData.currentRevisionId).get();
       if (!revision.exists) return null;
       const quoteRevision = revision.data()!;
+      if (quoteRevision.authoritySnapshot?.policy !== "verilyft-staging-quote" ||
+          quoteRevision.authoritySnapshot?.money?.policyId !== "verilyft-staging-ngn") return null;
       return {
         quoteId: data.quoteId,
         shipmentId: shipment.id,
         shipmentReference: data.shipmentReference,
         shipmentStatus: data.status,
+        serviceCode: typeof data.serviceCode === "string" ? data.serviceCode : null,
         accepted: data.acceptedQuoteRevisionId === revision.id,
         revision: {
           revisionId: revision.id,
           revisionNumber: quoteRevision.revisionNumber,
           currency: quoteRevision.currency,
+          decimalPlaces: Number.isSafeInteger(quoteRevision.authoritySnapshot?.money?.decimalPlaces)
+            ? quoteRevision.authoritySnapshot.money.decimalPlaces
+            : null,
           totalMinor: quoteRevision.totalMinor,
           validUntil: quoteRevision.validUntil,
+          handoverDeadline: quoteRevision.authoritySnapshot?.handoverDeadline ?? null,
           issuedAt: quoteRevision.issuedAt,
           distanceKm: quoteRevision.distanceKm,
           lineItems: quoteRevision.lineItems,

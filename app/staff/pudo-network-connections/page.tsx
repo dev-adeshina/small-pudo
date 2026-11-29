@@ -24,13 +24,6 @@ type OperationalConnection = {
   exclusionReasons: string[];
   originAvailability: string;
   destinationAvailability: string;
-  routeDistanceEvidence: {
-    evidenceId: string;
-    method: string | null;
-    distance: { value: number; unit: string } | null;
-    measuredOn: string | null;
-    source: string | null;
-  } | null;
   capacity: {
     originDeclaredLimits: { capabilityId: string; maximum: number; unit: string; basis: string }[];
     destinationDeclaredLimits: { capabilityId: string; maximum: number; unit: string; basis: string }[];
@@ -259,21 +252,19 @@ export default function PudoNetworkConnectionsPage() {
                   <th className="px-3 py-3">Directed connection</th>
                   <th className="px-3 py-3">Current eligibility</th>
                   <th className="px-3 py-3">Availability</th>
-                  <th className="px-3 py-3">Approved road distance</th>
+                  <th className="px-3 py-3">Transport distance</th>
                   <th className="px-3 py-3">Capacity evidence</th>
                 </tr></thead>
                 <tbody className="divide-y divide-gray-100">
                   {operationalConnections.map(item => <tr key={item.connectionId}>
                     <td className="px-3 py-3"><strong>{item.originName}</strong><span className="block text-xs text-gray-500">→ {item.destinationName}</span></td>
                     <td className="px-3 py-3">
-                      <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">{item.routeSelectionEligible ? "Route eligible now" : "Not eligible now"}</span>
+                      <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">{item.routeSelectionEligible ? "Operationally eligible now" : "Not eligible now"}</span>
                       {item.exclusionReasons.length > 0 && <ul className="mt-2 list-disc pl-4 text-xs text-gray-600">{item.exclusionReasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
                     </td>
                     <td className="px-3 py-3 text-xs">Origin: {statusLabel(item.originAvailability)}<span className="block">Destination: {statusLabel(item.destinationAvailability)}</span></td>
-                    <td className="px-3 py-3 text-xs">
-                      {item.routeDistanceEvidence
-                        ? <><strong>{item.routeDistanceEvidence.distance ? item.routeDistanceEvidence.distance.value + " " + item.routeDistanceEvidence.distance.unit : "Distance recorded"}</strong><span className="block">{item.routeDistanceEvidence.method ?? "—"} · measured {item.routeDistanceEvidence.measuredOn ?? "date unavailable"}</span><span className="block text-gray-500">{item.routeDistanceEvidence.source ?? ""}</span></>
-                        : "No currently valid approved road-route evidence"}
+                    <td className="px-3 py-3 text-xs text-gray-600">
+                      Calculated from the exact shipment endpoints using Google Maps when Admin prepares the transport charge. No static route distance is stored on this network relationship.
                     </td>
                     <td className="px-3 py-3 text-xs">
                       <strong>Declared limits only</strong>

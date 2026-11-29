@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createQuoteAuthoritySnapshot } from "../lib/shipment/quote-authority-snapshot.mjs";
+import { createQuoteRevisionContract } from "../lib/shipment/contracts.mjs";
+
+function validSnapshot(overrides = {}) {
+  const issuedAt = "2026-11-29T11:00:00.000Z";
+  return {
+    serviceCode: "express",
+    origin: { type: "pudo", pudoLocationId: "pudo-origin" },
+    destination: { type: "pudo", pudoLocationId: "pudo-destination" },
+    review: {
+      decisionId: "review-decision-1", decision: "review_completed", reviewedBy: "admin-reviewer",
+      reviewedAt: "2026-11-29T09:55:00.000Z", openFlagCount: 0, resolvedFlagReferences: [],
+    },
+    eligibility: {
+      decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
+      origin: { type: "pudo", pudoLocationId: "pudo-origin" },
+      destination: { type: "pudo", pudoLocationId: "pudo-destination" },
+      approvedBy: "operations-reviewer", approvedAt: "2026-11-29T10:00:00.000Z",
+      validUntil: "2026-12-01T10:00:00.000Z", evidenceReferences: ["eligibility/decision-1"],
+    },
+    pricing: {
+      profileId: "profile-1", profileName: "Express pricing", versionId: "pricing-version-4",
+      versionNumber: 4, routeProvider: "google_maps_routes_v2", routeSnapshotId: "route-1",
+      routeSnapshotReference: "shipments/s1/roadRouteSnapshots/route-1",
+      publishedAt: "2026-11-29T10:06:00.000Z",
+      calculation: { distanceCharge: 1000, subtotal: 1000, tenPercent: 100, total: 1100 },
+    },
+    money: {
+      policyId: "verilyft-staging-ngn", policyVersion: 1, currency: "NGN",
+      decimalPlaces: 2, rounding: "half_up", majorUnitTotal: 1100,
+      totalMinor: 110000, minorUnitName: "kobo", minorUnitsPerMajor: 100,
+      paymentProvider: "paystack",
+    },
+    inputs: [{
+      key: "roadDistanceKm", source: "route.distance", value: 18.5, unit: "km",
+      provenanceReferences: ["shipments/s1/roadRouteSnapshots/route-1"],
+      recordedAt: "2026-11-29T10:30:00.000Z", recordedBy: "google_maps_routes_v2",
+    }],
+    issuedAt,
+    validUntil: "2026-11-29T11:30:00.000Z",
+    ...overrides,
+  };
+}
+
+test("staging quote authority freezes exact review, DEC-047, pricing, route and NGN money policy", () => {
+  const snapshot = createQuoteAuthoritySnapshot(validSnapshot());
+  assert.equal(snapshot.policy, "verilyft-staging-quote");
+  assert.equal(snapshot.eligibility.decisionId, "decision-1");
+  assert.equal(snapshot.pricing.versionId, "pricing-version-4");
+  assert.equal(snapshot.money.currency, "NGN");
+  assert.equal(snapshot.money.totalMinor, 110000);
+  assert.equal(snapshot.money.paymentProvider, "paystack");
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(snapshot.pricing), true);
+  assert.equal(Object.isFrozen(snapshot.money), true);
+  assert.equal(Object.isFrozen(snapshot.inputs[0]), true);
+});
+
+test("staging quote authority requires completed review and zero open flags", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    review: { ...validSnapshot().review, decision: "information_requested" },
+  })), /completed with zero open flags/);
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    review: { ...validSnapshot().review, openFlagCount: 1 },
+  })), /completed with zero open flags/);
+});
+
+test("staging quote authority requires exact positive DEC-047 endpoint eligibility", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    eligibility: { ...validSnapshot().eligibility, outcome: "pending" },
+  })), /positive DEC-047 decision/);
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    eligibility: { ...validSnapshot().eligibility, destination: { type: "pudo", pudoLocationId: "other" } },
+  })), /positive DEC-047 decision/);
+});
+
+test("staging quote authority blocks address endpoints until operational mapping exists", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    destination: { type: "address", city: "Lagos" },
+  })), /exact PUDO endpoint/);
+});
+
+test("staging quote authority rejects non-NGN or non-Paystack money policies", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    money: { ...validSnapshot().money, currency: "USD" },
+  })), /approved staging NGN\/Paystack/);
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    money: { ...validSnapshot().money, paymentProvider: "other" },
+  })), /approved staging NGN\/Paystack/);
+});
+
+test("staging quote authority requires exactly 30-minute validity", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    validUntil: "2026-11-29T11:31:00.000Z",
+  })), /exactly 30 minutes/);
+});
+
+test("staging quote authority requires trusted input provenance", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
+    inputs: [{ ...validSnapshot().inputs[0], provenanceReferences: [] }],
+  })), /at least one reference/);
+});
+
+test("quote revision contract preserves staging authority and exact integer kobo total", () => {
+  const authoritySnapshot = createQuoteAuthoritySnapshot(validSnapshot());
+  const revision = createQuoteRevisionContract({
+    revisionId: "revision-1", revisionNumber: 1, shipmentId: "shipment-1",
+    currency: "NGN",
+    lineItems: [{ code: "transport_total", description: "Total transport charge", amountMinor: 110000 }],
+    totalMinor: 110000, distanceKm: 18.5, pricingInputs: { roadDistanceKm: 18.5 },
+    pricingVersion: "pricing-version-4", authoritySnapshot,
+    issuedBy: { type: "admin", id: "admin-1" },
+    issuedAt: "2026-11-29T11:00:00.000Z", validUntil: "2026-11-29T11:30:00.000Z",
+  });
+  assert.equal(revision.authoritySnapshot.policy, "verilyft-staging-quote");
+  assert.equal(revision.authoritySnapshot.money.totalMinor, 110000);
+  assert.equal(revision.validUntil, "2026-11-29T11:30:00.000Z");
+});

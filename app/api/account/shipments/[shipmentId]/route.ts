@@ -59,16 +59,25 @@ export async function GET(request: Request, context: Context) {
         const revision = await lineageRef.collection("revisions").doc(revisionId).get();
         if (revision.exists) {
           const quote = revision.data()!;
+          if (quote.authoritySnapshot?.policy !== "verilyft-staging-quote" ||
+              quote.authoritySnapshot?.money?.policyId !== "verilyft-staging-ngn") {
+            currentQuote = null;
+          } else {
           currentQuote = {
             revisionId: revision.id,
             revisionNumber: quote.revisionNumber,
             currency: quote.currency,
+            decimalPlaces: Number.isSafeInteger(quote.authoritySnapshot?.money?.decimalPlaces)
+              ? quote.authoritySnapshot.money.decimalPlaces
+              : null,
             totalMinor: quote.totalMinor,
             lineItems: quote.lineItems,
             distanceKm: quote.distanceKm,
             issuedAt: quote.issuedAt,
             validUntil: quote.validUntil,
+            handoverDeadline: quote.authoritySnapshot?.handoverDeadline ?? null,
           };
+          }
         }
       }
     }
@@ -78,6 +87,7 @@ export async function GET(request: Request, context: Context) {
         shipmentId,
         shipmentReference: shipmentData.shipmentReference,
         serviceType: shipmentData.serviceType,
+        serviceCode: shipmentData.serviceCode ?? null,
         status: shipmentData.status,
         createdAt: shipmentData.createdAt,
         submittedAt: shipmentData.submittedAt,

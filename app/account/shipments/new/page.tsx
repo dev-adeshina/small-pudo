@@ -16,6 +16,12 @@ import { FeedbackState } from "@/components/design-system/FeedbackState";
 import NigerianLocationField from "../../../components/nigerian-location-field";
 
 type ServiceType = "pudo_to_pudo" | "door_to_pudo" | "pudo_to_door" | "door_to_door";
+type ServiceCode = "standard" | "express" | "scheduled";
+const SERVICE_LEVELS: Array<{ value: ServiceCode; label: string; description: string }> = [
+  { value: "standard", label: "Standard", description: "Regular delivery with a journey-specific estimated timeframe. The estimate is not a guarantee." },
+  { value: "express", label: "Express", description: "Priority delivery, with a shorter estimated timeframe than Standard for a comparable eligible journey." },
+  { value: "scheduled", label: "Scheduled", description: "Request delivery for an available date and time window. Options and the commitment require confirmation." },
+];
 type Address = {
   addressId: string; label: string; fullName: string; phone: string; email?: string;
   country: string; state: string; city: string; addressDescription: string;
@@ -49,6 +55,7 @@ export default function NewShipmentPage() {
   const [pudos, setPudos] = useState<Pudo[]>([]);
   const [loadingReferences, setLoadingReferences] = useState(true);
   const [serviceType, setServiceType] = useState<ServiceType>("pudo_to_pudo");
+  const [serviceCode, setServiceCode] = useState<ServiceCode | "">("");
   const [senderAddressId, setSenderAddressId] = useState("");
   const [recipientAddressId, setRecipientAddressId] = useState("");
   const [originPudoId, setOriginPudoId] = useState("");
@@ -144,6 +151,7 @@ export default function NewShipmentPage() {
         ? { type: "pudo", pudoLocationId: destinationPudoId }
         : recipientAddress ? { type: "address", country: recipientAddress.country, state: recipientAddress.state, city: recipientAddress.city, addressDescription: recipientAddress.addressDescription } : null;
       if (!origin || !destination) throw new Error("Choose a saved address or a PUDO location for both shipment endpoints.");
+      if (!serviceCode) throw new Error("Choose Standard, Express or Scheduled as your requested service level.");
       if (!itemType || !weightBand) throw new Error("Choose the item type and approximate weight range.");
       const token = await user.getIdToken();
       const response = await fetch("/api/account/shipments", {
@@ -155,11 +163,13 @@ export default function NewShipmentPage() {
         },
         body: JSON.stringify({
           serviceType,
+          serviceCode,
           sender: { fullName: senderName, phone: senderPhone, email: senderEmail || null },
           recipient: { fullName: recipientName, phone: recipientPhone, email: recipientEmail || null },
           origin,
           destination,
           parcels: [{
+            packageType: itemType === "Document" ? "document" : itemType === "Parcel" ? "parcel" : itemType === "Box or package" ? "box" : "other",
             description: `Item type: ${itemType}. Approximate weight range: ${weightBand}. ${description}`,
             quantity: Number(quantity), declaredWeight: Number(weight), weightUnit,
             measurements: { length: Number(length), width: Number(width), height: Number(height) },
@@ -199,12 +209,12 @@ export default function NewShipmentPage() {
         {error && <p className="customer-error" role="alert">{error}</p>}
         {submitted ? <section className="customer-panel shipment-confirmation">
           <div className="customer-panel-heading"><div><span className="section-label">SHIPMENT SUBMITTED</span><h2>Your shipment has been registered.</h2></div><CheckCircle2 size={24}/></div>
-          <p><strong>Shipment reference: {submitted.shipmentReference}</strong></p><p>Status: {submitted.status}</p>
-          <p>Your shipment is now available for Admin review and quotation. Payment is not yet due.</p>
+          <p><strong>Shipment reference: {submitted.shipmentReference}</strong></p><p>Status: {submitted.status}</p><p><strong>Requested service level:</strong> {SERVICE_LEVELS.find(level => level.value === serviceCode)?.label ?? "Not recorded"}</p>
+          <p>Your shipment is now available for Admin review. Your requested service level will be checked for availability; it is not yet confirmed. Payment is not yet due.</p>
           <div className="shipment-form-actions"><Link href="/account" className="customer-secondary-action">Return to dashboard</Link><Link href="/account/shipments" className="customer-secondary-action">Shipment workspace</Link></div>
         </section> : <form className="customer-panel shipment-form-panel shipment-booking-form" onSubmit={submit} aria-busy={submitting}>
           <section className="shipment-section shipment-service-section">
-            <div className="shipment-section-heading"><div><span className="section-label">01 / SERVICE</span><h2>Choose how your item moves</h2><p>Select the collection and delivery arrangement that works best.</p></div><Package size={23}/></div>
+            <div className="shipment-section-heading"><div><span className="section-label">01 / SERVICE</span><h2>Choose how your item moves</h2><p>Choose the endpoint arrangement, then request a delivery service level. Availability is checked separately.</p></div><Package size={23}/></div>
             <div className="shipment-service-grid" role="group" aria-label="Shipment service">
               {SERVICES.map((service, index) => (
                 <button type="button" key={service.value} className={`shipment-service-card${serviceType === service.value ? " is-selected" : ""}`}
@@ -217,6 +227,22 @@ export default function NewShipmentPage() {
                 </button>
               ))}
             </div>
+            <div className="shipment-section-heading" style={{ marginTop: "1.5rem" }}>
+              <div><span className="section-label">REQUESTED SERVICE LEVEL</span><h3>How quickly should we aim to deliver?</h3>
+                <p>This is your requested service, not a booking confirmation. We will verify availability and confirm the service and any applicable quotation separately.</p></div>
+            </div>
+            <div className="shipment-service-grid" role="group" aria-label="Requested service level">
+              {SERVICE_LEVELS.map((level) => (
+                <button type="button" key={level.value}
+                  className={`shipment-service-card${serviceCode === level.value ? " is-selected" : ""}`}
+                  aria-pressed={serviceCode === level.value}
+                  onClick={() => setServiceCode(level.value)}>
+                  <strong>{level.label}</strong><span>{level.description}</span>
+                  <i aria-hidden="true">{serviceCode === level.value ? "Requested" : "Request service"}</i>
+                </button>
+              ))}
+            </div>
+            {!serviceCode && <p className="shipment-inline-note">Select a requested service level to continue.</p>}
           </section>
 
           <section className="shipment-section">

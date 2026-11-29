@@ -51,15 +51,9 @@ function snapshotTime(value: unknown): string | null {
   return null;
 }
 
-type UsableRouteEvidence = {
-  evidenceId: string;
-  evidence: Record<string, unknown>;
-} | null;
-
-export function createPudoNetworkConnectionStore({ db, serverTimestamp, getUsableRouteEvidence }: {
+export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
   db: Firestore;
   serverTimestamp: () => FieldValue;
-  getUsableRouteEvidence: (originId: string, destinationId: string) => Promise<UsableRouteEvidence>;
 }) {
   const connections = db.collection("pudoNetworkConnections");
 
@@ -153,9 +147,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp, getUsabl
           };
         });
 
-        const routeEvidence = endpointState.originActive && endpointState.destinationActive
-          ? await getUsableRouteEvidence(originId, destinationId)
-          : null;
         const reasons: string[] = [];
         if (!endpointState.originActive) reasons.push("Origin is no longer active, Operations-approved or approved for parcel handover.");
         if (!endpointState.destinationActive) reasons.push("Destination is no longer active, Operations-approved or approved for physical custody acceptance.");
@@ -165,9 +156,8 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp, getUsabl
         if (endpointState.destinationAvailability !== "open_now") {
           reasons.push("Destination availability is " + endpointState.destinationAvailability + ".");
         }
-        if (!routeEvidence) reasons.push("No currently approved, valid operational road-route distance evidence exists for this direction.");
-
-        const distance = routeEvidence?.evidence.distance;
+        if (!endpointState.originCapacityConfigured) reasons.push("Origin PUDO has no current declared capacity configuration.");
+        if (!endpointState.destinationCapacityConfigured) reasons.push("Destination PUDO has no current declared capacity configuration.");
         return {
           connectionId: document.id,
           originLocationId: originId,
@@ -179,13 +169,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp, getUsabl
           exclusionReasons: reasons,
           originAvailability: endpointState.originAvailability,
           destinationAvailability: endpointState.destinationAvailability,
-          routeDistanceEvidence: routeEvidence ? {
-            evidenceId: routeEvidence.evidenceId,
-            method: routeEvidence.evidence.method ?? null,
-            distance: distance && typeof distance === "object" ? distance : null,
-            measuredOn: routeEvidence.evidence.measuredOn ?? null,
-            source: routeEvidence.evidence.source ?? null,
-          } : null,
           capacity: {
             originDeclaredLimits: endpointState.originCapacity,
             destinationDeclaredLimits: endpointState.destinationCapacity,

@@ -32,6 +32,9 @@ export async function POST(request: Request, context: Context) {
     const { quoteId } = await context.params;
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(quoteId)) return NextResponse.json({ error: "Quote not found." }, { status: 404 });
     const runtime = createShipmentFirestoreRuntime();
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+      return NextResponse.json({ error: "Customer authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    }
     const shipment = await runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(input.shipmentId).get();
     if (!shipment.exists || shipment.data()?.customerId !== customer.uid || shipment.data()?.quoteId !== quoteId) {
       return NextResponse.json({ error: "Quote not found." }, { status: 404 });

@@ -23,6 +23,10 @@ const baseShipment = {
 test("shipment contract enforces channel attribution and Submitted initial state", () => {
   assert.equal(createShipmentContract(baseShipment).status, "Submitted");
   assert.equal(createShipmentContract(baseShipment).measurementReviewStatus, "open");
+  for (const serviceCode of ["standard", "express", "scheduled"]) {
+    assert.equal(createShipmentContract({ ...baseShipment, serviceCode }).serviceCode, serviceCode);
+  }
+  assert.throws(() => createShipmentContract({ ...baseShipment, serviceCode: "same_day" }), /serviceCode has an unsupported value/);
   assert.throws(() => createShipmentContract({ ...baseShipment, status: "Draft" }), /status must begin at Submitted/);
   assert.throws(() => createShipmentContract({ ...baseShipment, origin: { type: "pudo", pudoLocationId: "p1" } }), /must match the door_to_pudo service endpoints/);
   assert.throws(() => createShipmentContract({ ...baseShipment, createdBy: { type: "pudo_partner", id: "p1" } }), /createdBy must be a customer/);
@@ -45,8 +49,12 @@ test("parcel contract validates positive declared dimensions and keeps intake me
     parcelReference: "P-1", description: "Box", declaredWeight: 2, measurements: { length: 10, width: 8, height: 5 },
     declaredValueMinor: 10000,
   });
+  assert.equal(parcel.packageType, "other");
   assert.equal(parcel.measurementReview.status, "open");
   assert.equal(parcel.intakeMeasurements, null);
+  const document = createParcelContract({ parcelReference: "P-2", packageType: "document", description: "Envelope", declaredWeight: 0.2, weightUnit: "kg", measurements: { length: 20, width: 15, height: 1 }, declaredValueMinor: 0 });
+  assert.equal(document.packageType, "document");
+  assert.throws(() => createParcelContract({ parcelReference: "P-3", packageType: "pallet", description: "Invalid", declaredWeight: 1, measurements: { length: 1, width: 1, height: 1 }, declaredValueMinor: 0 }), /packageType has an unsupported value/);
   assert.throws(() => createParcelContract({
     parcelReference: "P-2", description: "Box", declaredWeight: 2, measurements: { length: 0, width: 8, height: 5 }, declaredValueMinor: 0,
   }), /dimensions.length/);
@@ -60,6 +68,16 @@ test("quote revision requires increasing validity and reconciled integer minor-u
     issuedAt: "2026-11-27T10:00:00Z", validUntil: "2026-11-27T11:00:00Z",
   });
   assert.equal(quote.totalMinor, 60000);
+  assert.equal(quote.distanceKm, 620);
+
+  const nonDistanceQuote = createQuoteRevisionContract({
+    revisionId: "rev-no-distance", revisionNumber: 1, shipmentId: "s-no-distance", currency: "NGN",
+    lineItems: [{ code: "service", description: "Configured service charge", amountMinor: 1000 }],
+    totalMinor: 1000, pricingInputs: { parcelCount: 1 }, pricingVersion: "approved-version-1",
+    issuedBy: { type: "admin", id: "a1" },
+    issuedAt: "2026-11-27T10:00:00Z", validUntil: "2026-11-27T11:00:00Z",
+  });
+  assert.equal(Object.hasOwn(nonDistanceQuote, "distanceKm"), false);
   assert.throws(() => createQuoteRevisionContract({
     revisionId: "r", revisionNumber: 1, shipmentId: "s", lineItems: [{ code: "x", description: "X", amountMinor: 1 }],
     totalMinor: 2, distanceKm: 10, pricingInputs: { ratePerKmMinor: 100 }, pricingVersion: "v1", issuedBy: { type: "admin", id: "a" },

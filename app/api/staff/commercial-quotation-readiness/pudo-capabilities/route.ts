@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { authorizeStaffWorkspace } from "@/lib/server/staff-workspace-auth";
-import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createStagingShipmentServices } from "@/lib/server/staging-shipment-services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +16,8 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "A valid PUDO service capability request is required." }, { status: 400 });
   const input = body as Record<string, unknown>;
   try {
-    const result = await commercialQuotationReadinessStore.recordPudoServiceCapability({
+    const { readinessStore } = createStagingShipmentServices();
+    const result = await readinessStore.recordPudoServiceCapability({
       actorUid: auth.uid,
       locationId: input.locationId as string,
       serviceCode: input.serviceCode as "standard" | "express" | "scheduled",

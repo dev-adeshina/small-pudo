@@ -5,7 +5,6 @@ import {
   type CommercialRouteDistanceEvidence,
   type CommercialRouteDistanceMethod,
 } from "./commercial-route-distance-input-core.ts";
-import { calculateStraightLineDistance } from "./straight-line-distance.ts";
 
 interface Dependencies {
   db: Firestore;
@@ -228,53 +227,16 @@ export function createCommercialRouteDistanceStore({
       if (originOperationalPointRef === destinationOperationalPointRef) {
         throw new TypeError("Route origin and destination must be different.");
       }
-      if (!["straight_line", "manual", "road_network"].includes(method)) {
+      if (!["manual", "road_network"].includes(method)) {
         throw new TypeError("Unsupported route-distance measurement method.");
       }
 
-      let distance: { value: number; unit: string };
-      let source: string;
-      let coordinatesUsed: CommercialRouteDistanceEvidence["coordinatesUsed"];
-
-      if (method === "straight_line") {
-        if (input.distance !== undefined) {
-          throw new TypeError("Straight-line distance is calculated from the registered PUDO coordinates.");
-        }
-        const [origin, destination] = await db.runTransaction(async (transaction) => {
-          await requireProposePermission(actorUid, transaction);
-          const from = await readActiveLocation(transaction, originOperationalPointRef, "Origin");
-          const to = await readActiveLocation(transaction, destinationOperationalPointRef, "Destination");
-          return [from, to] as const;
-        });
-        const fromGeo = origin.geo as Record<string, unknown> | null;
-        const toGeo = destination.geo as Record<string, unknown> | null;
-        if (
-          !fromGeo || !toGeo ||
-          typeof fromGeo.latitude !== "number" || typeof fromGeo.longitude !== "number" ||
-          typeof toGeo.latitude !== "number" || typeof toGeo.longitude !== "number"
-        ) {
-          throw new Error("Both active PUDO locations must have registered coordinates to calculate straight-line distance.");
-        }
-        const calculated = calculateStraightLineDistance(
-          { latitude: fromGeo.latitude, longitude: fromGeo.longitude },
-          { latitude: toGeo.latitude, longitude: toGeo.longitude },
-        );
-        distance = { value: calculated.distanceMeters, unit: calculated.unit };
-        source = "WGS84 coordinates; Haversine calculation";
-        coordinatesUsed = {
-          origin: { latitude: fromGeo.latitude as number, longitude: fromGeo.longitude as number },
-          destination: { latitude: toGeo.latitude as number, longitude: toGeo.longitude as number },
-          coordinateReferenceSystem: "WGS84",
-          calculation: "Haversine",
-        };
-      } else {
-        assertManualDistance(input.distance);
-        assertSource(input.source);
-        assertMeasurementDate(input.measuredOn);
-        assertSupportingReference(input.supportingReference);
-        distance = { value: input.distance.value, unit: input.distance.unit };
-        source = input.source.trim();
-      }
+      const distance = input.distance!;
+      assertManualDistance(distance);
+      assertSource(input.source);
+      assertMeasurementDate(input.measuredOn);
+      assertSupportingReference(input.supportingReference);
+      const source = input.source.trim();
 
       const evidence: CommercialRouteDistanceEvidence = {
         schemaVersion: 1,
@@ -285,9 +247,8 @@ export function createCommercialRouteDistanceStore({
         recordedAt: new Date().toISOString(),
         recordedBy: actorUid,
         source,
-        ...(method === "straight_line" ? {} : { measuredOn: input.measuredOn }),
+        measuredOn: input.measuredOn,
         ...(input.supportingReference ? { supportingReference: input.supportingReference.trim() } : {}),
-        ...(coordinatesUsed ? { coordinatesUsed } : {}),
       };
       assertCommercialRouteDistanceEvidence(evidence);
 

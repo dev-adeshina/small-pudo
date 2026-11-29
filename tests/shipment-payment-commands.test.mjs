@@ -22,6 +22,10 @@ function fixture({
     quote: {
       revisionId: "revision-1", revisionNumber: 1, totalMinor: 50000,
       currency: "NGN", validUntil: "2026-11-27T11:00:00.000Z",
+      authoritySnapshot: {
+        policy: "verilyft-staging-quote",
+        money: { policyId: "verilyft-staging-ngn", currency: "NGN", paymentProvider: "paystack", minorUnitsPerMajor: 100 },
+      },
     },
     payments: new Map(),
     events: [],
@@ -223,4 +227,15 @@ test("failed or abandoned attempts cannot later confirm a booking through a stal
     providerReference: attempt.providerReference,
   }), error => error.code === "PAYMENT_STATE_INVALID");
   assert.equal(state.shipment.status, "Awaiting Payment");
+});
+
+
+test("legacy quote revisions cannot create staging Paystack payment attempts", async () => {
+  const { commands, state } = fixture();
+  state.quote.authoritySnapshot.policy = "legacy-commercial-terms";
+  await assert.rejects(commands.createPaymentAttempt({
+    actor: { type: "customer", id: "customer-1" },
+    idempotencyKey: "legacy-payment",
+    shipmentId: "shipment-1",
+  }), error => error.code === "PAYMENT_QUOTE_AUTHORITY_INVALID");
 });
