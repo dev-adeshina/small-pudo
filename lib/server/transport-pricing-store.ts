@@ -45,7 +45,9 @@ export function createTransportPricingStore(db: Firestore) {
     const snapshot = await profiles.doc(profileId).get();
     if (!snapshot.exists) throw new Error("The active transport pricing profile no longer exists.");
     const data = snapshot.data() ?? {};
-    return publicConfiguration(data, { profileId, profileName: String(data.name ?? "Unnamed profile") });
+    const configuration = publicConfiguration(data, { profileId, profileName: String(data.name ?? "Unnamed profile") });
+    if (!configuration) throw new Error("The active transport pricing profile has no published version.");
+    return configuration;
   }
 
   return {
@@ -81,7 +83,7 @@ export function createTransportPricingStore(db: Firestore) {
         const legacy = publicConfiguration(legacySnapshot.data() ?? {}, { profileId: "legacy-current", profileName: "Transport Pricing 1" });
         if (legacy) rows.unshift({
           profileId: "legacy-current", name: "Transport Pricing 1",
-          status: activeId ? "published" : "active", versionId: legacy.versionId,
+          status: activeId === "legacy-current" || !activeId ? "active" : "published", versionId: legacy.versionId,
           versionNumber: legacy.versionNumber, routingProvider: legacy.routingProvider,
           configuration: legacy, publishedAt: legacy.publishedAt, publishedBy: legacy.publishedBy,
         });
