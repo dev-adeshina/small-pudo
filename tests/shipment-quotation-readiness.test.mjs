@@ -257,3 +257,18 @@ test("missing DEC-048 pricing approval and trusted inputs remain explicit blocke
   assert.ok(result.blockers.some((item) => item.includes("DEC-048")));
   assert.equal(result.issuanceAllowed, false);
 });
+
+
+test("pricing preview cannot pass readiness without review, parcel and exact DEC-047 gates", () => {
+  const result = evaluateShipmentQuotationPreflight({
+    ...base,
+    shipment: { ...base.shipment, serviceCode: "standard" },
+    pricingPreview: {
+      status: "ready_for_commercial_review",
+      authority: "non_authoritative",
+      blockers: [],
+    },
+  });
+  assert.equal(result.checks.commercialAuthority, "blocked");
+  assert.equal(result.issuanceAllowed, false);
+});
