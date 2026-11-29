@@ -100,6 +100,11 @@ export async function GET(request: Request, context: RouteContext) {
     };
 
     const customerData = customerSnapshot?.exists ? customerSnapshot.data() ?? {} : {};
+    const resolutions = new Map<string, RecordValue>();
+    resolutionsSnapshot.docs.forEach((document: { data(): RecordValue }) => {
+      const record = document.data();
+      if (typeof record.flagId === "string") resolutions.set(record.flagId, record);
+    });
     const preflightFlags = flagsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
       ...document.data(),
       flagId: document.id,
@@ -114,11 +119,6 @@ export async function GET(request: Request, context: RouteContext) {
       reviewDecisions: decisionsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
         ...document.data(), decisionId: document.id,
       })),
-    });
-    const resolutions = new Map<string, RecordValue>();
-    resolutionsSnapshot.docs.forEach((document: { data(): RecordValue }) => {
-      const record = document.data();
-      if (typeof record.flagId === "string") resolutions.set(record.flagId, record);
     });
 
     return NextResponse.json({
