@@ -71,17 +71,18 @@ export async function POST(request: Request, context: Context) {
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const currentPricingRef = db.collection("verilyftTransportPricing").doc("current");
+    const pricingSettingsRef = db.collection("verilyftTransportPricingSettings").doc("current");
     const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
     const now = new Date();
 
     const result = await db.runTransaction(async (transaction) => {
-      const [shipmentSnapshot, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSnapshot, parcelQuery] = await Promise.all([
+      const [shipmentSnapshot, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSettingsSnapshot, parcelQuery] = await Promise.all([
         transaction.get(shipmentRef),
         transaction.get(shipmentRef.collection("roadRouteSnapshots").orderBy("recordedAt", "desc").limit(1)),
         transaction.get(shipmentRef.collection("reviewFlags")),
         transaction.get(shipmentRef.collection("reviewDecisions").orderBy("createdAt", "desc").limit(1)),
         transaction.get(shipmentRef.collection("reviewFlagResolutions")),
-        transaction.get(currentPricingRef),
+        transaction.get(pricingSettingsRef),
         transaction.get(root.collection("parcels").where("shipmentId", "==", shipmentId)),
       ]);
       if (!shipmentSnapshot.exists) throw Object.assign(new Error("Shipment not found."), { status: 404 });
@@ -122,6 +123,12 @@ export async function POST(request: Request, context: Context) {
         throw Object.assign(new Error("The saved provider-generated road route does not match the exact shipment endpoints."), { status: 409 });
       }
       if (!pricingSnapshot.exists || !pricing) throw Object.assign(new Error("A current Admin transport-pricing configuration is required."), { status: 409 });
+      const activeProfileId = pricingSettingsSnapshot.data()?.activeProfileId;
+      const pricingRef = typeof activeProfileId === "string" && activeProfileId !== "legacy-current"
+        ? db.collection("verilyftTransportPricingProfiles").doc(activeProfileId)
+        : currentPricingRef;
+      const pricingSnapshot = await transaction.get(pricingRef);
+      if (!pricingSnapshot.exists) throw Object.assign(new Error("The active Admin transport-pricing profile is unavailable."), { status: 409 });
       const currentPricing = pricingSnapshot.data() ?? {};
       const expectedRouteProvider = currentPricing.routingProvider === "google_maps" ? "google_maps_routes_v2" : "openrouteservice_directions";
       if (route.provider !== expectedRouteProvider) throw Object.assign(new Error("The saved route was calculated by a different provider than the current Admin routing selection. Recalculate the route."), { status: 409 });
