@@ -30,6 +30,10 @@ export interface ApprovedCommercialTerms {
   handoverWindowMinutes: number;
   approvedBy: string;
   approvedAt: unknown;
+  pricingApprovedBy: string;
+  pricingApprovedAt: unknown;
+  pricingPublishedBy: string;
+  pricingPublishedAt: unknown;
 }
 
 interface Dependencies {
@@ -1152,6 +1156,11 @@ export function createCommercialQuotationReadinessStore({
       const workflowRef = definition.ref.collection("versions").doc(data.pricingVersionId).collection("approval").doc("workflow");
       const workflow = transaction ? await transaction.get(workflowRef) : await workflowRef.get();
       if (!workflow.exists || workflow.data()?.state !== "approved") return null;
+      const workflowData = workflow.data()!;
+      if (typeof lineage.approvedBy !== "string" || !lineage.approvedBy || !lineage.approvedAt ||
+        typeof lineage.publishedBy !== "string" || !lineage.publishedBy || !lineage.publishedAt ||
+        typeof workflowData.approverUid !== "string" || !workflowData.approverUid ||
+        workflowData.approverUid !== lineage.approvedBy) return null;
       const versionRef = definition.ref.collection("versions").doc(data.pricingVersionId);
       const version = transaction ? await transaction.get(versionRef) : await versionRef.get();
       if (!version.exists || version.data()?.serviceCode !== serviceCode ||
@@ -1168,6 +1177,10 @@ export function createCommercialQuotationReadinessStore({
           ),
         ),
         approvedVersion: data.pricingVersionId,
+        pricingApprovedBy: lineage.approvedBy,
+        pricingApprovedAt: lineage.approvedAt,
+        pricingPublishedBy: lineage.publishedBy,
+        pricingPublishedAt: lineage.publishedAt,
       } as ApprovedCommercialTerms;
     },
   };
