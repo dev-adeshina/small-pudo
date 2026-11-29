@@ -16,7 +16,7 @@ test("preflight blocks issuance even when Admin review is complete and parcel sc
   assert.equal(result.checks.parcelScope, "passed");
   assert.equal(result.checks.serviceLevel, "blocked");
   assert.ok(result.blockers.some((item) => item.includes("service level")));
-  assert.ok(result.blockers.some((item) => item.includes("DEC-048")));
+  assert.ok(result.blockers.some((item) => item.includes("staging transport charge")));
   assert.ok(result.blockers.some((item) => item.includes("DEC-047")));
 });
 
@@ -32,16 +32,16 @@ test("latest review decision takes precedence over an earlier completed decision
   assert.ok(result.blockers.some((item) => item.includes("review-completed")));
 });
 
-test("unresolved review flags and multi-parcel shipments remain blocked", () => {
+test("unresolved review flags block preparation while multiple parcels are permitted", () => {
   const result = evaluateShipmentQuotationPreflight({
     ...base,
     parcels: [{ parcelId: "one" }, { parcelId: "two" }],
     reviewFlags: [{ flagId: "flag_1", status: "open" }],
   });
   assert.equal(result.openReviewFlagCount, 1);
-  assert.equal(result.checks.parcelScope, "blocked");
+  assert.equal(result.checks.parcelScope, "passed");
   assert.ok(result.blockers.some((item) => item.includes("unresolved")));
-  assert.ok(result.blockers.some((item) => item.includes("exactly one parcel")));
+  assert.equal(result.blockers.some((item) => item.includes("parcel")), false);
 });
 
 test("resolved flags and one explicit service level pass only their local checks", () => {
@@ -186,7 +186,7 @@ test("quotation preflight requires a positive DEC-047 decision for the exact req
   assert.equal(passedEligibility.checks.eligibility, "passed");
   assert.equal(passedEligibility.eligibility.status, "passed");
   assert.equal(passedEligibility.issuanceAllowed, false);
-  assert.ok(passedEligibility.blockers.some((item) => item.includes("DEC-048")));
+  assert.ok(passedEligibility.blockers.some((item) => item.includes("staging transport charge")));
 });
 
 test("conditional DEC-047 eligibility does not pass quotation preflight until conditions are satisfied", () => {
@@ -255,7 +255,7 @@ test("missing DEC-048 pricing approval and trusted inputs remain explicit blocke
     },
   });
   assert.equal(result.checks.commercialAuthority, "blocked");
-  assert.ok(result.blockers.some((item) => item.includes("DEC-048")));
+  assert.ok(result.blockers.some((item) => item.includes("staging transport charge")));
   assert.equal(result.issuanceAllowed, false);
 });
 
