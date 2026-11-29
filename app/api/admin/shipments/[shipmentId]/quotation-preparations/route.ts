@@ -12,6 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Row = Record<string, unknown>;
+type SupportedPackageType = "document" | "parcel" | "box" | "other";
 type Context = { params: Promise<{ shipmentId: string }> };
 
 function pudoId(value: unknown): string | null {
