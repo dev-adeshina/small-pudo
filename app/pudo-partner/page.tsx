@@ -225,7 +225,7 @@ export default function PudoPartnerDashboard() {
           eyebrow="PUDO station workspace"
           title={profile.businessName}
           description={`Welcome, ${profile.contactName}. Manage your station, shipment handling and operational activity from one place.`}
-          actions={<a className="vl-button vl-button--primary" href="#locations"><Plus size={16} /> Add location</a>}
+          actions={profile.accountStatus === "approved" ? <a className="vl-button vl-button--primary" href="#locations"><Plus size={16} /> Add location</a> : undefined}
         />
 
         {error && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Something needs attention" description={error} /></div>}
