@@ -35,7 +35,7 @@ function validSnapshot() {
       termsSnapshot: { policyVersion: "approved-record-reference" },
     },
     money: {
-      currency: "NGN", totalMinor: 100,
+      currency: "NGN", decimalPlaces: 2, totalMinor: 100,
       lineItems: [{ code: "service", description: "Approved service charge", amountMinor: 100 }],
       allocationPolicyId: "minor-unit-allocation-policy-1",
       allocationPolicyVersion: "v1",
@@ -141,6 +141,9 @@ test("quote authority snapshot requires an independently approved minor-unit all
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), money: { ...validSnapshot().money, allocationPolicyId: "" },
   }), /money.allocationPolicyId is required/);
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(), money: { ...validSnapshot().money, decimalPlaces: undefined },
+  }), /money.decimalPlaces must be a non-negative integer explicitly captured by the approved allocation record/);
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), money: { ...validSnapshot().money, approvedAt: "2026-11-29T12:00:00Z" },
   }), /must predate or coincide with quotation issuance/);
