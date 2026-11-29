@@ -214,7 +214,7 @@ export async function POST(request: Request, context: Context) {
           `verilyftShipmentData/v1/shipments/${shipmentId}/reviewFlagResolutions/${String(resolution.resolutionId ?? flagId)}`
         );
         const profileId = String(currentPricing.profileId ?? "legacy-current");
-        const profileName = String(currentPricing.profileName ?? "Transport Pricing 1");
+        const profileName = String(currentPricing.name ?? currentPricing.profileName ?? "Transport Pricing 1");
         const pricingPublishedAt = iso(version.publishedAt ?? version.createdAt ?? currentPricing.updatedAt);
         const routeSnapshotReference = `verilyftShipmentData/v1/shipments/${shipmentId}/roadRouteSnapshots/${routeDoc.id}`;
         const eligibilityOrigin = { type: "pudo", pudoLocationId: originId };
