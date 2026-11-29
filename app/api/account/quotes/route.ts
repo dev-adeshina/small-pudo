@@ -32,6 +32,8 @@ export async function GET(request: Request) {
       const revision = await lineageRef.collection("revisions").doc(lineageData.currentRevisionId).get();
       if (!revision.exists) return null;
       const quoteRevision = revision.data()!;
+      if (quoteRevision.authoritySnapshot?.policy !== "verilyft-staging-quote" ||
+          quoteRevision.authoritySnapshot?.money?.policyId !== "verilyft-staging-ngn") return null;
       return {
         quoteId: data.quoteId,
         shipmentId: shipment.id,
