@@ -145,3 +145,24 @@ The canonical customer shipment workflow now captures the DEC-046 service catalo
 - Existing legacy/Admin-assisted records without a service code remain readable; new customer-portal submissions require an explicit valid service code.
 
 This is request capture only. It does not activate any of the twelve service/endpoint combinations, produce delivery estimates, reserve scheduled capacity, price a shipment, issue a quote, or confirm a booking.
+
+
+## 10. DEC-047 exact shipment eligibility preflight — implementation progress
+
+The canonical Admin shipment detail preflight now maps the persisted shipment into the existing DEC-047 readiness authority using all three dimensions:
+
+- Requested service level: Standard, Express or Scheduled.
+- Origin endpoint type and, for PUDO origins, the exact PUDO location ID.
+- Destination endpoint type and, for PUDO destinations, the exact PUDO location ID.
+
+The mapping covers all four canonical shipment endpoint combinations: PUDO-to-PUDO, Door-to-PUDO, PUDO-to-Door and Door-to-Door. It rejects missing service levels, endpoint-type mismatches and missing PUDO identifiers rather than guessing.
+
+The Admin API calls the existing server-side `evaluateEligibility()` authority and surfaces its current outcome, reason, decision reference and evidence references in the read-only quotation preflight. The preflight treats only an exact positive `eligible` outcome as passed. Pending, not eligible, revoked, expired or otherwise invalid evidence remains blocked. Conditional eligibility is also blocked from quotation until its conditions are separately satisfied.
+
+Address-based endpoint combinations remain pending until authoritative address-to-operational-point mapping is implemented. This is fail-closed and does not mean Door-to-Door must use a PUDO; it means the authoritative mapping required by the current DEC-047 policy has not yet been supplied.
+
+**Route-evidence policy remains unresolved and unchanged.** The existing readiness authority currently requires a reviewed road-route evidence pair for positive PUDO-to-PUDO eligibility. The previously recorded owner instruction says route-evidence approval is not a quotation prerequisite because Admin manually arranges transportation. This implementation deliberately does not bypass or weaken that existing control. The conflict must be reconciled against the governing decision before any policy change.
+
+This is a read-only eligibility integration. It does not create or approve DEC-047 decisions, activate any of the twelve service/endpoint combinations, change operational evidence, calculate prices, bind commercial terms or issue quotes. Approved pricing and DEC-048 terms remain separate issuance gates.
+
+Focused tests now cover all four endpoint mappings, exact PUDO identity preservation, missing/mismatched endpoints, positive and pending eligibility, and conditional eligibility remaining blocked. Owner-run local tests, lint, build and staging browser verification are required after pulling the implementation.
