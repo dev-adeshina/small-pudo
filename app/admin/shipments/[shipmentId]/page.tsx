@@ -23,6 +23,7 @@ type ShipmentDetail = RecordValue & {
   shipmentReference?: string;
   status?: string;
   serviceType?: string;
+  serviceCode?: string;
   submittedAt?: string | null;
   sender?: RecordValue;
   recipient?: RecordValue;
@@ -359,7 +360,7 @@ export default function AdminShipmentDetailPage() {
               </p>
               <div className="vl-admin-shipment-two-col">
                 <div><span>SHIPMENT SERVICE</span><strong>{readable(shipment.quotationPreflight?.serviceType ?? shipment.serviceType)}</strong></div>
-                <div><span>COMMERCIAL SERVICE LEVEL</span><strong>{readable(shipment.quotationPreflight?.serviceLevel ?? "not recorded")}</strong></div>
+                <div><span>REQUESTED SERVICE LEVEL</span><strong>{readable(shipment.serviceCode ?? shipment.quotationPreflight?.serviceLevel ?? "not recorded")}</strong></div>
                 <div><span>PARCEL COUNT</span><strong>{text(shipment.quotationPreflight?.parcelCount, "—")}</strong></div>
                 <div><span>OPEN REVIEW FLAGS</span><strong>{text(shipment.quotationPreflight?.openReviewFlagCount, "—")}</strong></div>
               </div>
@@ -367,7 +368,7 @@ export default function AdminShipmentDetailPage() {
                 <h3>Outstanding prerequisites</h3>
                 <ul>{shipment.quotationPreflight.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>
               </> : <p className="vl-admin-shipment-muted">No preflight blockers were reported.</p>}
-              <p className="vl-admin-shipment-muted">This preflight is not a DEC-047 decision, pricing calculation or quote authorisation. It does not permit manual amount entry or quote issuance.</p>
+              <p className="vl-admin-shipment-muted">The service level above is the customer\u2019s request only. It is not an availability decision or confirmation. This preflight is not a DEC-047 decision, pricing calculation or quote authorisation.</p>
             </section>
 
             <div className="vl-admin-shipment-detail-grid">
