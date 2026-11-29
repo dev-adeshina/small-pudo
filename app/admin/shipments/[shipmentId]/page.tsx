@@ -511,7 +511,7 @@ export default function AdminShipmentDetailPage() {
                     <p>Road distance: {text(transport.routeDistanceKm)} km</p>
                     <p>Transport charge calculation: {text(transport.total)}</p>
                     <p>Pricing profile: {text(transport.pricingProfileName)} · Version: {text(transport.pricingConfigurationVersionId)}</p>
-                    <p>Currency/minor-unit conversion: {readable(moneyRecord.conversionStatus)}</p>
+                    <p>Payable calculation: {money(moneyRecord.totalMinor, moneyRecord.currency, moneyRecord.decimalPlaces)} · {readable(moneyRecord.conversionStatus)}</p>
                     {Array.isArray(preparation.blockers) ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : null}
                     <small>Preparation ID: {text(preparation.preparationId)}</small>
                   </article>;
@@ -520,7 +520,7 @@ export default function AdminShipmentDetailPage() {
               <div className="vl-admin-shipment-parcel">
                 <strong>Payable quotation status</strong>
                 <p>The transport charge is calculated from the active named Admin pricing profile and the selected road-routing provider. The saved route snapshot and pricing version remain immutable.</p>
-                <p>A customer quote cannot be issued until the staging currency, decimal precision and payment-provider minor-unit conversion are explicitly approved. No legacy pricing definition or separate Finance approval is used here.</p>
+                <p>Staging money policy: NGN, 2 decimal places, half-up on the final transport total, then 100 kobo per naira. The remaining gate is canonical quote issuance from the verified shipment authority. No legacy pricing definition or separate Finance approval is used here.</p>
               </div>
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
