@@ -125,7 +125,8 @@ export async function POST(request: Request, context: Context) {
       const currentPricing = pricingSnapshot.data() ?? {};
       const expectedRouteProvider = currentPricing.routingProvider === "google_maps" ? "google_maps_routes_v2" : "openrouteservice_directions";
       if (route.provider !== expectedRouteProvider) throw Object.assign(new Error("The saved route was calculated by a different provider than the current Admin routing selection. Recalculate the route."), { status: 409 });
-      if (typeof currentPricing.versionId !== "string" || pricing.configurationVersionId !== currentPricing.versionId) {
+      if (typeof currentPricing.versionId !== "string" || pricing.configurationVersionId !== currentPricing.versionId ||
+          (pricing.pricingProfileId && currentPricing.profileId && pricing.pricingProfileId !== currentPricing.profileId)) {
         throw Object.assign(new Error("Transport pricing changed after the saved route calculation. Recalculate the route using the current Admin pricing configuration."), { status: 409 });
       }
       const pricingVersionSnapshot = await transaction.get(currentPricingRef.collection("versions").doc(currentPricing.versionId));
@@ -234,6 +235,8 @@ export async function POST(request: Request, context: Context) {
           routeSnapshotId: routeDoc.id,
           routeSnapshotReference: `verilyftShipmentData/v1/shipments/${shipmentId}/roadRouteSnapshots/${routeDoc.id}`,
           routeProvider: route.provider,
+          pricingProfileId: currentPricing.profileId ?? "legacy-current",
+          pricingProfileName: currentPricing.profileName ?? "Transport Pricing 1",
           routeDistanceMeters: route.distanceMeters,
           routeDistanceKm: charge.roadDistanceKm,
           pricingConfigurationVersionId: currentPricing.versionId,
