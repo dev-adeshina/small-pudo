@@ -115,8 +115,10 @@ export default function TransportPricingPage() {
       });
       const latest = await refreshed.json();
       if (!refreshed.ok) throw new Error(latest.error ?? "Pricing was saved but could not be reloaded.");
-      if (latest.configuration) { const loaded = { ...EMPTY, ...latest.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); }
       setProfiles(latest.profiles ?? []);
+      const selectedProfile = (latest.profiles ?? []).find((profile: Profile) => profile.profileId === selectedProfileId);
+      if (selectedProfile?.configuration) setConfiguration({ ...EMPTY, ...selectedProfile.configuration });
+      if (latest.configuration) setPublishedConfiguration({ ...EMPTY, ...latest.configuration });
       setNotice("Transport pricing published successfully.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to publish transport pricing.");
@@ -256,7 +258,7 @@ export default function TransportPricingPage() {
                 <p className="mt-1">Every shipment pays the base road-distance charge. Each document, parcel or box also adds its configured package rate per kilometre, multiplied by its quantity. Total declared kilograms add the separate kg/km charge. “Other” items use the base and weight rates only.</p>
               </div>
 
-              <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500">Publishing creates an immutable version for this profile. Activate it separately to use it for new calculations.</p><Button type="submit" loading={saving} disabled={!selectedProfileId || selectedProfileId === "legacy-current"}>{publishedConfiguration ? "Publish new version" : "Publish profile"}</Button></div>
+              <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500">Save edits as a draft, then publish an immutable version. Activate it separately to use it for new calculations.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!selectedProfileId || selectedProfileId === "legacy-current" || saving} onClick={async () => { setSaving(true); setError(""); setNotice(""); try { const response = await fetch("/api/admin/transport-pricing", { method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_draft", profileId: selectedProfileId, configuration: { ...configuration, ratePerKm: Number(configuration.ratePerKm), documentRatePerKm: Number(configuration.documentRatePerKm), parcelRatePerKm: Number(configuration.parcelRatePerKm), boxRatePerKm: Number(configuration.boxRatePerKm), weightRatePerKgPerKm: Number(configuration.weightRatePerKgPerKm), collectionPudoFee: Number(configuration.collectionPudoFee), deliveryPudoFee: Number(configuration.deliveryPudoFee) } }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Unable to save draft."); const refreshed = await fetch("/api/admin/transport-pricing", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }); const latest = await refreshed.json(); if (!refreshed.ok) throw new Error(latest.error ?? "Unable to reload profiles."); setProfiles(latest.profiles ?? []); setNotice("Pricing draft saved. It is not active until published and activated."); } catch (e) { setError(e instanceof Error ? e.message : "Unable to save draft."); } finally { setSaving(false); } }}>Save draft</Button><Button type="submit" loading={saving} disabled={!selectedProfileId || selectedProfileId === "legacy-current"}>{publishedConfiguration ? "Publish new version" : "Publish profile"}</Button></div></div>
             </form>
             </div>
           </section>
