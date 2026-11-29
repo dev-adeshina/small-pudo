@@ -217,7 +217,8 @@ export default function AdminPudoPartnersPage() {
                       <td data-label="NIN">{partner.ninMasked || "Not submitted"}</td>
                       <td data-label="Profile"><StatusBadge label={readable(partner.profileCompletionStatus)} tone={partner.profileCompletionStatus === "complete" ? "success" : "warning"} /></td>
                       <td data-label="Identity submission"><StatusBadge label={readable(partner.identitySubmissionStatus)} tone={partner.identitySubmissionStatus === "submitted" ? "info" : "neutral"} /></td>
-                      
+                      <td data-label="Account status"><StatusBadge label={readable(partner.accountStatus)} tone={partner.accountStatus === "approved" ? "success" : partner.accountStatus === "suspended" || partner.accountStatus === "revoked" ? "danger" : "warning"} /></td>
+                      <td data-label="Report">{partner.reportStatus === "flagged" ? <StatusBadge label="Reported" tone="danger" /> : "—"}</td>
                       <td data-label="Registered">{formatDate(partner.createdAt)}</td>
                       <td data-label="Selfie">{partner.selfieSubmitted ? <Button size="sm" variant="secondary" leadingIcon={<Eye size={15} />} onClick={() => void viewSelfie(partner)}>View</Button> : "Not submitted"}</td>
                       <td data-label="Account actions"><PudoPartnerAccountActions partnerUid={partner.uid} accountStatus={partner.accountStatus} reportStatus={partner.reportStatus} onUpdated={() => admin && void loadPartners(admin, true)} /></td>
