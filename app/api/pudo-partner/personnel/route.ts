@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { pudoPersonnelStore } from "@/lib/server/pudo-personnel-store";
+import type { PudoPersonnelRole } from "@/lib/server/pudo-personnel-store-core";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
   try {
     const personnel = await pudoPersonnelStore.create(auth.uid, String(record.locationId ?? ""), {
       name: record.name as string,
-      role: record.role as string,
+      role: record.role as PudoPersonnelRole,
     });
     return response({ personnel }, 201);
   } catch (error) {
