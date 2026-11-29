@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Clock3, FileText, Package, RefreshCw } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock3, FileText, RefreshCw } from "lucide-react";
 
 import { auth } from "@/lib/firebase";
 import { verifyAdminAccess } from "@/lib/admin-auth";
