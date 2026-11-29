@@ -12,7 +12,7 @@ import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { LogOut } from "lucide-react";
 import { logoutAdmin } from "@/lib/auth";
 
-type Profile = { profileId: string; name: string; status: "active" | "published" | "draft"; versionId?: string | null; versionNumber?: number | null; configuration?: Configuration | null };
+type Profile = { profileId: string; name: string; status: "active" | "published" | "draft"; hasDraftChanges?: boolean; versionId?: string | null; versionNumber?: number | null; configuration?: Configuration | null };
 
 type Configuration = {
   routingProvider: "openrouteservice" | "google_maps";
@@ -176,7 +176,7 @@ export default function TransportPricingPage() {
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 {profiles.map(profile => <div key={profile.profileId} className="rounded-xl border border-slate-200 p-4">
-                  <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{profile.name}</p><p className="mt-1 text-xs uppercase tracking-wide text-slate-500">{profile.status}{profile.versionNumber ? " · v" + profile.versionNumber : " · not published"}</p></div>
+                  <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{profile.name}</p><p className="mt-1 text-xs uppercase tracking-wide text-slate-500">{profile.status}{profile.hasDraftChanges ? " · unpublished edits" : ""}{profile.versionNumber ? " · v" + profile.versionNumber : " · not published"}</p></div>
                     {profile.status === "active" ? <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Active</span> : <Button type="button" variant="secondary" size="sm" disabled={!profile.versionId} onClick={async () => {
                       try {
                         const response = await fetch("/api/admin/transport-pricing", { method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "activate", profileId: profile.profileId }) });
