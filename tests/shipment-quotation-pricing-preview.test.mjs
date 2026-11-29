@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  createQuotationPricingPreview,
+  roundApprovedPricingTotal,
+} from "../lib/shipment/quotation-pricing-preview.mjs";
+
+const terms = {
+  status: "approved",
+  serviceCode: "standard",
+  pricingDefinitionId: "definition_1",
+  pricingVersionId: "version_1",
+  pricingVersionNumber: 3,
+  approvedBy: "independent_owner",
+  currency: "NGN",
+  roundingMode: "half_up",
+  decimalPlaces: 2,
+  roundingStage: "total_only",
+  quoteValidityMinutes: 60,
+  handoverWindowMinutes: 30,
+};
+
+const evaluation = {
+  authority: "non_authoritative",
+  definitionId: "definition_1",
+  versionId: "version_1",
+  versionNumber: 3,
+  serviceCode: "standard",
+  components: [
+    { key: "base", label: "Base service", value: 1200.125, unit: "NGN" },
+    { key: "handling", label: "Handling", value: 300.125, unit: "NGN" },
+  ],
+  total: 1500.25,
+  unit: "NGN",
+};
+
+test("approved total-only rounding supports half-up, half-even, ceil and floor", () => {
+  assert.equal(roundApprovedPricingTotal(12.345, terms), 12.35);
+  assert.equal(roundApprovedPricingTotal(12.344, terms), 12.34);
+  assert.equal(roundApprovedPricingTotal(12.345, { ...terms, roundingMode: "half_even" }), 12.34);
+  assert.equal(roundApprovedPricingTotal(12.355, { ...terms, roundingMode: "half_even" }), 12.36);
+  assert.equal(roundApprovedPricingTotal(12.341, { ...terms, roundingMode: "ceil" }), 12.35);
+  assert.equal(roundApprovedPricingTotal(12.349, { ...terms, roundingMode: "floor" }), 12.34);
+});
+
+test("no-rounding terms reject a fractional total", () => {
+  assert.throws(
+    () => roundApprovedPricingTotal(12.5, { ...terms, roundingMode: "none", decimalPlaces: 0 }),
+    /prohibit rounding/i,
+  );
+  assert.equal(roundApprovedPricingTotal(12, { ...terms, roundingMode: "none", decimalPlaces: 0 }), 12);
+});
+
+test("pricing preview binds exact approved pricing version and DEC-048 terms without creating a quote", () => {
+  const preview = createQuotationPricingPreview({ serviceCode: "standard", terms, evaluation });
+  assert.equal(preview.status, "ready_for_commercial_review");
+  assert.equal(preview.authority, "non_authoritative");
+  assert.equal(preview.pricingDefinitionId, "definition_1");
+  assert.equal(preview.pricingVersionId, "version_1");
+  assert.equal(preview.roundedTotal, 1500.25);
+  assert.equal(preview.quoteValidityMinutes, 60);
+  assert.equal(preview.handoverWindowMinutes, 30);
+  assert.equal("totalMinor" in preview, false);
+  assert.equal("lineItems" in preview, false);
+});
+
+test("pricing preview rejects mismatched service, currency unit and unapproved terms", () => {
+  assert.throws(
+    () => createQuotationPricingPreview({ serviceCode: "express", terms, evaluation }),
+    /approved DEC-048 terms/i,
+  );
+  assert.throws(
+    () => createQuotationPricingPreview({
+      serviceCode: "standard",
+      terms,
+      evaluation: { ...evaluation, unit: "USD" },
+    }),
+    /match the approved currency/i,
+  );
+  assert.throws(
+    () => createQuotationPricingPreview({
+      serviceCode: "standard",
+      terms: { ...terms, status: "revoked" },
+      evaluation,
+    }),
+    /approved DEC-048 terms/i,
+  );
+});
+
+test("pricing preview rejects negative components and totals", () => {
+  assert.throws(
+    () => createQuotationPricingPreview({
+      serviceCode: "standard",
+      terms,
+      evaluation: { ...evaluation, total: -1 },
+    }),
+    /cannot be negative/i,
+  );
+  assert.throws(
+    () => createQuotationPricingPreview({
+      serviceCode: "standard",
+      terms,
+      evaluation: {
+        ...evaluation,
+        components: [{ ...evaluation.components[0], value: -1 }],
+      },
+    }),
+    /component cannot be negative/i,
+  );
+});
