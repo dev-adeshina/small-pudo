@@ -45,3 +45,16 @@ Partner profile completion captures:
 ## Verification
 
 Focused tests cover profile completion, the explicit unverified state, masked account projection, invalid NIN rejection and partner-owned selfie asset validation.
+
+
+## Admin-side partner visibility
+
+The Phase 6 partner-profile slice now includes a read-only Admin partner register:
+
+- `/admin/pudo-partners` is available inside the verified Admin workspace.
+- The list API is protected by the existing Admin authorization guard and reads server-managed partner account records.
+- The Admin projection includes business/contact details, legal name, masked NIN, profile completion, identity submission, identity verification and account status.
+- Raw NIN values and Cloudinary storage identifiers are never returned to the browser.
+- Selfies remain Cloudinary authenticated assets. An Admin-only endpoint validates the partner-owned asset and creates a signed private-download URL that expires after five minutes.
+- No identity verification, approval, rejection or partner activation action is provided. The verification status remains whatever the independent verification process has recorded; profile submission alone does not change it.
+- The Admin list is bounded to the 100 most recently registered partner accounts.
