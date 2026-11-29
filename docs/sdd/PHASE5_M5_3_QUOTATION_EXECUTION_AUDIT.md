@@ -86,7 +86,21 @@ The following technical work can proceed without inventing commercial values:
 
 No manual price override or placeholder rate is permitted.
 
-## 6. Completion criteria
+## 6. Safe M5.3 implementation progress
+
+The canonical Admin shipment detail now includes a read-only quotation preflight:
+
+- It checks that the shipment is in the review lifecycle, that the latest Admin review decision is `review_completed`, and that all Admin review flags are resolved.
+- It enforces the DEC-048 minimum-launch one-parcel scope.
+- It reports whether the canonical shipment carries a recognised Standard/Express/Scheduled service level.
+- It explicitly reports that approved pricing/terms and DEC-047 eligibility remain unbound/unverified.
+- It never calculates a price, creates a quote, or authorises issuance.
+
+**Important schema finding:** the current canonical M4 shipment contract and customer submission API persist the four endpoint service types (`pudo_to_pudo`, `door_to_pudo`, `pudo_to_door`, `door_to_door`) but do not capture the separate DEC-048 commercial service level (Standard, Express or Scheduled). The preflight therefore blocks rather than guessing a level or silently defaulting to Standard.
+
+Focused unit tests cover latest-review-decision precedence, unresolved flags, one-parcel scope, missing service level and the non-authoritative commercial/eligibility gates. These tests still require execution in the user's local worktree. The Firestore rules test suite separately requires a running Firestore emulator.
+
+## 7. Completion criteria
 
 M5.3 can be called complete only when all of the following are true:
 
