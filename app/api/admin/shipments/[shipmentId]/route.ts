@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,6 +100,21 @@ export async function GET(request: Request, context: RouteContext) {
     };
 
     const customerData = customerSnapshot?.exists ? customerSnapshot.data() ?? {} : {};
+    const preflightFlags = flagsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
+      ...document.data(),
+      flagId: document.id,
+      resolution: resolutions.get(document.id) ?? null,
+    }));
+    const quotationPreflight = evaluateShipmentQuotationPreflight({
+      shipment,
+      parcels: parcelSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
+        ...document.data(), parcelId: document.id,
+      })),
+      reviewFlags: preflightFlags,
+      reviewDecisions: decisionsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
+        ...document.data(), decisionId: document.id,
+      })),
+    });
     const resolutions = new Map<string, RecordValue>();
     resolutionsSnapshot.docs.forEach((document: { data(): RecordValue }) => {
       const record = document.data();
@@ -109,6 +125,7 @@ export async function GET(request: Request, context: RouteContext) {
       success: true,
       shipment: {
         ...shipment,
+        quotationPreflight,
         shipmentId,
         customer: {
           customerId: shipment.customerId ?? null,
