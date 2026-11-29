@@ -89,3 +89,19 @@ Partner approval is not PUDO location activation. Location review, location acti
 ## Verification
 
 Focused tests cover profile completion, the explicit unverified state, masked account projection, invalid NIN rejection, partner-owned selfie asset validation, pending account creation, pending profile completion, and the Admin approval gate for location applications. Emulator-dependent Firestore rules tests remain dependent on the user's configured emulator environment.
+
+## Personnel registration and activation dependency
+
+Partner personnel are location-scoped roster records, not partner accounts, Firebase Authentication users, or VeriLyft staff accounts.
+
+The partner may list, register, update, and deactivate personnel only when:
+- the partner account status is `approved`;
+- the selected PUDO location belongs to that partner;
+- the PUDO location lifecycle is `active`; and
+- the corresponding `pudoLocationActivations/{locationId}` record has status `active`.
+
+The partner UI reflects the activation state, but authorization is enforced independently by the personnel API and store. Mutating operations re-read partner approval, location ownership/lifecycle, and activation status inside their Firestore transaction. A pending, suspended, or deactivated location cannot be used to manage personnel.
+
+Operational roles are controlled values: `bike_rider`, `driver`, `parcel_handler`, `collection_personnel`, and `delivery_personnel`.
+
+Personnel create, update, and deactivate actions create location audit events. Roster records do not create login credentials or confer staff permissions. Worker identity verification and external NIN verification remain out of scope.
