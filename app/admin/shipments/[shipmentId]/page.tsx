@@ -156,6 +156,8 @@ export default function AdminShipmentDetailPage() {
   const [preparingQuotation, setPreparingQuotation] = useState(false);
   const [quotationPreparationError, setQuotationPreparationError] = useState("");
   const [quotationPreparations, setQuotationPreparations] = useState<RecordValue[]>([]);
+  const [issuingPreparationId, setIssuingPreparationId] = useState("");
+  const [quoteIssuanceError, setQuoteIssuanceError] = useState("");
 
   const loadShipment = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -264,6 +266,32 @@ export default function AdminShipmentDetailPage() {
       setQuotationPreparationError(cause instanceof Error ? cause.message : "Unable to prepare this quotation.");
     } finally {
       setPreparingQuotation(false);
+    }
+  }
+
+  async function issueCustomerQuote(preparationId: string) {
+    if (!admin || !shipment || issuingPreparationId) return;
+    setIssuingPreparationId(preparationId);
+    setQuoteIssuanceError("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/quotes`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": `issue-${preparationId}-${shipment.quote?.revisionId ?? "initial"}`,
+        },
+        body: JSON.stringify({ preparationId }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) throw new Error(typeof data?.error === "string" ? data.error : "Unable to issue the customer quotation.");
+      await loadShipment(admin, true);
+    } catch (cause) {
+      setQuoteIssuanceError(cause instanceof Error ? cause.message : "Unable to issue the customer quotation.");
+    } finally {
+      setIssuingPreparationId("");
     }
   }
 
@@ -502,6 +530,7 @@ export default function AdminShipmentDetailPage() {
                   Prepare non-payable quotation
                 </Button>
                 {quotationPreparationError ? <p role="alert">{quotationPreparationError}</p> : null}
+                {quoteIssuanceError ? <p role="alert">{quoteIssuanceError}</p> : null}
                 {quotationPreparations.map((preparation, index) => {
                   const transport = preparation.transport && typeof preparation.transport === "object" ? preparation.transport as RecordValue : {};
                   const moneyRecord = preparation.money && typeof preparation.money === "object" ? preparation.money as RecordValue : {};
@@ -514,13 +543,20 @@ export default function AdminShipmentDetailPage() {
                     <p>Payable calculation: {money(moneyRecord.totalMinor, moneyRecord.currency, moneyRecord.decimalPlaces)} · {readable(moneyRecord.conversionStatus)}</p>
                     {Array.isArray(preparation.blockers) ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : null}
                     <small>Preparation ID: {text(preparation.preparationId)}</small>
+                    <div className="mt-3">
+                      <Button type="button" size="sm" onClick={() => void issueCustomerQuote(String(preparation.preparationId))}
+                        loading={issuingPreparationId === String(preparation.preparationId)}
+                        disabled={!preparation.preparationId || shipment.status === "Awaiting Payment" || shipment.status === "Confirmed" || shipment.quotationPreflight?.checks?.eligibility !== "passed" || shipment.quotationPreflight?.checks?.review !== "passed"}>
+                        Issue customer quotation · 30 minutes
+                      </Button>
+                    </div>
                   </article>;
                 })}
               </div>
               <div className="vl-admin-shipment-parcel">
                 <strong>Payable quotation status</strong>
                 <p>The transport charge is calculated from the active named Admin pricing profile and the selected road-routing provider. The saved route snapshot and pricing version remain immutable.</p>
-                <p>Staging money policy: NGN, 2 decimal places, half-up on the final transport total, then 100 kobo per naira. The remaining gate is canonical quote issuance from the verified shipment authority. No legacy pricing definition or separate Finance approval is used here.</p>
+                <p>Staging money policy: NGN, 2 decimal places, half-up on the final transport total, then 100 kobo per naira. Customer quotations are valid for 30 minutes unless the customer begins a negotiation in chat; chat does not itself change the payable amount. Any agreed pricing change must be reflected in a newly published pricing version and a newly issued quote revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
               </div>
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
