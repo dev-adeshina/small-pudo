@@ -69,7 +69,7 @@ export async function GET(request: Request, context: RouteContext) {
     if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
 
     const shipment = shipmentSnapshot.data() ?? {};
-    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot, customerSnapshot, originPudoSnapshot, destinationPudoSnapshot] = await Promise.all([
+    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot, customerSnapshot, originPudoSnapshot, destinationPudoSnapshot, roadRouteSnapshotQuery] = await Promise.all([
       root.collection("parcels").where("shipmentId", "==", shipmentId).get(),
       shipmentRef.collection("events").orderBy("occurredAt", "asc").get(),
       shipmentRef.collection("documents").orderBy("generatedAt", "asc").get(),
@@ -81,6 +81,7 @@ export async function GET(request: Request, context: RouteContext) {
       typeof shipment.customerId === "string" ? shipmentRuntime.db.collection("users").doc(shipment.customerId).get() : Promise.resolve(null),
       pudoId(shipment.origin) ? shipmentRuntime.db.collection("pudoLocations").doc(pudoId(shipment.origin)!).get() : Promise.resolve(null),
       pudoId(shipment.destination) ? shipmentRuntime.db.collection("pudoLocations").doc(pudoId(shipment.destination)!).get() : Promise.resolve(null),
+      shipmentRef.collection("roadRouteSnapshots").orderBy("recordedAt", "desc").limit(5).get(),
     ]);
 
     let quote: RecordValue | null = null;
@@ -331,6 +332,7 @@ export async function GET(request: Request, context: RouteContext) {
         }),
         quote,
         payment: paymentSnapshot?.exists ? { ...paymentSnapshot.data(), paymentId: paymentSnapshot.id } : null,
+        roadRouteSnapshots: roadRouteSnapshotQuery.docs.map((document: { id: string; data(): RecordValue }) => ({ ...document.data(), snapshotId: document.id, createdAt: asIso(document.data().createdAt) })),
       },
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
