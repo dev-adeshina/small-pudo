@@ -71,7 +71,8 @@ function validateParcels(value: unknown) {
     const measurements = parcel.measurements;
     if (!measurements || typeof measurements !== "object" || Array.isArray(measurements)) throw new TypeError(`Parcel ${index + 1} dimensions are required.`);
     const dimensions = measurements as Record<string, unknown>;
-    if (!validText(parcel.description, 500) ||
+    if (!["document", "parcel", "box", "other"].includes(String(parcel.packageType)) ||
+        !validText(parcel.description, 500) ||
         typeof parcel.declaredWeight !== "number" || !Number.isFinite(parcel.declaredWeight) || parcel.declaredWeight <= 0 ||
         !["kg", "g"].includes(String(parcel.weightUnit)) ||
         !["cm", "in"].includes(String(parcel.measurementUnit)) ||
@@ -81,6 +82,7 @@ function validateParcels(value: unknown) {
       throw new TypeError(`Parcel ${index + 1} requires a description, positive weight and dimensions, and valid units.`);
     }
     return {
+      packageType: parcel.packageType,
       description: parcel.description.trim(),
       quantity: parcel.quantity ?? 1,
       declaredWeight: parcel.declaredWeight,
