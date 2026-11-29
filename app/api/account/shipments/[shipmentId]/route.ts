@@ -68,6 +68,7 @@ export async function GET(request: Request, context: Context) {
             distanceKm: quote.distanceKm,
             issuedAt: quote.issuedAt,
             validUntil: quote.validUntil,
+            handoverDeadline: quote.authoritySnapshot?.handoverDeadline ?? null,
           };
         }
       }
