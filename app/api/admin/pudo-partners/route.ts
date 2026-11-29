@@ -48,7 +48,8 @@ export async function GET(request: Request) {
         identityVerificationStatus: typeof data.identityVerificationStatus === "string"
           ? data.identityVerificationStatus
           : "not_started",
-        accountStatus: typeof data.accountStatus === "string" ? data.accountStatus : "unknown",
+        accountStatus: typeof data.accountStatus === "string" ? data.accountStatus : "pending",
+        reportStatus: data.reportStatus === "flagged" ? "flagged" : "clear",
         createdAt: timestamp(data.createdAt),
         profileCompletedAt: timestamp(data.profileCompletedAt),
       };
