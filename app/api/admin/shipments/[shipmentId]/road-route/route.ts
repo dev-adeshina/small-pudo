@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes.mjs";
-import { transportPricingStore } from "@/lib/server/transport-pricing-store";
+import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
 
 export const runtime = "nodejs";
@@ -92,7 +92,7 @@ export async function POST(request: Request, context: Context) {
 
     const originCoordinates = coordinate(originSnapshot.data()?.geo, "Origin");
     const destinationCoordinates = coordinate(destinationSnapshot.data()?.geo, "Destination");
-    const configuration = await transportPricingStore.getCurrent();
+    const configuration = await createTransportPricingStore(db).getCurrent();
     if (!configuration) {
       return NextResponse.json({ error: "Admin must publish the rate per kilometre and both PUDO fees before calculating a transport charge." }, { status: 409 });
     }
