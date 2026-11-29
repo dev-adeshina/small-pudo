@@ -161,7 +161,12 @@ export async function POST(request: Request, context: Context) {
             throw Object.assign(new Error("The active profile differs from its immutable published pricing version."), { code: "QUOTE_PRICING_VERSION_MISMATCH" });
           }
         }
-        const expectedProvider = currentPricing.routingProvider === "google_maps" ? "google_maps_routes_v2" : "openrouteservice_directions";
+        const currentRoutingProvider = currentPricing.routingProvider ?? "openrouteservice";
+        const versionRoutingProvider = version.routingProvider ?? "openrouteservice";
+        if (currentRoutingProvider !== versionRoutingProvider) {
+          throw Object.assign(new Error("The active routing provider differs from its immutable published pricing version."), { code: "QUOTE_PRICING_VERSION_MISMATCH" });
+        }
+        const expectedProvider = currentRoutingProvider === "google_maps" ? "google_maps_routes_v2" : "openrouteservice_directions";
         if (route.provider !== expectedProvider) throw Object.assign(new Error("The route was calculated by a different provider than the currently selected provider."), { code: "QUOTE_ROUTE_PROVIDER_STALE" });
 
         const originGeo = originPudoSnapshot.data()?.geo as Row | undefined;
