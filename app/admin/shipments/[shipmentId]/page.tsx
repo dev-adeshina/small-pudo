@@ -556,7 +556,7 @@ export default function AdminShipmentDetailPage() {
               <div className="vl-admin-shipment-parcel">
                 <strong>Payable quotation status</strong>
                 <p>The transport charge is calculated from the active named Admin pricing profile and the selected road-routing provider. The saved route snapshot and pricing version remain immutable.</p>
-                <p>Staging money policy: NGN, 2 decimal places, half-up on the final transport total, then 100 kobo per naira. Customer quotations are valid for 30 minutes unless the customer begins a negotiation in chat; chat does not itself change the payable amount. Any agreed pricing change must be reflected in a newly published pricing version and a newly issued quote revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
+                <p>Staging money policy: NGN, 2 decimal places, half-up on the final transport total, then 100 kobo per naira. Customer quotations are valid for 30 minutes. If the customer negotiates via chat, Admin must issue a new revision after agreement; chat alone does not change the payable amount or extend the current revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
               </div>
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
