@@ -147,6 +147,9 @@ export default function AdminShipmentDetailPage() {
   const [calculatingRoadRoute, setCalculatingRoadRoute] = useState(false);
   const [roadRouteCalculation, setRoadRouteCalculation] = useState<RecordValue | null>(null);
   const [roadRouteError, setRoadRouteError] = useState("");
+  const [preparingQuotation, setPreparingQuotation] = useState(false);
+  const [quotationPreparationError, setQuotationPreparationError] = useState("");
+  const [quotationPreparations, setQuotationPreparations] = useState<RecordValue[]>([]);
 
   const loadShipment = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -161,6 +164,14 @@ export default function AdminShipmentDetailPage() {
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to load shipment.");
       setShipment(data.shipment as ShipmentDetail);
+      const preparationResponse = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/quotation-preparations`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const preparationData = await preparationResponse.json().catch(() => null);
+      if (preparationResponse.ok && Array.isArray(preparationData?.preparations)) {
+        setQuotationPreparations(preparationData.preparations as RecordValue[]);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load shipment.");
     } finally {
@@ -222,6 +233,30 @@ export default function AdminShipmentDetailPage() {
       setRoadRouteError(cause instanceof Error ? cause.message : "Unable to calculate the Google Maps road route.");
     } finally {
       setCalculatingRoadRoute(false);
+    }
+  }
+
+  async function prepareQuotation() {
+    if (!admin || !shipment || preparingQuotation) return;
+    setPreparingQuotation(true);
+    setQuotationPreparationError("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/quotation-preparations`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Idempotency-Key": `quotation-preparation-${shipmentId}-${crypto.randomUUID()}`,
+        },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to prepare this quotation.");
+      await loadShipment(admin, true);
+    } catch (cause) {
+      setQuotationPreparationError(cause instanceof Error ? cause.message : "Unable to prepare this quotation.");
+    } finally {
+      setPreparingQuotation(false);
     }
   }
 
@@ -450,6 +485,27 @@ export default function AdminShipmentDetailPage() {
                 {shipment.quotationPreflight.eligibility.evidenceReferences.length ? <p>Decision evidence: {shipment.quotationPreflight.eligibility.evidenceReferences.join(", ")}</p> : <p>No current decision evidence references were returned.</p>}
                 {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
               </div> : null}
+              <div className="vl-admin-shipment-parcel">
+                <strong>Quotation preparation</strong>
+                <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact Google Maps route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
+                <Button type="button" size="sm" onClick={() => void prepareQuotation()} loading={preparingQuotation}
+                  disabled={shipment.status !== "Under Review" || shipment.quotationPreflight?.checks.review !== "passed" || shipment.quotationPreflight?.checks.eligibility !== "passed" || !shipment.roadRouteSnapshots?.length}>
+                  Prepare non-payable quotation
+                </Button>
+                {quotationPreparationError ? <p role="alert">{quotationPreparationError}</p> : null}
+                {quotationPreparations.map((preparation, index) => {
+                  const transport = preparation.transport && typeof preparation.transport === "object" ? preparation.transport as RecordValue : {};
+                  const moneyRecord = preparation.money && typeof preparation.money === "object" ? preparation.money as RecordValue : {};
+                  return <article className="mt-3 rounded-lg border p-3" key={String(preparation.preparationId ?? index)}>
+                    <strong>{readable(preparation.status)} · {formatDate(preparation.createdAt)}</strong>
+                    <p>GeoMap road distance: {text(transport.routeDistanceKm)} km</p>
+                    <p>Transport charge calculation: {text(transport.total)}</p>
+                    <p>Pricing version: {text(transport.pricingConfigurationVersionId)}</p>
+                    <p>Currency/minor-unit conversion: {readable(moneyRecord.conversionStatus)}</p>
+                    <small>Preparation ID: {text(preparation.preparationId)}</small>
+                  </article>;
+                })}
+              </div>
               {shipment.quotationPreflight?.pricing ? <div className="vl-admin-shipment-parcel">
                 <strong>Staging quotation issuance checks</strong>
                 <p>Status: {readable(text(shipment.quotationPreflight.pricing.status, "blocked"))}</p>
