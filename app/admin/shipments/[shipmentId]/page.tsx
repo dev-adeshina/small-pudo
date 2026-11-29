@@ -229,6 +229,7 @@ export default function AdminShipmentDetailPage() {
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to calculate the Google Maps road route.");
       setRoadRouteCalculation(data as RecordValue);
+      await loadShipment(admin, true);
     } catch (cause) {
       setRoadRouteError(cause instanceof Error ? cause.message : "Unable to calculate the Google Maps road route.");
     } finally {
