@@ -111,7 +111,7 @@ export default function CustomerQuotesPage() {
       breadcrumbs={[{ label: "Customer", href: "/account" }, { label: "Quotations" }]}
       topbarContent={<div className="vl-workspace__account-actions"><span>{user.email}</span><Button variant="outline" size="sm" onClick={signOut}>Sign out</Button></div>}>
       <div className="customer-page"><div className="customer-shell shipment-shell">
-        <div className="shipment-heading"><span className="eyebrow">VERILYFT / COMMERCIAL QUOTATIONS</span><h1>Your shipment <em>quotations.</em></h1><p>Review the latest quotation issued for each submitted shipment. Acceptance is recorded against the exact current revision.</p></div>
+        <div className="shipment-heading"><span className="eyebrow">VERILYFT / COMMERCIAL QUOTATIONS</span><h1>Your shipment <em>quotations.</em></h1><p>Review the latest quotation issued for each submitted shipment. Quotes remain valid for 30 minutes unless you are discussing the quotation with Admin; acceptance is recorded against the exact current revision.</p></div>
         {error && <p className="customer-error" role="alert">{error}</p>}
         {notice && <p className="shipment-success" role="status">{notice}</p>}
         <section className="customer-panel">
@@ -125,6 +125,7 @@ export default function CustomerQuotesPage() {
                   <strong>{money(quote.revision.totalMinor, quote.revision.currency, quote.revision.decimalPlaces)} <StatusBadge label={accepted ? "Accepted" : expired ? "Expired" : "Awaiting decision"} tone={accepted ? "success" : expired ? "warning" : "neutral"}/></strong>
                   <p>Service requested: {quote.serviceCode ? quote.serviceCode.charAt(0).toUpperCase() + quote.serviceCode.slice(1) : "Not recorded"}</p>
                   <p>Issued {date(quote.revision.issuedAt)} · Quote valid until {date(quote.revision.validUntil)}</p>
+                  <p>If you need to discuss the quotation, open the shipment conversation before accepting. A chat message does not change the amount; any agreed pricing change must be reflected in a new Admin-issued revision.</p>
                   <p>Physical handover deadline: {quote.revision.handoverDeadline ? date(quote.revision.handoverDeadline) : "Not recorded"}</p>
                   {typeof quote.revision.distanceKm === "number" && <p>Distance used for pricing: {quote.revision.distanceKm} km</p>}
                   <div>{quote.revision.lineItems?.map((line,index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, quote.revision.currency, quote.revision.decimalPlaces)}</p>)}</div>
