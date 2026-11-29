@@ -16,11 +16,11 @@ import { StatusBadge } from "@/components/design-system/StatusBadge";
 
 type Quote = {
   quoteId: string; shipmentId: string; shipmentReference: string;
-  shipmentStatus: string; accepted: boolean;
+  shipmentStatus: string; serviceCode: string | null; accepted: boolean;
   revision: {
     revisionId: string; revisionNumber: number; currency: string;
-    totalMinor: number; validUntil: string; issuedAt: string;
-    distanceKm: number; lineItems: Array<{ code: string; description: string; amountMinor: number }>;
+    totalMinor: number; validUntil: string; handoverDeadline: string | null; issuedAt: string;
+    distanceKm?: number; lineItems: Array<{ code: string; description: string; amountMinor: number }>;
   };
 };
 
@@ -111,8 +111,10 @@ export default function CustomerQuotesPage() {
               return <article className="shipment-draft-row" key={quote.quoteId}>
                 <div><span className="shipment-draft-status">{quote.shipmentReference} · Revision {quote.revision.revisionNumber}</span>
                   <strong>{money(quote.revision.totalMinor, quote.revision.currency)} <StatusBadge label={accepted ? "Accepted" : expired ? "Expired" : "Awaiting decision"} tone={accepted ? "success" : expired ? "warning" : "neutral"}/></strong>
-                  <p>Issued {date(quote.revision.issuedAt)} · Valid until {date(quote.revision.validUntil)}</p>
-                  <p>Distance used for pricing: {quote.revision.distanceKm} km</p>
+                  <p>Service requested: {quote.serviceCode ? quote.serviceCode.charAt(0).toUpperCase() + quote.serviceCode.slice(1) : "Not recorded"}</p>
+                  <p>Issued {date(quote.revision.issuedAt)} · Quote valid until {date(quote.revision.validUntil)}</p>
+                  <p>Physical handover deadline: {quote.revision.handoverDeadline ? date(quote.revision.handoverDeadline) : "Not recorded"}</p>
+                  {typeof quote.revision.distanceKm === "number" && <p>Distance used for pricing: {quote.revision.distanceKm} km</p>}
                   <div>{quote.revision.lineItems?.map((line,index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, quote.revision.currency)}</p>)}</div>
                   <small>Shipment status: {quote.shipmentStatus}</small>
                   {accepted && <p><CheckCircle2 size={15}/> Accepted quotation. Payment is the next step.</p>}
