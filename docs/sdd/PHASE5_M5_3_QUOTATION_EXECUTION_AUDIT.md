@@ -93,7 +93,7 @@ The canonical Admin shipment detail now includes a read-only quotation preflight
 - It checks that the shipment is in the review lifecycle, that the latest Admin review decision is `review_completed`, and that all Admin review flags are resolved.
 - It enforces the DEC-048 minimum-launch one-parcel scope.
 - It reports whether the canonical shipment carries a recognised Standard/Express/Scheduled service level.
-- It explicitly reports that approved pricing/terms and DEC-047 eligibility remain unbound/unverified.
+- It evaluates DEC-047 against the exact requested service level and persisted endpoint identities through the existing readiness authority, and reports the current decision outcome and reason. Approved pricing/terms remain unbound.
 - It never calculates a price, creates a quote, or authorises issuance.
 
 **Initial schema finding (now addressed by section 9):** the canonical M4 shipment contract originally persisted only the four endpoint service types. The implementation in section 9 adds an explicit requested DEC-046 serviceCode to new customer-portal submissions; legacy records remain readable without it. The request is not a confirmation or eligibility result.
@@ -128,7 +128,7 @@ This is a narrow contract correction only. It does not authorize quotation issua
 - M5.2 shipment review: owner-reported browser verification passed.
 - M5.2.1 customer information requests: owner-reported end-to-end browser verification passed.
 - ESLint: owner reported clean output on commit `7ea82d3`.
-- M5.3: source audit completed; canonical issuance integration and owner-approved commercial/DEC-047 prerequisites remain outstanding.
+- M5.3: exact DEC-047 shipment preflight is now integrated read-only; canonical issuance and owner-approved commercial/DEC-048 prerequisites remain outstanding. The underlying DEC-047 combinations still remain unavailable unless current evidence and positive decisions exist.
 - No staging or production Firebase data was created or changed by this audit.
 
 ## 9. Requested service-level capture — implementation progress
