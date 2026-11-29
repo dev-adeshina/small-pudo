@@ -15,7 +15,7 @@ type Location = {
   geo: { latitude: number; longitude: number } | null;
 };
 
-type Method = "straight_line" | "manual" | "road_network";
+type Method = "manual" | "road_network";
 
 type Evidence = {
   evidenceId: string;
@@ -32,12 +32,6 @@ type Evidence = {
   reviewValidUntil?: string | null;
   reviewedBy?: string | null;
   reviewedAt?: string | null;
-  coordinatesUsed?: {
-    origin: { latitude: number; longitude: number };
-    destination: { latitude: number; longitude: number };
-    coordinateReferenceSystem: "WGS84";
-    calculation: "Haversine";
-  };
 };
 
 function headers(token: string): HeadersInit {
@@ -45,7 +39,6 @@ function headers(token: string): HeadersInit {
 }
 
 function methodLabel(method: Method): string {
-  if (method === "straight_line") return "Straight-line (Haversine)";
   if (method === "road_network") return "Road-network measurement";
   return "Manual measurement";
 }
@@ -69,7 +62,7 @@ export default function CommercialRouteDistancePage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
-  const [method, setMethod] = useState<Method>("straight_line");
+  const [method, setMethod] = useState<Method>("road_network");
   const [distanceValue, setDistanceValue] = useState("");
   const [distanceUnit, setDistanceUnit] = useState("km");
   const [source, setSource] = useState("");
@@ -190,17 +183,7 @@ export default function CommercialRouteDistancePage() {
     setError("");
     setNotice("");
     try {
-      const body = method === "straight_line"
-        ? { originOperationalPointRef: origin, destinationOperationalPointRef: destination, method }
-        : {
-            originOperationalPointRef: origin,
-            destinationOperationalPointRef: destination,
-            method,
-            distance: { value: Number(distanceValue), unit: distanceUnit },
-            source: source.trim(),
-            measuredOn,
-            supportingReference: supportingReference.trim(),
-          };
+      const body = { originOperationalPointRef: origin, destinationOperationalPointRef: destination, method, distance: { value: Number(distanceValue), unit: distanceUnit }, source: source.trim(), measuredOn, supportingReference: supportingReference.trim() };
       const response = await fetch("/api/admin/commercial-route-distance/evidence", {
         method: "POST", headers: headers(token), body: JSON.stringify(body),
       });
@@ -310,45 +293,36 @@ export default function CommercialRouteDistancePage() {
           <form onSubmit={save} className="space-y-4">
             <label className="block text-sm font-medium">Measurement method
               <select className="mt-2 w-full rounded-lg border p-3" value={method} onChange={(event) => setMethod(event.target.value as Method)}>
-                <option value="straight_line">Straight-line — calculate from registered coordinates</option>
                 <option value="manual">Manual — enter a supplied distance</option>
                 <option value="road_network">Road network — enter an externally measured distance</option>
               </select>
             </label>
-            {method === "straight_line" ? (
-              <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
-                {selectedOrigin?.geo && selectedDestination?.geo
-                  ? "The system calculates Haversine distance in metres from the displayed WGS84 coordinates and preserves those exact coordinates in the evidence record. No road route is inferred."
-                  : "Straight-line measurement is unavailable because both selected PUDOs must have valid registered WGS84 coordinates. Choose manual or road-network evidence instead, or correct the location coordinates."}
-              </p>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-3">
-                <label className="block text-sm font-medium">Distance
-                  <input className="mt-2 w-full rounded-lg border p-3" type="number" min="0.000001" step="any" required value={distanceValue} onChange={(event) => setDistanceValue(event.target.value)} />
-                </label>
-                <label className="block text-sm font-medium">Unit
-                  <select className="mt-2 w-full rounded-lg border p-3" value={distanceUnit} onChange={(event) => setDistanceUnit(event.target.value)}>
-                    <option value="km">Kilometres (km)</option>
-                    <option value="m">Metres (m)</option>
-                    <option value="mi">Miles (mi)</option>
-                  </select>
-                </label>
-                <label className="block text-sm font-medium">Measurement source
-                  <input className="mt-2 w-full rounded-lg border p-3" type="text" maxLength={80} required placeholder={method === "road_network" ? "e.g. named mapping provider / source" : "e.g. supplied measurement"} value={source} onChange={(event) => setSource(event.target.value)} />
-                </label>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <label className="block text-sm font-medium">Measurement date
-                    <input className="mt-2 w-full rounded-lg border p-3" type="date" required value={measuredOn} onChange={(event) => setMeasuredOn(event.target.value)} />
-                  </label>
-                  <label className="block text-sm font-medium">Supporting reference (required)
-                    <input className="mt-2 w-full rounded-lg border p-3" type="text" maxLength={200} required placeholder="Document, route ID or traceable measurement reference" value={supportingReference} onChange={(event) => setSupportingReference(event.target.value)} />
-                  </label>
-                </div>
+            <div className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-3">
+              <label className="block text-sm font-medium">Distance
+                <input className="mt-2 w-full rounded-lg border p-3" type="number" min="0.000001" step="any" required value={distanceValue} onChange={(event) => setDistanceValue(event.target.value)} />
+              </label>
+              <label className="block text-sm font-medium">Unit
+                <select className="mt-2 w-full rounded-lg border p-3" value={distanceUnit} onChange={(event) => setDistanceUnit(event.target.value)}>
+                  <option value="km">Kilometres (km)</option>
+                  <option value="m">Metres (m)</option>
+                  <option value="mi">Miles (mi)</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium">Measurement source
+                <input className="mt-2 w-full rounded-lg border p-3" type="text" maxLength={80} required placeholder={method === "road_network" ? "e.g. named mapping provider / source" : "e.g. supplied measurement"} value={source} onChange={(event) => setSource(event.target.value)} />
+              </label>
               </div>
-            )}
-            <button className="cost-primary-button" type="submit" disabled={saving || !origin || !destination || origin === destination || locations.length < 2 || (method === "straight_line" && (!selectedOrigin?.geo || !selectedDestination?.geo))}>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="block text-sm font-medium">Measurement date
+                  <input className="mt-2 w-full rounded-lg border p-3" type="date" required value={measuredOn} onChange={(event) => setMeasuredOn(event.target.value)} />
+                </label>
+                <label className="block text-sm font-medium">Supporting reference (required)
+                  <input className="mt-2 w-full rounded-lg border p-3" type="text" maxLength={200} required placeholder="Document, route ID or traceable measurement reference" value={supportingReference} onChange={(event) => setSupportingReference(event.target.value)} />
+                </label>
+              </div>
+            </div>
+            <button className="cost-primary-button" type="submit" disabled={saving || !origin || !destination || origin === destination || locations.length < 2}>
               <Save size={16} /> {saving ? "Recording..." : "Record immutable evidence"}
             </button>
           </form>
@@ -399,7 +373,6 @@ export default function CommercialRouteDistancePage() {
                     <p className="mt-1">Source: {item.source}</p>
                     <p className="mt-1 break-all">Supporting reference: {item.supportingReference ?? "Not supplied on this legacy record"}</p>
                     <p className="mt-1">Recorded: {formatDate(item.recordedAt)} by {item.recordedBy}</p>
-                    {item.coordinatesUsed && <p className="mt-1">WGS84/Haversine coordinates: {item.coordinatesUsed.origin.latitude}, {item.coordinatesUsed.origin.longitude} → {item.coordinatesUsed.destination.latitude}, {item.coordinatesUsed.destination.longitude}</p>}
                     <p className="mt-2 text-xs text-gray-600">Evidence is immutable. Corrections must be recorded as a new evidence item. Review approval and revocation are separate permission-controlled decisions.</p>
                   </div>;
                 })()}
