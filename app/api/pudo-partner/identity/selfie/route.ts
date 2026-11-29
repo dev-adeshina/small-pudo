@@ -28,9 +28,8 @@ function uploadPrivateImage(buffer: Buffer, uid: string): Promise<string> {
     }
 
     cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret, secure: true });
-    const publicId = randomUUID();
+    const publicId = `pudo-partner-identity/${uid}/${randomUUID()}`;
     const stream = cloudinary.uploader.upload_stream({
-      folder: `pudo-partner-identity/${uid}`,
       public_id: publicId,
       resource_type: "image",
       type: "authenticated",
