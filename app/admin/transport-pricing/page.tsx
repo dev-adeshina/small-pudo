@@ -34,6 +34,7 @@ export default function TransportPricingPage() {
   const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
   const [configuration, setConfiguration] = useState<Configuration>(EMPTY);
+  const [publishedConfiguration, setPublishedConfiguration] = useState<Configuration | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -57,7 +58,7 @@ export default function TransportPricingPage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Unable to load transport pricing.");
-        if (data.configuration) setConfiguration({ ...EMPTY, ...data.configuration });
+        if (data.configuration) { const loaded = { ...EMPTY, ...data.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); }
       } catch (cause) {
         if (!active) return;
         if (cause instanceof Error && cause.name === "NotAdmin") { router.replace("/account"); return; }
@@ -105,7 +106,7 @@ export default function TransportPricingPage() {
       });
       const latest = await refreshed.json();
       if (!refreshed.ok) throw new Error(latest.error ?? "Pricing was saved but could not be reloaded.");
-      setConfiguration(latest.configuration ? { ...EMPTY, ...latest.configuration } : configuration);
+      if (latest.configuration) { const loaded = { ...EMPTY, ...latest.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); }
       setNotice("Transport pricing published successfully.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to publish transport pricing.");
@@ -134,22 +135,47 @@ export default function TransportPricingPage() {
       }
     >
       {loading ? <FeedbackState variant="loading" title="Loading transport pricing" description="Retrieving the current published configuration." /> : (
-        <main className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
+        <main className="mx-auto w-full max-w-6xl space-y-6 p-4 md:p-6">
           {error ? <p role="alert" className="rounded-lg border border-red-300 p-3 text-red-800">{error}</p> : null}
           {notice ? <p role="status" className="rounded-lg border border-green-300 p-3 text-green-800">{notice}</p> : null}
-          <section className="rounded-xl border p-5">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">TRANSPORT PRICING</p>
-              <h1 className="mt-1 text-2xl font-semibold">Configure transport charges</h1>
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="border-b border-slate-200 bg-slate-50 p-6 md:p-8">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">TRANSPORT PRICING · ADMIN CONTROL</p>
+              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">Transport pricing</h1>
               <p className="mt-2 text-sm text-slate-600">
                 Configure the universal base rate, additional package-type and weight rates, and endpoint PUDO fees.
               </p>
             </div>
-            <form onSubmit={publish} className="mt-6 space-y-5">
+
+            </div>
+            {publishedConfiguration ? <div className="border-b border-slate-200 p-6 md:p-8">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div><h2 className="text-lg font-semibold">Active published configuration</h2><p className="text-sm text-slate-500">These are the values used for new road-route calculations.</p></div>
+                <span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Published · v{publishedConfiguration.versionNumber} · {publishedConfiguration.versionId}</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  ["Base transport", publishedConfiguration.ratePerKm, "per road km"],
+                  ["Document add-on", publishedConfiguration.documentRatePerKm, "per road km"],
+                  ["Parcel add-on", publishedConfiguration.parcelRatePerKm, "per road km"],
+                  ["Box add-on", publishedConfiguration.boxRatePerKm, "per road km"],
+                  ["Weight add-on", publishedConfiguration.weightRatePerKgPerKm, "per kg · per km"],
+                  ["Collection PUDO", publishedConfiguration.collectionPudoFee, "per shipment"],
+                  ["Delivery PUDO", publishedConfiguration.deliveryPudoFee, "per shipment"],
+                ].map(([label, value, unit]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-2 text-xl font-semibold tabular-nums">{Number(value).toLocaleString("en-NG")}</p><p className="mt-1 text-xs text-slate-500">{unit}</p>
+                </div>)}
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4"><p className="text-xs font-medium text-indigo-700">Road routing provider</p><p className="mt-2 text-lg font-semibold text-indigo-950">{publishedConfiguration.routingProvider === "google_maps" ? "Google Maps Routes" : "OpenRouteService"}</p><p className="mt-1 text-xs text-indigo-700">Selected for new calculations</p></div>
+              </div>
+              <p className="mt-4 text-xs text-slate-500">Published by Admin UID: {publishedConfiguration.publishedBy ?? "—"} · {publishedConfiguration.publishedAt ? new Date(publishedConfiguration.publishedAt).toLocaleString("en-NG") : "Publication time unavailable"}</p>
+            </div> : <div className="border-b border-slate-200 p-6 text-sm text-slate-600">No pricing configuration has been published yet. Configure and publish the first version below.</div>}
+            <div className="p-6 md:p-8">
+              <div className="mb-5"><h2 className="text-lg font-semibold">Edit pricing configuration</h2><p className="text-sm text-slate-500">Edits remain unpublished until you publish a new version.</p></div>
+            <form onSubmit={publish} className="space-y-5">
               <label className="block">
                 <span className="mb-1 block font-medium">Road routing provider</span>
                 <span className="mb-2 block text-sm text-slate-500">Choose which provider calculates shipment-specific driving distance. The pricing formula stays the same.</span>
-                <select value={configuration.routingProvider} onChange={(event) => setConfiguration((current) => ({ ...current, routingProvider: event.target.value as Configuration["routingProvider"] }))} className="w-full rounded-lg border p-3">
+                <select value={configuration.routingProvider} onChange={(event) => setConfiguration((current) => ({ ...current, routingProvider: event.target.value as Configuration["routingProvider"] }))} className="w-full rounded-lg border border-slate-300 bg-white p-3 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100">
                   <option value="openrouteservice">OpenRouteService (recommended for staging)</option>
                   <option value="google_maps">Google Maps Routes</option>
                 </select>
@@ -190,14 +216,10 @@ export default function TransportPricingPage() {
                 <p className="mt-1">Every shipment pays the base road-distance charge. Each document, parcel or box also adds its configured package rate per kilometre, multiplied by its quantity. Total declared kilograms add the separate kg/km charge. “Other” items use the base and weight rates only.</p>
               </div>
 
-              <Button type="submit" loading={saving}>Publish pricing</Button>
+              <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500">Publishing creates a new immutable pricing version.</p><Button type="submit" loading={saving}>{publishedConfiguration ? "Publish new version" : "Publish pricing"}</Button></div>
             </form>
+            </div>
           </section>
-          {configuration.versionNumber ? <section className="rounded-xl border p-5 text-sm">
-            <h2 className="font-semibold">Current published version</h2>
-            <p className="mt-1">Version {configuration.versionNumber} · {configuration.versionId}</p>
-            <p className="mt-1">Published by Admin UID: {configuration.publishedBy ?? "—"}</p>
-          </section> : <p className="text-sm text-slate-600">No transport pricing has been published yet.</p>}
         </main>
       )}
     </WorkspaceShell>
