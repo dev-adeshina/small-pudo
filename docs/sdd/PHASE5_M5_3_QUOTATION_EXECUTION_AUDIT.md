@@ -169,9 +169,9 @@ This is a read-only eligibility integration. It does not create or approve DEC-0
 Focused tests now cover all twelve service-level/endpoint-type combinations, exact PUDO identity preservation, missing/mismatched endpoints, positive and pending eligibility, and conditional eligibility remaining blocked. Owner-run local tests, lint, build and staging browser verification are required after pulling the implementation.
 
 
-## 11. Approved pricing binding and read-only calculation preview — Batch 2 progress
+## 11. Approved pricing resolution and read-only calculation preview — Batch 2 progress
 
-The canonical Admin shipment detail now resolves the currently approved DEC-048 commercial terms through the existing quotation-readiness authority, and only after Admin review is complete, all review flags are resolved and the exact DEC-047 combination has a positive decision. That resolver verifies the service-specific terms record and the exact pricing definition/version remains current, approved, published and matched to the requested service.
+The canonical Admin shipment detail now resolves the currently approved DEC-048 commercial terms through the existing quotation-readiness authority, and only after Admin review is complete, all review flags are resolved and the exact DEC-047 combination has a positive decision. That resolver verifies the service-specific terms record and the exact pricing definition/version remains current, approved, published and matched to the requested service. This is a read-time resolution for the preview, not a persistent shipment binding; the immutable pricing/terms snapshot must be stored on the eventual issued quote revision.
 
 When (and only when) the shipment has a positive exact DEC-047 eligibility decision, the Admin API prepares a server-side pricing preview from:
 
