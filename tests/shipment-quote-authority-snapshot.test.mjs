@@ -126,7 +126,7 @@ test("quote authority snapshot requires pricing publication before issuance", ()
 test("quote authority snapshot requires an independently approved minor-unit allocation record", () => {
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), money: { ...validSnapshot().money, totalMinor: 99 },
-  }), /must equal the sum of approved minor-unit line items/);
+  }), /must equal the exact sum of approved minor-unit line items/);
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), money: { ...validSnapshot().money, allocationPolicyId: "" },
   }), /money.allocationPolicyId is required/);
