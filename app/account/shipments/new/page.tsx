@@ -208,7 +208,7 @@ export default function NewShipmentPage() {
         {error && <p className="customer-error" role="alert">{error}</p>}
         {submitted ? <section className="customer-panel shipment-confirmation">
           <div className="customer-panel-heading"><div><span className="section-label">SHIPMENT SUBMITTED</span><h2>Your shipment has been registered.</h2></div><CheckCircle2 size={24}/></div>
-          <p><strong>Shipment reference: {submitted.shipmentReference}</strong></p><p>Status: {submitted.status}</p>
+          <p><strong>Shipment reference: {submitted.shipmentReference}</strong></p><p>Status: {submitted.status}</p><p><strong>Requested service level:</strong> {SERVICE_LEVELS.find(level => level.value === serviceCode)?.label ?? "Not recorded"}</p>
           <p>Your shipment is now available for Admin review. Your requested service level will be checked for availability; it is not yet confirmed. Payment is not yet due.</p>
           <div className="shipment-form-actions"><Link href="/account" className="customer-secondary-action">Return to dashboard</Link><Link href="/account/shipments" className="customer-secondary-action">Shipment workspace</Link></div>
         </section> : <form className="customer-panel shipment-form-panel shipment-booking-form" onSubmit={submit} aria-busy={submitting}>
