@@ -8,6 +8,14 @@ function validSnapshot() {
     serviceCode: "express",
     origin: { type: "address", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "Customer-supplied origin" },
     destination: { type: "pudo", pudoLocationId: "pudo-destination" },
+    review: {
+      decisionId: "review-decision-1",
+      decision: "review_completed",
+      reviewedBy: "admin-reviewer",
+      reviewedAt: "2026-11-29T09:55:00Z",
+      openFlagCount: 0,
+      resolvedFlagReferences: ["shipmentReviewFlagResolutions/flag-resolution-1"],
+    },
     eligibility: {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
       origin: { type: "address" },
@@ -61,6 +69,15 @@ test("quote authority snapshot freezes exact eligibility, pricing, terms and inp
   assert.equal(Object.isFrozen(snapshot.money.lineItems[0]), true);
   assert.equal(Object.isFrozen(snapshot.inputs[0]), true);
   assert.equal(Object.isFrozen(snapshot.terms.termsSnapshot), true);
+});
+
+test("quote authority snapshot requires completed Admin review and zero open flags", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(), review: { ...validSnapshot().review, decision: "information_requested" },
+  }), /completed Admin review decision/);
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(), review: { ...validSnapshot().review, openFlagCount: 1 },
+  }), /must be zero/);
 });
 
 test("quote authority snapshot rejects non-positive or mismatched DEC-047 eligibility", () => {
