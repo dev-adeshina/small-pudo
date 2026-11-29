@@ -249,3 +249,19 @@ The immutable quote authority snapshot now also requires the latest completed Ad
 This preserves the separation between shipment review and commercial approval: review completion is necessary but does not substitute for DEC-047, approved pricing, DEC-048 terms or the independent minor-unit allocation approval. The review snapshot is an audit record, not a price authority.
 
 Focused tests cover missing/incomplete review decisions and non-zero unresolved flags. These tests have not yet been run locally.
+
+
+## 18. Verification follow-up and endpoint-authority hardening
+
+Owner-run verification on 29 November reported:
+- Focused quotation/contract suite: 48 passed, 1 failed.
+- ESLint: passed.
+- Optimized production build: passed; 68 pages generated.
+
+The sole test failure was an assertion-message mismatch: the validator correctly rejected a payable total that did not equal the sum of its approved minor-unit line items, while the test regex omitted the word `exact`. The assertion was corrected to match the validator's actual error text. The corrected test has not yet been rerun in the owner's local worktree.
+
+A further review of the immutable snapshot boundary found that an address-based positive DEC-047 record was only checked for endpoint type, not authoritative address-to-operational-point mapping. Because the governing readiness specification keeps address endpoints unavailable until that mapping exists, the snapshot now rejects any address endpoint from quote authority. A focused regression test covers this block. This is intentionally stricter than merely comparing customer-entered address strings; matching strings do not prove operational mapping.
+
+**Commercial-authority boundary remains unchanged.** The repository's governing pricing-readiness records still defer service-specific pricing models, rates/formulae, monetary precision/conversion and charge treatment, and service-specific quote/handover durations. The new minor-unit allocation snapshot is a validation contract, not an approval workflow or an approved policy record. No canonical Admin issuance endpoint has been wired, and no customer-payable quote can be issued through this work.
+
+The existing Admin read-only preview remains the supported M5.3 state until owner-approved commercial decisions and attributable source records exist. No production Firebase data/rules were changed; PR #184 remains draft and unmerged.
