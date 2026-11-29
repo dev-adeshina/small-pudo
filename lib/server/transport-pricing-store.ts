@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { assertTransportPricingConfiguration } from "@/lib/shipment/transport-pricing.mjs";
+import { assertTransportPricingConfiguration } from "../shipment/transport-pricing.mjs";
 
 export function createTransportPricingStore(db: Firestore) {
   const configRef = db.collection("verilyftTransportPricing").doc("current");
