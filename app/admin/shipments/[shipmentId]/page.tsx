@@ -92,13 +92,21 @@ function endpointDescription(value: unknown) {
   ].filter(Boolean).join(", ") || "Address endpoint";
 }
 
-function money(amountMinor: unknown, currency: unknown) {
-  if (typeof amountMinor !== "number" || !Number.isFinite(amountMinor)) return "—";
-  const code = typeof currency === "string" ? currency : "NGN";
+function money(amountMinor: unknown, currency: unknown, decimalPlaces: unknown) {
+  if (typeof amountMinor !== "number" || !Number.isSafeInteger(amountMinor)) return "—";
+  const code = typeof currency === "string" ? currency : "Unknown currency";
+  if (typeof decimalPlaces !== "number" || !Number.isSafeInteger(decimalPlaces) ||
+      decimalPlaces < 0 || decimalPlaces > 100) {
+    return `${code} ${amountMinor} minor units`;
+  }
   try {
-    return new Intl.NumberFormat("en-NG", { style: "currency", currency: code }).format(amountMinor / 100);
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency", currency: code,
+      minimumFractionDigits: decimalPlaces,
+      maximumFractionDigits: decimalPlaces,
+    }).format(amountMinor / (10 ** decimalPlaces));
   } catch {
-    return `${code} ${(amountMinor / 100).toLocaleString("en-NG")}`;
+    return `${code} ${amountMinor} minor units`;
   }
 }
 
@@ -471,7 +479,7 @@ export default function AdminShipmentDetailPage() {
               <section className="vl-admin-shipment-card">
                 <h2>Quotation</h2>
                 {shipment.quote ? <>
-                  <div className="vl-admin-shipment-highlight">{money(shipment.quote.totalMinor, shipment.quote.currency)}</div>
+                  <div className="vl-admin-shipment-highlight">{money(shipment.quote.totalMinor, shipment.quote.currency, ((shipment.quote.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</div>
                   <p>Revision {text(shipment.quote.revisionNumber)} · {text(shipment.quote.pricingVersion, "Pricing version unavailable")}</p>
                   <p>Valid until: {formatDate(shipment.quote.validUntil)}</p>
                   <p>Current revision: {text(shipment.quote.revisionId)}</p>
@@ -485,7 +493,7 @@ export default function AdminShipmentDetailPage() {
                   <StatusBadge label={readable(shipment.payment.status)} tone={statusTone(String(shipment.payment.status ?? ""))} />
                   <p>Provider: {text(shipment.payment.provider)}</p>
                   <p>Reference: {text(shipment.payment.providerReference)}</p>
-                  <p>Amount: {money(shipment.payment.amountMinor, shipment.payment.currency)}</p>
+                  <p>Amount: {money(shipment.payment.amountMinor, shipment.payment.currency, ((shipment.quote?.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p>
                   <p>Verified: {formatDate(shipment.payment.verifiedAt)}</p>
                 </> : <p className="vl-admin-shipment-muted">No payment attempt is linked to this shipment.</p>}
               </section>
