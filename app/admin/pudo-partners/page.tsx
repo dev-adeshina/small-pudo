@@ -47,13 +47,6 @@ function readable(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function verificationTone(value: string): "success" | "warning" | "danger" | "info" | "neutral" {
-  if (value === "verified") return "success";
-  if (value === "rejected") return "danger";
-  if (value === "pending") return "warning";
-  return "neutral";
-}
-
 export default function AdminPudoPartnersPage() {
   const router = useRouter();
   const [admin, setAdmin] = useState<User | null>(null);
@@ -215,7 +208,7 @@ export default function AdminPudoPartnersPage() {
           ) : (
             <div className="vl-admin-shipments-table-wrap">
               <table className="vl-admin-shipments-table">
-                <thead><tr><th>Partner</th><th>Legal identity</th><th>NIN</th><th>Profile</th><th>Identity submission</th><th>Identity submission</th><th>Account status</th><th>Report</th><th>Registered</th><th>Selfie</th><th>Account actions</th></tr></thead>
+                <thead><tr><th>Partner</th><th>Legal identity</th><th>NIN</th><th>Profile</th><th>Identity submission</th><th>Account status</th><th>Report</th><th>Registered</th><th>Selfie</th><th>Account actions</th></tr></thead>
                 <tbody>
                   {filtered.map((partner) => (
                     <tr key={partner.uid}>
