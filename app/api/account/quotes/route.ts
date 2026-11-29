@@ -34,6 +34,7 @@ export async function GET(request: Request) {
         shipmentId: shipment.id,
         shipmentReference: data.shipmentReference,
         shipmentStatus: data.status,
+        serviceCode: typeof data.serviceCode === "string" ? data.serviceCode : null,
         accepted: data.acceptedQuoteRevisionId === revision.id,
         revision: {
           revisionId: revision.id,
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
           currency: quoteRevision.currency,
           totalMinor: quoteRevision.totalMinor,
           validUntil: quoteRevision.validUntil,
+          handoverDeadline: quoteRevision.authoritySnapshot?.handoverDeadline ?? null,
           issuedAt: quoteRevision.issuedAt,
           distanceKm: quoteRevision.distanceKm,
           lineItems: quoteRevision.lineItems,
