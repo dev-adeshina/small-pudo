@@ -49,6 +49,7 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Added Admin GET/PUT API at `/api/admin/transport-pricing`.
 - Replaced the complex Admin pricing editor at `/admin/commercial-pricing-definitions` with the three-field transport-pricing screen.
 - Removed operational-cost and route-distance-evidence links from the Admin commercial navigation.
+- Removed device-location straight-line proximity, radius filtering and distance display from the staging PUDO directory; the directory now provides text/capability/availability discovery and map-coordinate references only.
 
 ## Remaining work
 
