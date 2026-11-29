@@ -54,7 +54,8 @@ export async function POST(request: Request, context: { params: Promise<{ partne
       const snapshot = await tx.get(accountRef);
       if (!snapshot.exists) throw new Error("PUDO partner account not found.");
       const account = snapshot.data()!;
-      const previousStatus = typeof account.accountStatus === "string" ? account.accountStatus : "pending";
+      const storedStatus = typeof account.accountStatus === "string" ? account.accountStatus : "pending";
+      const previousStatus = storedStatus === "active" ? "pending" : storedStatus;
       let nextStatus = previousStatus;
       if (action === "approve") {
         if (previousStatus !== "pending") throw new Error("Only a pending partner account can be approved.");
