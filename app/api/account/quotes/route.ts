@@ -16,6 +16,9 @@ export async function GET(request: Request) {
 
   try {
     const runtime = createShipmentFirestoreRuntime();
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+      return NextResponse.json({ error: "Customer authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    }
     const shipments = await runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments")
       .where("customerId", "==", customer.uid).limit(100).get();
     const quotes = await Promise.all(shipments.docs.map(async (shipment: { id: string; data(): Record<string, unknown> }) => {
