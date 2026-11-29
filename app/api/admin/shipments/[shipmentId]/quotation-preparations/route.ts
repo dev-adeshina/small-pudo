@@ -111,7 +111,7 @@ export async function POST(request: Request, context: Context) {
         throw Object.assign(new Error("Both exact shipment PUDO records must still exist."), { status: 409 });
       }
       const routeDoc = routeQuery.docs[0];
-      if (!routeDoc) throw Object.assign(new Error("Calculate a Google Maps road route for this exact shipment before preparing its quotation."), { status: 409 });
+      if (!routeDoc) throw Object.assign(new Error("Calculate a road route with the currently selected provider for this exact shipment before preparing its quotation."), { status: 409 });
       const routeRecord = routeDoc.data() as Row;
       const route = routeRecord.route as Row | undefined;
       const pricing = routeRecord.pricing as Row | undefined;
@@ -119,7 +119,7 @@ export async function POST(request: Request, context: Context) {
           route.originEndpointRef !== "pudoLocations/" + originId ||
           route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
           routeRecord.shipmentId !== shipmentId) {
-        throw Object.assign(new Error("The saved Google Maps route does not match the exact shipment endpoints."), { status: 409 });
+        throw Object.assign(new Error("The saved provider-generated road route does not match the exact shipment endpoints."), { status: 409 });
       }
       if (!pricingSnapshot.exists || !pricing) throw Object.assign(new Error("A current Admin transport-pricing configuration is required."), { status: 409 });
       const currentPricing = pricingSnapshot.data() ?? {};
@@ -131,7 +131,8 @@ export async function POST(request: Request, context: Context) {
       const pricingVersionSnapshot = await transaction.get(currentPricingRef.collection("versions").doc(currentPricing.versionId));
       if (!pricingVersionSnapshot.exists) throw Object.assign(new Error("The immutable Admin transport-pricing version referenced by this route is missing."), { status: 409 });
       const pricingVersion = pricingVersionSnapshot.data() ?? {};
-      for (const key of ["ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"]) {
+      for (const key of ["routingProvider", "ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"]) {
+        if (key === "routingProvider" && pricingVersion[key] === undefined && currentPricing[key] === "openrouteservice") continue;
         if (typeof currentPricing[key] !== "number" || currentPricing[key] !== pricingVersion[key]) {
           throw Object.assign(new Error("The current Admin transport-pricing record does not match its immutable published version."), { status: 409 });
         }
