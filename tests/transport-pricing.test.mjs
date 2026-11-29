@@ -70,3 +70,9 @@ test("rejects missing, invalid or unbound GeoMap road routes", () => {
   assert.throws(() => calculateTransportCharge({ roadRoute, configuration: null, packages }), /configuration/);
   assert.throws(() => calculateTransportCharge({ roadRoute, configuration, packages: [] }), /at least one classified package/);
 });
+
+test("accepts both supported routing providers and rejects unknown providers", () => {
+  assert.equal(assertTransportPricingConfiguration({ ...configuration, routingProvider: "openrouteservice" }).routingProvider, "openrouteservice");
+  assert.equal(assertTransportPricingConfiguration({ ...configuration, routingProvider: "google_maps" }).routingProvider, "google_maps");
+  assert.throws(() => assertTransportPricingConfiguration({ ...configuration, routingProvider: "unknown" }), /Routing provider/);
+});
