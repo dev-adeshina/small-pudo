@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
+import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
-import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 
@@ -57,6 +58,10 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const shipmentRuntime = createShipmentFirestoreRuntime();
     assertMatchingFirebaseEnvironment(shipmentRuntime.config.projectId);
+    const readinessStore = createCommercialQuotationReadinessStore({
+      db: shipmentRuntime.db,
+      serverTimestamp: () => FieldValue.serverTimestamp(),
+    });
     const root = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const shipmentSnapshot = await shipmentRef.get();
@@ -114,7 +119,7 @@ export async function GET(request: Request, context: RouteContext) {
     }));
     const eligibilityMapping = buildShipmentEligibilityRequest(shipment);
     const eligibilityEvaluation = eligibilityMapping.request
-      ? await commercialQuotationReadinessStore.evaluateEligibility(eligibilityMapping.request)
+      ? await readinessStore.evaluateEligibility(eligibilityMapping.request)
       : null;
 
     // The staging pricing model is the Admin-configured GeoMap transport
