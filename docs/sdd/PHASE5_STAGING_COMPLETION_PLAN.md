@@ -64,6 +64,8 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Added Admin GET/POST API at `/api/admin/shipments/[shipmentId]/quotation-preparations` and the shipment-detail preparation history/action.
 - Removed the legacy route-distance review and commercial-terms methods from the DEC-047 store. The eligibility store no longer reads or exposes old route-distance or legacy pricing collections.
 - Retired the remaining legacy Admin commercial-pricing-definition and manually entered route-distance APIs (HTTP 410); the old Admin route-distance workspace redirects to the Admin shipment register.
+- Bound DEC-047 evidence, PUDO network relationships and transport-pricing configuration to the explicit staging shipment Firestore runtime/database instead of silently using the default Admin Firestore instance.
+- Retired the pre-canonical customer draft, parcel-characteristic and legacy shipment-quote APIs (HTTP 410); the active customer workflow is canonical shipment submission plus `/account/quotes`.
 - Missing key, provider failure, no route, inactive/unverified PUDO, missing pricing configuration, or address endpoint causes a fail-closed response.
 
 ## Remaining work
