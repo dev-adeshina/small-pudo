@@ -1,0 +1,213 @@
+import { createHash, randomUUID } from "node:crypto";
+import { FieldValue } from "firebase-admin/firestore";
+import { NextResponse } from "next/server";
+
+import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
+import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { buildShipmentEligibilityRequest } from "@/lib/shipment/quotation-readiness.mjs";
+import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Row = Record<string, unknown>;
+type Context = { params: Promise<{ shipmentId: string }> };
+
+function pudoId(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const endpoint = value as Row;
+  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string"
+    ? endpoint.pudoLocationId : null;
+}
+
+function iso(value: unknown): string | null {
+  if (typeof value === "string" && Number.isFinite(Date.parse(value))) return new Date(value).toISOString();
+  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
+    const date = value.toDate();
+    return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+  return null;
+}
+
+function projectMatches(projectId: string) {
+  return Boolean(process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID === projectId);
+}
+
+export async function GET(request: Request, context: Context) {
+  const authorization = await authorizeAdminRequest(request, "You are not authorized to view quotation preparations.");
+  if (!authorization.ok) return authorization.response;
+  const { shipmentId } = await context.params;
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(shipmentId)) return NextResponse.json({ error: "A valid shipment ID is required." }, { status: 400 });
+  try {
+    const runtime = createShipmentFirestoreRuntime();
+    if (!projectMatches(runtime.config.projectId)) return NextResponse.json({ error: "Admin authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    const shipmentRef = runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(shipmentId);
+    const shipment = await shipmentRef.get();
+    if (!shipment.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
+    const snapshot = await shipmentRef.collection("quotationPreparations").orderBy("createdAt", "desc").limit(10).get();
+    return NextResponse.json({
+      preparations: snapshot.docs.map((doc: { id: string; data(): Row }) => ({ ...doc.data(), preparationId: doc.id, createdAt: iso(doc.data().createdAt) })),
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("Quotation preparation retrieval failed:", error);
+    return NextResponse.json({ error: "Unable to retrieve quotation preparations." }, { status: 503 });
+  }
+}
+
+export async function POST(request: Request, context: Context) {
+  const authorization = await authorizeAdminRequest(request, "You are not authorized to prepare shipment quotations.");
+  if (!authorization.ok) return authorization.response;
+  const { shipmentId } = await context.params;
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(shipmentId)) return NextResponse.json({ error: "A valid shipment ID is required." }, { status: 400 });
+  const suppliedKey = request.headers.get("idempotency-key")?.trim() || randomUUID();
+  if (suppliedKey.length > 160 || /[\r\n]/.test(suppliedKey)) return NextResponse.json({ error: "The idempotency key is invalid." }, { status: 400 });
+
+  try {
+    const runtime = createShipmentFirestoreRuntime();
+    if (!projectMatches(runtime.config.projectId)) return NextResponse.json({ error: "Admin authentication and shipment data must use the same explicitly configured Firebase project." }, { status: 503 });
+    const db = runtime.db;
+    const root = db.collection("verilyftShipmentData").doc("v1");
+    const shipmentRef = root.collection("shipments").doc(shipmentId);
+    const currentPricingRef = db.collection("verilyftTransportPricing").doc("current");
+    const now = new Date();
+    const preparationId = createHash("sha256").update("staging-quotation-preparation:" + authorization.uid + ":" + shipmentId + ":" + suppliedKey).digest("hex");
+    const preparationRef = shipmentRef.collection("quotationPreparations").doc(preparationId);
+
+    const result = await db.runTransaction(async (transaction) => {
+      const [shipmentSnapshot, existingPreparation, routeQuery, flagQuery, decisionQuery, resolutionQuery, pricingSnapshot] = await Promise.all([
+        transaction.get(shipmentRef),
+        transaction.get(preparationRef),
+        transaction.get(shipmentRef.collection("roadRouteSnapshots").orderBy("recordedAt", "desc").limit(1)),
+        transaction.get(shipmentRef.collection("reviewFlags")),
+        transaction.get(shipmentRef.collection("reviewDecisions").orderBy("createdAt", "desc").limit(1)),
+        transaction.get(shipmentRef.collection("reviewFlagResolutions")),
+        transaction.get(currentPricingRef),
+      ]);
+      if (!shipmentSnapshot.exists) throw Object.assign(new Error("Shipment not found."), { status: 404 });
+      if (existingPreparation.exists) return { ...existingPreparation.data(), preparationId, alreadyPrepared: true };
+      const shipment = shipmentSnapshot.data() ?? {};
+      if (shipment.status !== "Under Review") throw Object.assign(new Error("Shipment must be under Admin review before quotation preparation."), { status: 409 });
+      const latestDecision = decisionQuery.docs[0]?.data();
+      if (latestDecision?.decision !== "review_completed") throw Object.assign(new Error("The latest Admin review decision must be review completed."), { status: 409 });
+      const resolvedFlags = new Set(resolutionQuery.docs.map((doc: { id: string; data(): Row }) => doc.data().flagId).filter((id: unknown): id is string => typeof id === "string"));
+      const openFlags = flagQuery.docs.filter((doc: { id: string }) => !resolvedFlags.has(doc.id));
+      if (openFlags.length) throw Object.assign(new Error("Resolve all shipment review flags before preparing a quotation."), { status: 409 });
+
+      const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
+      if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The exact shipment service and endpoints cannot be evaluated for DEC-047."), { status: 409 });
+      const eligibility = await commercialQuotationReadinessStore.evaluateEligibility(eligibilityRequest.request, transaction);
+      if (eligibility.eligible !== true || eligibility.outcome !== "eligible") {
+        throw Object.assign(new Error("DEC-047 is not positively eligible for this exact service and endpoint combination: " + String(eligibility.reason ?? eligibility.outcome)), { status: 409 });
+      }
+
+      const originId = pudoId(shipment.origin);
+      const destinationId = pudoId(shipment.destination);
+      if (!originId || !destinationId) throw Object.assign(new Error("Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."), { status: 409 });
+      const routeDoc = routeQuery.docs[0];
+      if (!routeDoc) throw Object.assign(new Error("Calculate a Google Maps road route for this exact shipment before preparing its quotation."), { status: 409 });
+      const routeRecord = routeDoc.data() as Row;
+      const route = routeRecord.route as Row | undefined;
+      const pricing = routeRecord.pricing as Row | undefined;
+      if (!route || route.method !== "road_network" || route.provider !== "google_maps_routes_v2" ||
+          route.originEndpointRef !== "pudoLocations/" + originId ||
+          route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
+          routeRecord.shipmentId !== shipmentId) {
+        throw Object.assign(new Error("The saved Google Maps route does not match the exact shipment endpoints."), { status: 409 });
+      }
+      if (!pricingSnapshot.exists || !pricing) throw Object.assign(new Error("A current Admin transport-pricing configuration is required."), { status: 409 });
+      const currentPricing = pricingSnapshot.data() ?? {};
+      if (pricing.configurationVersionId !== currentPricing.versionId) {
+        throw Object.assign(new Error("Transport pricing changed after the saved route calculation. Recalculate the route using the current Admin pricing configuration."), { status: 409 });
+      }
+      const charge = calculateTransportCharge({
+        roadRoute: route,
+        configuration: {
+          ratePerKm: Number(currentPricing.ratePerKm),
+          collectionPudoFee: Number(currentPricing.collectionPudoFee),
+          deliveryPudoFee: Number(currentPricing.deliveryPudoFee),
+        },
+        originIsPudo: true,
+        destinationIsPudo: true,
+      });
+      for (const key of ["distanceCharge", "subtotal", "tenPercent", "total"]) {
+        if (typeof pricing[key] !== "number" || pricing[key] !== charge[key as keyof typeof charge]) {
+          throw Object.assign(new Error("The saved transport charge does not match its immutable route and current pricing configuration. Recalculate the route."), { status: 409 });
+        }
+      }
+
+      const createdAt = now.toISOString();
+      const record = {
+        schemaVersion: 1,
+        preparationId,
+        status: "prepared_non_payable",
+        payable: false,
+        shipmentId,
+        shipmentReference: shipment.shipmentReference ?? null,
+        serviceType: shipment.serviceType ?? null,
+        serviceCode: shipment.serviceCode,
+        origin: shipment.origin,
+        destination: shipment.destination,
+        adminReview: {
+          decision: "review_completed",
+          decisionId: decisionQuery.docs[0].id,
+          reviewedBy: (latestDecision.createdBy as Row | undefined)?.id ?? latestDecision.createdBy ?? null,
+          reviewedAt: iso(latestDecision.createdAt),
+          resolvedFlagIds: [...resolvedFlags],
+        },
+        eligibility: {
+          decisionId: eligibility.recordId,
+          outcome: eligibility.outcome,
+          decidedBy: eligibility.decidedBy ?? null,
+          decidedAt: iso(eligibility.decidedAt),
+          validUntil: iso(eligibility.validUntil),
+          evidenceReferences: eligibility.evidenceReferences,
+          serviceCoverageEvidenceReferences: eligibility.serviceCoverageEvidenceReferences,
+          operatingAvailabilityEvidenceReferences: eligibility.operatingAvailabilityEvidenceReferences,
+          capacityEvidenceReferences: eligibility.capacityEvidenceReferences,
+          originRequiredActions: eligibility.originRequiredActions,
+          destinationRequiredActions: eligibility.destinationRequiredActions,
+        },
+        transport: {
+          formula: "(GeoMap road distance km × configured rate/km + applicable collection PUDO fee + applicable delivery PUDO fee) × 1.10",
+          routeSnapshotId: routeDoc.id,
+          routeProvider: route.provider,
+          routeDistanceMeters: route.distanceMeters,
+          routeDistanceKm: charge.roadDistanceKm,
+          pricingConfigurationVersionId: currentPricing.versionId,
+          pricingVersionNumber: currentPricing.versionNumber ?? null,
+          ratePerKm: charge.ratePerKm,
+          collectionPudoFee: charge.collectionPudoFee,
+          deliveryPudoFee: charge.deliveryPudoFee,
+          distanceCharge: charge.distanceCharge,
+          subtotal: charge.subtotal,
+          tenPercent: charge.tenPercent,
+          total: charge.total,
+          calculatedAt: iso(route.retrievedAt),
+        },
+        money: {
+          currency: null,
+          decimalPlaces: null,
+          totalMinor: null,
+          conversionStatus: "awaiting_owner_decision",
+        },
+        blockers: [
+          "This is a non-payable quotation preparation record, not a customer quote.",
+          "Currency, decimal precision and payment minor-unit conversion must be explicitly decided before payable quote issuance.",
+        ],
+        createdAt,
+        createdBy: { type: "admin", id: authorization.uid },
+        serverCreatedAt: FieldValue.serverTimestamp(),
+      };
+      transaction.create(preparationRef, record);
+      return { ...record, alreadyPrepared: false };
+    });
+
+    return NextResponse.json({ success: true, preparation: result }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error ? Number((error as { status: unknown }).status) : error instanceof TypeError ? 400 : 503;
+    const message = error instanceof Error ? error.message : "Unable to prepare this quotation.";
+    if (status >= 500) console.error("Staging quotation preparation failed:", error);
+    return NextResponse.json({ error: message }, { status });
+  }
+}
