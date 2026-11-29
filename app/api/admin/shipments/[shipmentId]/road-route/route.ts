@@ -135,11 +135,36 @@ export async function POST(request: Request, context: Context) {
       recordedBy: authorization.uid,
       createdAt: FieldValue.serverTimestamp(),
     };
-    await snapshotRef.create(record);
+    const routeEvidenceRef = db.collection("commercialRouteDistanceEvidence").doc(snapshotRef.id);
+    const routeEvidence = {
+      schemaVersion: 1,
+      originOperationalPointRef: originId,
+      destinationOperationalPointRef: destinationId,
+      distance: { value: roadRoute.distanceMeters, unit: "m" },
+      method: "road_network",
+      recordedAt,
+      recordedBy: authorization.uid,
+      source: "Google Maps Routes API v2",
+      measuredOn: recordedAt.slice(0, 10),
+      supportingReference: "verilyLyftShipmentData/v1/shipments/" + shipmentId + "/roadRouteSnapshots/" + snapshotRef.id,
+    };
+    await db.runTransaction(async (transaction) => {
+      transaction.create(snapshotRef, record);
+      transaction.create(routeEvidenceRef, {
+        originOperationalPointRef: originId,
+        destinationOperationalPointRef: destinationId,
+        evidence: routeEvidence,
+        createdAt: FieldValue.serverTimestamp(),
+        createdBy: authorization.uid,
+        shipmentId,
+        routeSnapshotRef: snapshotRef.path,
+      });
+    });
 
     return NextResponse.json({
       success: true,
       snapshotId: snapshotRef.id,
+      routeEvidenceReference: "commercialRouteDistanceEvidence/" + routeEvidenceRef.id,
       snapshot: { ...record, createdAt: recordedAt },
       charge,
       currency: null,
