@@ -3,6 +3,12 @@ import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { evaluateCommercialPricing, type CommercialPricingConfiguration } from "@/lib/server/commercial-pricing-engine-core";
+import { buildCommercialParcelPricingInputValues } from "@/lib/server/commercial-parcel-pricing-input-adapter-core";
+import { buildCommercialRoutePricingInputValues } from "@/lib/server/commercial-route-pricing-input-adapter-core";
+import type { CommercialParcelInput } from "@/lib/server/commercial-parcel-input-core";
+import type { CommercialRouteDistanceEvidence } from "@/lib/server/commercial-route-distance-input-core";
+import { createQuotationPricingPreview } from "@/lib/shipment/quotation-pricing-preview.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 
@@ -115,6 +121,112 @@ export async function GET(request: Request, context: RouteContext) {
     const eligibilityEvaluation = eligibilityMapping.request
       ? await commercialQuotationReadinessStore.evaluateEligibility(eligibilityMapping.request)
       : null;
+
+    // Resolve only the currently approved DEC-048 terms and the exact published
+    // pricing version. All calculation inputs are read from canonical records;
+    // the browser cannot supply values or override a total.
+    let pricingPreview: RecordValue = {
+      status: "blocked",
+      blockers: ["A recognised requested service level is required to resolve approved commercial terms."],
+    };
+    const requestedServiceCode = typeof shipment.serviceCode === "string" ? shipment.serviceCode : "";
+    if (["standard", "express", "scheduled"].includes(requestedServiceCode)) {
+      try {
+        const approvedTerms = await commercialQuotationReadinessStore.getApprovedCommercialTerms(
+          requestedServiceCode as "standard" | "express" | "scheduled",
+        );
+        if (!approvedTerms) {
+          pricingPreview = {
+            status: "blocked",
+            blockers: ["No current approved DEC-048 commercial terms are bound to a currently published pricing version for this service."],
+          };
+        } else if (parcels.length !== 1) {
+          pricingPreview = {
+            status: "blocked",
+            blockers: ["Pricing preview requires exactly one canonical parcel record."],
+            pricingDefinitionId: approvedTerms.pricingDefinitionId,
+            pricingVersionId: approvedTerms.pricingVersionId,
+          };
+        } else {
+          const configuration = approvedTerms.pricingConfiguration as unknown as CommercialPricingConfiguration;
+          if (configuration.serviceCode !== requestedServiceCode) {
+            throw new TypeError("The approved pricing configuration does not match the customer's requested service level.");
+          }
+          const parcel = parcels[0];
+          const createdBy = shipment.createdBy && typeof shipment.createdBy === "object"
+            ? shipment.createdBy as RecordValue
+            : {};
+          const recordedBy = typeof createdBy.id === "string" ? createdBy.id : shipment.customerId;
+          const recordedAt = asIso(shipment.submittedAt) ?? asIso(shipment.createdAt);
+          if (typeof recordedBy !== "string" || !recordedBy || !recordedAt) {
+            throw new TypeError("The canonical shipment does not contain attributable declared-parcel provenance.");
+          }
+          const dimensions = parcel.dimensions && typeof parcel.dimensions === "object"
+            ? parcel.dimensions as RecordValue
+            : {};
+          const declaredParcelInput: CommercialParcelInput = {
+            schemaVersion: 1,
+            declared: {
+              measurements: {
+                weight: { value: parcel.declaredWeight as number, unit: parcel.weightUnit as string },
+                length: { value: dimensions.length as number, unit: dimensions.unit as string },
+                width: { value: dimensions.width as number, unit: dimensions.unit as string },
+                height: { value: dimensions.height as number, unit: dimensions.unit as string },
+              },
+              recordedAt,
+              recordedBy,
+              source: (typeof shipment.createdVia === "string" ? shipment.createdVia : "canonical") + "_declared_submission",
+            },
+            handlingCharacteristics: [],
+            ...(parcel.characteristics && typeof parcel.characteristics === "object" && !Array.isArray(parcel.characteristics)
+              ? { characteristics: parcel.characteristics as Record<string, string> }
+              : {}),
+          };
+          const selectedCharacteristics = declaredParcelInput.characteristics ?? {};
+          const parcelValues = buildCommercialParcelPricingInputValues(
+            configuration,
+            declaredParcelInput,
+            selectedCharacteristics,
+          );
+
+          const requiresRouteDistance = configuration.inputs.some((definition) =>
+            definition.source === "route.distance" && definition.required,
+          );
+          let routeEvidence: CommercialRouteDistanceEvidence | undefined;
+          if (requiresRouteDistance &&
+              eligibilityMapping.request?.originType === "pudo" &&
+              eligibilityMapping.request.destinationType === "pudo") {
+            const usableRoute = await commercialQuotationReadinessStore.getUsableRouteEvidence(
+              eligibilityMapping.request.originPudoLocationId!,
+              eligibilityMapping.request.destinationPudoLocationId!,
+            );
+            routeEvidence = usableRoute?.evidence as CommercialRouteDistanceEvidence | undefined;
+          }
+          const routeValues = buildCommercialRoutePricingInputValues(configuration, routeEvidence);
+          const pricingInputValues = { ...parcelValues, ...routeValues };
+          const evaluation = evaluateCommercialPricing({
+            definitionId: approvedTerms.pricingDefinitionId,
+            versionId: approvedTerms.pricingVersionId,
+            versionNumber: approvedTerms.pricingVersionNumber,
+            configuration,
+            values: pricingInputValues,
+          });
+          pricingPreview = createQuotationPricingPreview({
+            serviceCode: requestedServiceCode,
+            terms: approvedTerms,
+            evaluation,
+            configuration,
+            inputValues: pricingInputValues,
+          }) as unknown as RecordValue;
+        }
+      } catch (error) {
+        pricingPreview = {
+          status: "blocked",
+          blockers: [error instanceof Error ? error.message : "Approved pricing inputs could not be evaluated."],
+        };
+      }
+    }
+
     const quotationPreflight = evaluateShipmentQuotationPreflight({
       shipment,
       parcels: parcelSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
@@ -127,6 +239,7 @@ export async function GET(request: Request, context: RouteContext) {
       eligibilityRequest: eligibilityMapping.request,
       eligibilityEvaluation,
       eligibilityMappingError: eligibilityMapping.reason,
+      pricingPreview,
     });
 
     return NextResponse.json({
