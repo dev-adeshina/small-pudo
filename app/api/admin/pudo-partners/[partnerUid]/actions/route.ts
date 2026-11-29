@@ -87,7 +87,7 @@ export async function POST(request: Request, context: { params: Promise<{ partne
         partnerUid,
         action: action === "report" ? "partner_reported" : `partner_${action === "reinstate" ? "reinstated" : action === "approve" ? "approved" : action === "suspend" ? "suspended" : "revoked"}`,
         previousStatus: storedStatus,
-        newStatus: nextStatus,
+        newStatus: action === "report" ? storedStatus : nextStatus,
         reason: reason.trim(),
         actorUid: authorization.uid,
         ...(action === "report" ? { reportId: reportRef.id } : {}),
