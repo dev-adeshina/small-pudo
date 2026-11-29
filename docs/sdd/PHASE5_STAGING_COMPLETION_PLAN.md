@@ -32,7 +32,7 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - Phase 4 customer registration, address book and canonical shipment submission/history.
 - Phase 5 Admin shipment register, review, internal flags and customer-facing information requests.
 - DEC-047 exact service/endpoint eligibility; unavailable combinations remain unavailable until valid operational decisions exist.
-- Simple Admin transport pricing configuration: rate/km, collection PUDO fee, delivery PUDO fee.
+- Simple Admin transport pricing configuration at `/admin/transport-pricing`: rate/km, collection PUDO fee, delivery PUDO fee.
 - Server-side GeoMap road-distance retrieval for the actual shipment endpoints.
 - Server-side transport charge calculation using the formula above.
 - Admin review of the calculated amount and quotation issuance.
