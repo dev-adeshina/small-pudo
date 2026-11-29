@@ -35,7 +35,7 @@ function projectMatches(projectId: string) {
   return Boolean(process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID === projectId);
 }
 function sameCharge(left: Row, right: Row) {
-  const fields = ["roadDistanceKm", "ratePerKm", "distanceCharge", "packageDistanceCharge", "totalWeightKg",
+  const fields = ["ratePerKm", "distanceCharge", "packageDistanceCharge", "totalWeightKg",
     "weightRatePerKgPerKm", "weightCharge", "collectionPudoFee", "deliveryPudoFee", "subtotal", "tenPercent", "total"];
   return fields.every(field => typeof left[field] === "number" && left[field] === right[field]);
 }
