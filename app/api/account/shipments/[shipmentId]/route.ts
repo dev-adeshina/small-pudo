@@ -78,6 +78,7 @@ export async function GET(request: Request, context: Context) {
         shipmentId,
         shipmentReference: shipmentData.shipmentReference,
         serviceType: shipmentData.serviceType,
+        serviceCode: shipmentData.serviceCode ?? null,
         status: shipmentData.status,
         createdAt: shipmentData.createdAt,
         submittedAt: shipmentData.submittedAt,
