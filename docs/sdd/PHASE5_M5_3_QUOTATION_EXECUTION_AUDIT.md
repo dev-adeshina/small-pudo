@@ -1,0 +1,110 @@
+# Phase 5 M5.3 — Quotation execution audit
+
+**Status:** Readiness and authority audit completed; authoritative customer quotation issuance remains blocked by owner-approved commercial and DEC-047 prerequisites.  
+**Branch:** `feat/phase5-admin-operations`  
+**PR:** #184  
+**Audit baseline:** `7ea82d3c7facf523a6c31e37112eb860e9eb0e2d`  
+**Date:** 29 November 2026
+
+## 1. M5.3 outcome
+
+M5.3 is the controlled transition from a reviewed canonical M4 shipment to an authoritative customer quotation, exact-version customer acceptance, and the existing payment handoff.
+
+The workflow must use the shared approved commercial pricing authority. Admin must not enter or override a customer price manually. An issued quotation must preserve the exact approved pricing version, input values and sources, itemized charges, currency/arithmetic treatment, eligibility decision, issue time, expiry, separate physical handover deadline, and actor attribution.
+
+**This audit does not mark M5.3 complete.** The source decision records explicitly defer several commercial values and keep all twelve DEC-047 service/endpoint combinations unavailable by default. No rates, formulas, currency, fee/tax treatment, or numerical deadlines are to be invented to make the workflow appear complete.
+
+## 2. Existing foundations found on the Phase 5 branch
+
+The following are already present and should be reused rather than duplicated:
+
+| Area | Existing source | What it provides |
+|---|---|---|
+| Pricing configuration UI | `app/admin/commercial-pricing-definitions/page.tsx` | Versioned service pricing definitions, inputs, expression components, parcel characteristics and activity applicability/treatment |
+| Pricing configuration API | `app/api/admin/commercial-pricing-definitions/**` | Read, propose, revise, submit, independently approve, and publish versioned definitions |
+| Pricing persistence/governance | `lib/server/commercial-pricing-store-core.ts` | Immutable versions, proposer/approver separation and controlled publication |
+| Calculation engine | `lib/server/commercial-pricing-engine-core.ts` | Validates configured inputs and evaluates configured arithmetic expressions; result is explicitly marked non-authoritative until wrapped by approved commercial terms |
+| Input adapters | `lib/server/commercial-parcel-pricing-input-adapter-core.ts`, `lib/server/commercial-route-pricing-input-adapter-core.ts` | Maps supported parcel and approved route-distance evidence into configured numeric inputs |
+| Operational/DEC-047 readiness | `lib/server/commercial-quotation-readiness-core.ts` | PUDO capability, coverage, availability, capacity, route-evidence review and exact endpoint eligibility checks |
+| Commercial terms | `/staff/commercial-quotation-readiness` and `app/api/staff/commercial-quotation-readiness/commercial-terms/route.ts` | Records service-specific terms against an exact approved/published pricing version |
+| Canonical quote commands | `lib/shipment/quote-commands.mjs` | Admin issue command and customer exact-current-revision acceptance, with expiry, ownership, idempotency, events and shipment state transitions |
+| Canonical customer quote view | `app/account/quotes/page.tsx`, `app/api/account/quotes/route.ts` | Lists quotes attached to canonical shipment records |
+| Customer acceptance | `app/api/account/quotes/[quoteId]/accept/route.ts` | Verifies ownership and invokes canonical acceptance |
+| Payment handoff | `app/api/account/shipments/[shipmentId]/payment/route.ts` | Existing canonical shipment payment path; must bind to the accepted quote revision |
+
+## 3. Binding commercial decisions and blockers
+
+DEC-048 is authoritative. Its accepted/deferred outcomes are:
+
+- **Accepted:** one parcel and one itemized quote per independent booking for minimum launch.
+- **Accepted:** only minimum-necessary service-specific inputs, with approved source, source classification, units, precision, explicit conversions, validation and missing-value behaviour.
+- **Accepted:** quote validity and physical handover deadline are separate service-specific terms.
+- **Accepted:** pricing proposal, Operations validation, Finance review and independent approval are separate.
+- **Accepted:** one shared pricing-rule authority wherever storefront delivery and independent shipment pricing inputs overlap.
+- **Deferred:** the fixed/calculated/hybrid model for each of Standard, Express and Scheduled.
+- **Deferred:** actual rates, formulas, coefficients, distance bands, minimums, currency, precision, rounding, tax, surcharge, discount and other fee treatment.
+- **Unresolved:** numerical quote-validity and handover durations, their triggers and missed-deadline outcomes.
+
+The current SDD states that all twelve DEC-047 service/endpoint combinations remain pending verification and unavailable by default. A published pricing definition alone does not make a service quotable.
+
+Consequently, the following cannot be enabled by this PR without new, attributable business/Operations/Finance approvals:
+1. An authoritative Standard/Express/Scheduled customer price.
+2. A transport charge rate or model.
+3. A volumetric-weight divisor, conversion, weight band or minimum charge.
+4. A currency or monetary rounding policy.
+5. Tax, surcharge, discount or fee values/treatment.
+6. Quote expiry or physical handover duration.
+7. A positive DEC-047 decision for a service/endpoint combination without the required current evidence and Operations approval.
+
+## 4. Important integration gaps and contract mismatches
+
+1. **Canonical Admin issuance is not wired to approved pricing.** The Admin shipment detail currently displays a generic independent eligibility/pricing gate. The canonical `issueQuote()` command accepts caller-supplied quote data; it does not itself load an approved pricing version, validate DEC-047, calculate charges or verify approved commercial terms. It must not be exposed as a manual amount-entry action.
+
+2. **The canonical quote contract over-requires route distance.** `createQuoteRevisionContract()` currently requires a positive `distanceKm` for every quote, even though the approved commercial policy only permits distance as a service-specific input when explicitly configured. This would make distance mandatory for configurations that do not use it and can conflict with Door-to-Door. Reconcile this contract before integrating the command.
+
+3. **Route evidence is currently coupled to positive PUDO-to-PUDO eligibility.** The readiness store requires a reviewed road-route evidence/review pair when recording and evaluating positive PUDO-to-PUDO eligibility, and the older draft-based quote endpoint independently requires it. The owner's prior operating instruction for this shipment flow is that route-evidence approval is not a quotation prerequisite and Admin arranges transportation manually. This code/decision mismatch must be resolved explicitly before the canonical quote integration reuses the existing readiness path. Route evidence must not be treated as dispatch authority or silently converted into a customer transport rate.
+
+4. **Two quote paths coexist.** `app/api/account/shipment-quotes/**` operates on the older customer-owned `shipmentBookingDrafts` flow and `shipmentQuoteStore`; the M4 canonical shipment path uses `verilyftShipmentData/v1/shipments`, `quoteLineages`, and `lib/shipment/quote-commands.mjs`. M5.3 must complete the canonical path, not introduce a second parallel quotation authority or silently redirect M4 customers into the older draft flow.
+
+5. **Transport charge configuration is not yet an approved customer transport rate card.** The generic pricing expression engine and route-distance adapter are technical primitives. They do not establish an approved transport charging model, zone matrix, per-kilometre rate, weight band, transporter cost pass-through, or customer transport charge. The customer's transport charge and the operational cost paid/arranged with a transporter must remain separate.
+
+6. **Payment remains downstream.** Quote acceptance confirms the commercial booking obligation and moves the canonical shipment to `Awaiting Payment`; it is not payment confirmation, physical handover, intake or custody. Payment initialization must use the exact accepted quote revision.
+
+## 5. Safe implementation boundary for M5.3
+
+The following technical work can proceed without inventing commercial values:
+
+- Keep the pricing definition lifecycle and independent approval controls.
+- Add a canonical Admin quote-readiness/preview endpoint that reports the precise blockers for the selected shipment without creating a quote.
+- Add canonical Admin issuance only when the server can load a currently published and independently approved pricing version, complete approved commercial terms, current DEC-047 eligibility/evidence, and all configured trusted inputs.
+- Calculate on the server only; reject browser-supplied totals and unsupported/missing inputs.
+- Persist the exact pricing definition/version, calculation inputs and source provenance, itemized components, currency/arithmetic context, eligibility/evidence references, validity and separate handover terms in the immutable quote revision.
+- Keep issuance idempotent and transactional; enforce shipment ownership and Admin authority; never overwrite an issued revision.
+- Preserve the customer quote list and exact-version acceptance flow, including expiry and stale-version rejection.
+- Ensure payment initialization references the exact accepted quote revision and cannot start from an unaccepted or superseded quote.
+- Add focused tests for missing approvals, missing inputs, unsupported service/endpoint combinations, stale/expired evidence, idempotent issuance, revision preservation, ownership, exact-version acceptance and payment handoff.
+
+No manual price override or placeholder rate is permitted.
+
+## 6. Completion criteria
+
+M5.3 can be called complete only when all of the following are true:
+
+1. Each enabled service has an owner-approved pricing model and evidence-backed configuration.
+2. All inputs, units, conversions, arithmetic, currency, charge treatment and transport-charge method used by that service are explicitly approved.
+3. Quote validity and separate handover terms have approved service-specific values.
+4. The exact requested DEC-047 combination has current positive eligibility and Operations evidence; pending combinations remain unavailable.
+5. Canonical Admin issuance derives the amount solely from the exact approved configuration and trusted inputs.
+6. Immutable quote revisions preserve all commercial and eligibility evidence.
+7. The customer can view and accept only their current, unexpired quote version.
+8. Acceptance transitions to `Awaiting Payment`; payment initialization binds to that exact accepted version.
+9. Tests, lint and production build pass, followed by owner-run staging browser verification.
+10. No production Firebase changes or PR merge occur without explicit owner approval.
+
+## 7. Current verified status
+
+- M5.2 shipment review: owner-reported browser verification passed.
+- M5.2.1 customer information requests: owner-reported end-to-end browser verification passed.
+- ESLint: owner reported clean output on commit `7ea82d3`.
+- M5.3: source audit completed; canonical issuance integration and owner-approved commercial/DEC-047 prerequisites remain outstanding.
+- No staging or production Firebase data was created or changed by this audit.
