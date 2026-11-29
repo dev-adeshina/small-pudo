@@ -25,7 +25,7 @@ Remove from the staging customer-pricing workflow:
 - Independent Finance role and approval chain.
 - Legacy/main-version pricing models, assumptions and commercial terms not explicitly adopted for staging.
 
-These removals do not delete the separate operational DEC-047 service-eligibility gate. Route evidence is not part of the price formula. Any route evidence retained by DEC-047 for a particular operational eligibility decision remains an operational control, not a pricing input. Address endpoints remain subject to the existing authoritative mapping requirement.
+These removals do not delete the separate operational DEC-047 service-eligibility gate. Google Maps road-distance measurements and their legacy approval workflow are not DEC-047 evidence. PUDO-to-PUDO service coverage is established by current, independently reviewed operational `service_coverage` evidence scoped to the exact directed route. Address endpoints remain subject to the existing authoritative mapping requirement.
 
 ## Retain and complete
 
@@ -59,7 +59,11 @@ These removals do not delete the separate operational DEC-047 service-eligibilit
 - The request uses exact WGS84 coordinates resolved from the shipment's two PUDO IDs and requests only `routes.distanceMeters` using an explicit field mask.
 - The Admin endpoint `/api/admin/shipments/[shipmentId]/road-route` resolves the canonical shipment and exact PUDO records, requires approved physical verification plus activation, calls Google Maps, calculates the owner-approved transport formula, and appends an immutable `roadRouteSnapshots` record bound to shipment and endpoint refs.
 - The endpoint writes only the immutable shipment-bound `roadRouteSnapshots` pricing record. It does not create legacy `commercialRouteDistanceEvidence` records. A retrieved pricing route is not, by itself, DEC-047 approval or proof of operational route validity. DEC-047 remains a separate Operations eligibility decision based on the approved service, exact endpoint/action capabilities, coverage, operational route rules, operating availability and capacity. Do not impose a legacy route-evidence approval workflow on staging unless the staging Operations policy explicitly requires it.
-- Admin shipment detail now exposes a Calculate road distance and charge action for PUDO-to-PUDO shipments. It displays the calculation as a preview only; it does not issue a customer quote or initialize payment.
+- Admin shipment detail exposes a Calculate road distance and charge action for PUDO-to-PUDO shipments. It displays the calculation as a preview only; it does not issue a customer quote or initialize payment.
+- Added an Admin-only, immutable quotation-preparation record for shipments that have completed review, have no open review flags, pass current positive DEC-047 eligibility, and have a matching current Google Maps route/pricing snapshot. Preparation records are explicitly `prepared_non_payable`; they contain no currency or minor-unit amount and cannot be accepted or paid.
+- Added Admin GET/POST API at `/api/admin/shipments/[shipmentId]/quotation-preparations` and the shipment-detail preparation history/action.
+- Removed the legacy route-distance review and commercial-terms methods from the DEC-047 store. The eligibility store no longer reads or exposes old route-distance or legacy pricing collections.
+- Retired the remaining legacy Admin commercial-pricing-definition and manually entered route-distance APIs (HTTP 410); the old Admin route-distance workspace redirects to the Admin shipment register.
 - Missing key, provider failure, no route, inactive/unverified PUDO, missing pricing configuration, or address endpoint causes a fail-closed response.
 
 ## Remaining work
