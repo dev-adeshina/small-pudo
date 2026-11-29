@@ -459,7 +459,9 @@ export default function AdminShipmentDetailPage() {
                 {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
                   <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
                   <p>Rate per km: {text((roadRouteCalculation.charge as RecordValue).ratePerKm)}</p>
-                  <p>Distance charge: {text((roadRouteCalculation.charge as RecordValue).distanceCharge)}</p>
+                  <p>Base distance charge: {text((roadRouteCalculation.charge as RecordValue).distanceCharge)}</p>
+                  <p>Package-type additional charge: {text((roadRouteCalculation.charge as RecordValue).packageDistanceCharge)} · Weight additional charge: {text((roadRouteCalculation.charge as RecordValue).weightCharge)}</p>
+                  <p>Total measured weight: {text((roadRouteCalculation.charge as RecordValue).totalWeightKg)} kg · Weight rate/kg/km: {text((roadRouteCalculation.charge as RecordValue).weightRatePerKgPerKm)}</p>
                   <p>Collection PUDO fee: {text((roadRouteCalculation.charge as RecordValue).collectionPudoFee)} · Delivery PUDO fee: {text((roadRouteCalculation.charge as RecordValue).deliveryPudoFee)}</p>
                   <p>Subtotal: {text((roadRouteCalculation.charge as RecordValue).subtotal)} · 10%: {text((roadRouteCalculation.charge as RecordValue).tenPercent)}</p>
                   <strong>Calculated transport charge: {text((roadRouteCalculation.charge as RecordValue).total)}</strong>
@@ -508,48 +510,18 @@ export default function AdminShipmentDetailPage() {
                     <p>Routing provider: <strong>{routeProviderLabel(transport.routeProvider)}</strong></p>
                     <p>Road distance: {text(transport.routeDistanceKm)} km</p>
                     <p>Transport charge calculation: {text(transport.total)}</p>
-                    <p>Pricing version: {text(transport.pricingConfigurationVersionId)}</p>
+                    <p>Pricing profile: {text(transport.pricingProfileName)} · Version: {text(transport.pricingConfigurationVersionId)}</p>
                     <p>Currency/minor-unit conversion: {readable(moneyRecord.conversionStatus)}</p>
+                    {Array.isArray(preparation.blockers) ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : null}
                     <small>Preparation ID: {text(preparation.preparationId)}</small>
                   </article>;
                 })}
               </div>
-              {shipment.quotationPreflight?.pricing ? <div className="vl-admin-shipment-parcel">
-                <strong>Staging quotation issuance checks</strong>
-                <p>Status: {readable(text(shipment.quotationPreflight.pricing.status, "blocked"))}</p>
-                {shipment.quotationPreflight.pricing.status === "ready_for_commercial_review" ? <>
-                  <p>Pricing version: {text(shipment.quotationPreflight.pricing.pricingDefinitionId)} / {text(shipment.quotationPreflight.pricing.pricingVersionId)} (v{text(shipment.quotationPreflight.pricing.pricingVersionNumber)})</p>
-                  <p>Currency: {text(shipment.quotationPreflight.pricing.currency)} · Rounded total preview: {text(shipment.quotationPreflight.pricing.roundedTotal)} · Unrounded total: {text(shipment.quotationPreflight.pricing.unroundedTotal)}</p>
-                  <p>Approved quote validity: {text(shipment.quotationPreflight.pricing.quoteValidityMinutes)} minutes · Physical handover window: {text(shipment.quotationPreflight.pricing.handoverWindowMinutes)} minutes</p>
-                  <p>Rounding: {readable(text(shipment.quotationPreflight.pricing.roundingMode))} · {text(shipment.quotationPreflight.pricing.decimalPlaces)} decimal places · total only</p>
-                  <p>Tax: {readable(text(shipment.quotationPreflight.pricing.taxTreatment))} · Surcharge: {readable(text(shipment.quotationPreflight.pricing.surchargeTreatment))} · Discount: {readable(text(shipment.quotationPreflight.pricing.discountTreatment))} · Fees: {readable(text(shipment.quotationPreflight.pricing.feeTreatment))}</p>
-                  <p>Terms approver: {text(shipment.quotationPreflight.pricing.termsApprovedBy)} · Approved: {text(shipment.quotationPreflight.pricing.termsApprovedAt)}</p>
-                  {Array.isArray(shipment.quotationPreflight.pricing.components) ? <ul>
-                    {(shipment.quotationPreflight.pricing.components as RecordValue[]).map((component, index) => <li key={index}>
-                      {text(component.label)}: {text(component.unroundedAmount)} {text(component.unit)}
-                    </li>)}
-                  </ul> : null}
-                  {Array.isArray(shipment.quotationPreflight.pricing.pricingInputs) ? <>
-                    <strong>Trusted pricing inputs</strong>
-                    <ul>{(shipment.quotationPreflight.pricing.pricingInputs as RecordValue[]).map((input, index) => {
-                      const provenance = input.provenance && typeof input.provenance === "object"
-                        ? input.provenance as RecordValue
-                        : null;
-                      return <li key={index}>
-                        {text(input.key)}: {text(input.value, "missing")} {text(input.unit)} · source: {text(input.source, "not specified")}
-                        {provenance ? <>
-                          {Array.isArray(provenance.documentReferences) ? <small>Evidence records: {(provenance.documentReferences as string[]).join(", ")}</small> : null}
-                          <small>Recorded by: {text(provenance.recordedBy ?? provenance.reviewBy)} · Recorded/measured: {text(provenance.recordedAt ?? provenance.measuredOn)} · Source: {text(provenance.source, "reviewed evidence")}</small>
-                        </> : null}
-                      </li>;
-                    })}</ul>
-                  </> : null}
-                </> : null}
-                {Array.isArray(shipment.quotationPreflight.pricing.blockers) && shipment.quotationPreflight.pricing.blockers.length ? <ul>
-                  {(shipment.quotationPreflight.pricing.blockers as string[]).map((blocker, index) => <li key={index}>{blocker}</li>)}
-                </ul> : null}
-                <p className="vl-admin-shipment-muted">The legacy expression-pricing preview is disabled for staging. A customer quote is not issued until the GeoMap transport charge is bound to an approved currency and payment minor-unit contract.</p>
-              </div> : null}
+              <div className="vl-admin-shipment-parcel">
+                <strong>Payable quotation status</strong>
+                <p>The transport charge is calculated from the active named Admin pricing profile and the selected road-routing provider. The saved route snapshot and pricing version remain immutable.</p>
+                <p>A customer quote cannot be issued until the staging currency, decimal precision and payment-provider minor-unit conversion are explicitly approved. No legacy pricing definition or separate Finance approval is used here.</p>
+              </div>
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
                 <ul>{shipment.quotationPreflight.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>
