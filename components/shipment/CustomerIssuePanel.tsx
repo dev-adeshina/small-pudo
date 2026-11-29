@@ -31,9 +31,9 @@ export function CustomerIssuePanel({ shipmentId, user, mode }: Props) {
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
-    setLoading(true); setError("");
     try {
       const token = await user.getIdToken();
+      setLoading(true); setError("");
       const url = mode === "admin"
         ? `/api/admin/shipments/${encodeURIComponent(shipmentId)}/customer-issues`
         : `/api/account/shipments/${encodeURIComponent(shipmentId)}/customer-issues`;
