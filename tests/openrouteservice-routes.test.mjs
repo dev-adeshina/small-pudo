@@ -16,7 +16,7 @@ test("OpenRouteService uses driving coordinates and returns provider-bound road 
       return { ok: true, json: async () => ({ features: [{ properties: { summary: { distance: 620123.4 } } }] }) };
     },
   });
-  assert.equal(request.url, "https://api.openrouteservice.org/v2/directions/driving-car");
+  assert.equal(request.url, "https://api.heigit.org/openrouteservice/v2/directions/driving-car");
   assert.equal(request.options.headers.Authorization, "test-key");
   assert.deepEqual(JSON.parse(request.options.body).coordinates, [[3.3, 6.5], [7, 4.8]]);
   assert.equal(result.provider, "openrouteservice_directions");
