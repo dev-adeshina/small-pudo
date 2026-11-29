@@ -120,6 +120,12 @@ function statusTone(status: string): "success" | "warning" | "danger" | "info" |
   return "neutral";
 }
 
+function routeProviderLabel(value: unknown) {
+  if (value === "openrouteservice_directions") return "OpenRouteService";
+  if (value === "google_maps_routes_v2") return "Google Maps Routes";
+  return "Road routing provider";
+}
+
 function readable(value: unknown) {
   return typeof value === "string" ? value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "—";
 }
@@ -227,7 +233,7 @@ export default function AdminShipmentDetailPage() {
         cache: "no-store",
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to calculate the Google Maps road route.");
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to calculate the road route.");
       setRoadRouteCalculation(data as RecordValue);
       await loadShipment(admin, true);
     } catch (cause) {
@@ -446,12 +452,12 @@ export default function AdminShipmentDetailPage() {
                 <div><span>DEC-047 ELIGIBILITY</span><strong>{readable(shipment.quotationPreflight?.eligibility?.outcome ?? "not evaluated")}</strong></div>
               </div>
               <div className="vl-admin-shipment-parcel">
-                <strong>Google Maps road distance and transport charge</strong>
+                <strong>Road distance and transport charge</strong>
                 <p>Uses the exact registered coordinates of activated PUDO endpoints. Address endpoints are not geocoded or guessed.</p>
                 <Button type="button" variant="secondary" size="sm" onClick={() => void calculateRoadRoute()} loading={calculatingRoadRoute} disabled={shipment.origin?.type !== "pudo" || shipment.destination?.type !== "pudo"}>Calculate road distance and charge</Button>
                 {roadRouteError ? <p role="alert">{roadRouteError}</p> : null}
                 {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
-                  <p>Google Maps road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
+                  <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
                   <p>Rate per km: {text((roadRouteCalculation.charge as RecordValue).ratePerKm)}</p>
                   <p>Distance charge: {text((roadRouteCalculation.charge as RecordValue).distanceCharge)}</p>
                   <p>Collection PUDO fee: {text((roadRouteCalculation.charge as RecordValue).collectionPudoFee)} · Delivery PUDO fee: {text((roadRouteCalculation.charge as RecordValue).deliveryPudoFee)}</p>
@@ -466,7 +472,7 @@ export default function AdminShipmentDetailPage() {
                     const route = snapshot.route && typeof snapshot.route === "object" ? snapshot.route as RecordValue : {};
                     const pricing = snapshot.pricing && typeof snapshot.pricing === "object" ? snapshot.pricing as RecordValue : {};
                     return <p key={String(snapshot.snapshotId ?? index)}>
-                      {text(route.provider, "Google Maps")} · {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
+                      {routeProviderLabel(route.provider)} · {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
                       <small>Immutable GeoMap pricing snapshot: roadRouteSnapshots/{text(snapshot.snapshotId)}. This is pricing provenance only, not DEC-047 approval.</small>
                     </p>;
                   })}
@@ -488,7 +494,7 @@ export default function AdminShipmentDetailPage() {
               </div> : null}
               <div className="vl-admin-shipment-parcel">
                 <strong>Quotation preparation</strong>
-                <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact Google Maps route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
+                <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact provider-generated road-route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
                 <Button type="button" size="sm" onClick={() => void prepareQuotation()} loading={preparingQuotation}
                   disabled={shipment.status !== "Under Review" || shipment.quotationPreflight?.checks.review !== "passed" || shipment.quotationPreflight?.checks.eligibility !== "passed" || !shipment.roadRouteSnapshots?.length}>
                   Prepare non-payable quotation
