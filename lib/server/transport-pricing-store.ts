@@ -84,7 +84,7 @@ export function createTransportPricingStore(db: Firestore) {
       if (legacySnapshot.exists && !rows.some((row: any) => row.profileId === activeId)) {
         const legacy = publicConfiguration(legacySnapshot.data() ?? {}, { profileId: "legacy-current", profileName: "Transport Pricing 1" });
         if (legacy) rows.unshift({
-          profileId: "legacy-current", name: "Transport Pricing 1",
+          profileId: "legacy-current", name: "Transport Pricing 1", hasDraftChanges: false,
           status: activeId === "legacy-current" || !activeId ? "active" : "published", versionId: legacy.versionId,
           versionNumber: legacy.versionNumber, routingProvider: legacy.routingProvider,
           configuration: legacy, publishedAt: legacy.publishedAt, publishedBy: legacy.publishedBy,
