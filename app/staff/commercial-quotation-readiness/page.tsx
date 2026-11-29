@@ -26,47 +26,6 @@ type OperationalEvidenceRow = {
   reviewReason: string | null;
   isCurrentApproved: boolean;
 };
-type RouteEvidenceQueueItem = {
-  evidenceId: string;
-  originOperationalPointRef: string | null;
-  destinationOperationalPointRef: string | null;
-  distance: { value?: number; unit?: string } | null;
-  method: string | null;
-  source: string | null;
-  measuredOn: string | null;
-  supportingReference: string | null;
-  recordedBy: string | null;
-  recordedAt: string | null;
-  reviewStatus: string;
-  decision: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string | null;
-  validUntil: string | null;
-  reason: string | null;
-};
-type RouteEvidenceReviewDetails = {
-  evidenceId: string;
-  originOperationalPointRef: string;
-  destinationOperationalPointRef: string;
-  evidence: {
-    distance: { value: number; unit: string };
-    method: string;
-    source: string;
-    measuredOn?: string;
-    supportingReference?: string;
-    recordedAt: string;
-    recordedBy: string;
-  };
-  review: {
-    status: string;
-    decision: string | null;
-    reviewedBy: string | null;
-    reviewedAt: string | null;
-    validUntil: string | null;
-    reason: string | null;
-  } | null;
-};
-
 function lines(value: string): string[] {
   return value.split("\n").map((item) => item.trim()).filter(Boolean);
 }
@@ -79,17 +38,6 @@ export default function CommercialQuotationReadinessPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  const [routeEvidenceId, setRouteEvidenceId] = useState("");
-  const [routeDecision, setRouteDecision] = useState<"" | "approve" | "revoke">("");
-  const [routeReason, setRouteReason] = useState("");
-  const [routeValidUntil, setRouteValidUntil] = useState("");
-  const [routeEvidenceDetails, setRouteEvidenceDetails] = useState<RouteEvidenceReviewDetails | null>(null);
-  const [routeEvidenceLoading, setRouteEvidenceLoading] = useState(false);
-  const [routeEvidenceError, setRouteEvidenceError] = useState("");
-  const [routeEvidenceQueue, setRouteEvidenceQueue] = useState<RouteEvidenceQueueItem[]>([]);
-  const [routeEvidenceQueueLoading, setRouteEvidenceQueueLoading] = useState(false);
-  const [routeEvidenceQueueError, setRouteEvidenceQueueError] = useState("");
 
   const [serviceCode, setServiceCode] = useState<ServiceCode | "">("");
   const [termsServiceCode, setTermsServiceCode] = useState<ServiceCode | "">("");
@@ -145,20 +93,6 @@ export default function CommercialQuotationReadinessPage() {
   const [eligibilityReason, setEligibilityReason] = useState("");
   const [eligibilityValidUntil, setEligibilityValidUntil] = useState("");
 
-  const [pricingDefinitionId, setPricingDefinitionId] = useState("");
-  const [pricingVersionId, setPricingVersionId] = useState("");
-  const [currency, setCurrency] = useState("");
-  const [quoteValidityMinutes, setQuoteValidityMinutes] = useState("");
-  const [handoverWindowMinutes, setHandoverWindowMinutes] = useState("");
-  const [roundingMode, setRoundingMode] = useState<"" | "none" | "half_up" | "half_even" | "ceil" | "floor">("");
-  const [decimalPlaces, setDecimalPlaces] = useState("");
-  const [taxTreatment, setTaxTreatment] = useState<"" | "included_in_components" | "not_applicable">("");
-  const [surchargeTreatment, setSurchargeTreatment] = useState<"" | "included_in_components" | "not_applicable">("");
-  const [discountTreatment, setDiscountTreatment] = useState<"" | "included_in_components" | "not_applicable">("");
-  const [feeTreatment, setFeeTreatment] = useState<"" | "included_in_components" | "not_applicable">("");
-  const [termsConfirmed, setTermsConfirmed] = useState(false);
-  const [termsRevocationReason, setTermsRevocationReason] = useState("");
-
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!user) { router.replace("/staff/sign-in"); return; }
@@ -176,8 +110,6 @@ export default function CommercialQuotationReadinessPage() {
         setToken(idToken);
         setStaffUid(user.uid);
         setEmail(user.email ?? "");
-        const selectedRouteEvidenceId = new URLSearchParams(window.location.search).get("routeEvidenceId");
-        if (selectedRouteEvidenceId) setRouteEvidenceId(selectedRouteEvidenceId);
       } catch {
         setError("Unable to verify staff access.");
       } finally {
@@ -186,85 +118,6 @@ export default function CommercialQuotationReadinessPage() {
     });
     return () => unsubscribe();
   }, [router]);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      await Promise.resolve();
-      if (!active) return;
-      if (!token || !routeEvidenceId.trim()) {
-        setRouteEvidenceDetails(null);
-        setRouteEvidenceError("");
-        setRouteEvidenceLoading(false);
-        return;
-      }
-      setRouteEvidenceLoading(true);
-      setRouteEvidenceError("");
-      setRouteEvidenceDetails(null);
-      try {
-        const currentToken = await auth.currentUser?.getIdToken();
-        if (!currentToken) throw new Error("Your staff session has expired. Sign in again.");
-        const response = await fetch(
-          "/api/staff/commercial-quotation-readiness/route-evidence/" + encodeURIComponent(routeEvidenceId) + "/review",
-          { headers: { Authorization: "Bearer " + currentToken }, cache: "no-store" },
-        );
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data?.error || "Unable to load route evidence.");
-        if (active) setRouteEvidenceDetails(data.evidence as RouteEvidenceReviewDetails);
-      } catch (cause) {
-        if (active) setRouteEvidenceError(cause instanceof Error ? cause.message : "Unable to load route evidence.");
-      } finally {
-        if (active) setRouteEvidenceLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [token, routeEvidenceId]);
-
-  const refreshRouteEvidenceQueue = useCallback(async () => {
-    if (!token) return;
-    try {
-      const currentToken = await auth.currentUser?.getIdToken();
-      setRouteEvidenceQueueLoading(true);
-      setRouteEvidenceQueueError("");
-      if (!currentToken) throw new Error("Your staff session has expired. Sign in again.");
-      const response = await fetch("/api/staff/commercial-quotation-readiness/route-evidence/queue", {
-        headers: { Authorization: "Bearer " + currentToken }, cache: "no-store",
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error || "Unable to load route evidence.");
-      setRouteEvidenceQueue(Array.isArray(data?.result?.items) ? data.result.items as RouteEvidenceQueueItem[] : []);
-    } catch (cause) {
-      setRouteEvidenceQueueError(cause instanceof Error ? cause.message : "Unable to load route evidence.");
-    } finally {
-      setRouteEvidenceQueueLoading(false);
-    }
-  }, [token]);
-
-  useEffect(() => {
-    if (!token) return;
-    let active = true;
-    void (async () => {
-      try {
-        const currentToken = await auth.currentUser?.getIdToken();
-        if (!currentToken) throw new Error("Your staff session has expired. Sign in again.");
-        if (active) {
-          setRouteEvidenceQueueLoading(true);
-          setRouteEvidenceQueueError("");
-        }
-        const response = await fetch("/api/staff/commercial-quotation-readiness/route-evidence/queue", {
-          headers: { Authorization: "Bearer " + currentToken }, cache: "no-store",
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data?.error || "Unable to load route evidence.");
-        if (active) setRouteEvidenceQueue(Array.isArray(data?.result?.items) ? data.result.items as RouteEvidenceQueueItem[] : []);
-      } catch (cause) {
-        if (active) setRouteEvidenceQueueError(cause instanceof Error ? cause.message : "Unable to load route evidence.");
-      } finally {
-        if (active) setRouteEvidenceQueueLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [token]);
 
   const refreshOperationalEvidence = useCallback(async () => {
     if (!token) return;
@@ -336,17 +189,6 @@ export default function CommercialQuotationReadinessPage() {
         if (refreshed.ok && Array.isArray(refreshedData?.result?.items)) {
           setOperationalEvidenceRows(refreshedData.result.items as OperationalEvidenceRow[]);
           setOperationalEvidencePermissions(refreshedData.result.permissions ?? { record: false, review: false, revoke: false });
-        }
-      }
-      if (path.includes("/route-evidence/") && path.endsWith("/review")) {
-        await refreshRouteEvidenceQueue();
-        const refreshed = await fetch(path, {
-          headers: { Authorization: "Bearer " + currentToken },
-          cache: "no-store",
-        });
-        const refreshedData = await refreshed.json().catch(() => null);
-        if (refreshed.ok && refreshedData?.evidence) {
-          setRouteEvidenceDetails(refreshedData.evidence as RouteEvidenceReviewDetails);
         }
       }
     } catch (cause) {
