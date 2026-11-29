@@ -72,7 +72,7 @@ function canonicalJson(value: unknown): string {
  * This store evaluates exact service/endpoint availability only. Transport
  * distance and customer pricing are separate staging concerns and are not
  * eligibility evidence. PUDO-to-PUDO coverage is established by the reviewed
- * service_coverage evidence scoped to the exact directed operational route.
+ * service_coverage evidence covering both exact PUDO endpoints; route scopes retain direction.
  */
 export function createCommercialQuotationReadinessStore({
   db,
