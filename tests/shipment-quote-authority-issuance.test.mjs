@@ -132,6 +132,17 @@ test("quote issuance rejects payable amounts that differ from approved minor-uni
   assert.equal(revisions.length, 0);
 });
 
+test("quote issuance rejects substituted line items even when the payable total is unchanged", async () => {
+  const { commands, revisions } = fixture();
+  const quote = quoteInput();
+  quote.lineItems = [{ code: "different", description: "Unapproved line", amountMinor: 100 }];
+  await assert.rejects(
+    commands.issueQuote({ actor: { type: "admin", id: "admin-1" }, idempotencyKey: "key-line", shipmentId: "s1", quote }),
+    error => error.code === "QUOTE_AUTHORITY_SNAPSHOT_MISMATCH",
+  );
+  assert.equal(revisions.length, 0);
+});
+
 test("quote issuance stores the exact immutable authority snapshot in its revision", async () => {
   const { commands, shipment, revisions, events } = fixture();
   const result = await commands.issueQuote({
