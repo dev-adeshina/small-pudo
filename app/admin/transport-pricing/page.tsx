@@ -13,6 +13,7 @@ import { LogOut } from "lucide-react";
 import { logoutAdmin } from "@/lib/auth";
 
 type Configuration = {
+  routingProvider: "openrouteservice" | "google_maps";
   ratePerKm: number;
   documentRatePerKm: number;
   parcelRatePerKm: number;
@@ -26,7 +27,7 @@ type Configuration = {
   publishedBy?: string;
 };
 
-const EMPTY: Configuration = { ratePerKm: 0, documentRatePerKm: 0, parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0, collectionPudoFee: 0, deliveryPudoFee: 0 };
+const EMPTY: Configuration = { routingProvider: "openrouteservice", ratePerKm: 0, documentRatePerKm: 0, parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0, collectionPudoFee: 0, deliveryPudoFee: 0 };
 
 export default function TransportPricingPage() {
   const router = useRouter();
@@ -87,6 +88,7 @@ export default function TransportPricingPage() {
         method: "PUT",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({
+          routingProvider: configuration.routingProvider,
           ratePerKm: Number(configuration.ratePerKm),
           documentRatePerKm: Number(configuration.documentRatePerKm),
           parcelRatePerKm: Number(configuration.parcelRatePerKm),
@@ -144,6 +146,14 @@ export default function TransportPricingPage() {
               </p>
             </div>
             <form onSubmit={publish} className="mt-6 space-y-5">
+              <label className="block">
+                <span className="mb-1 block font-medium">Road routing provider</span>
+                <span className="mb-2 block text-sm text-slate-500">Choose which provider calculates shipment-specific driving distance. The pricing formula stays the same.</span>
+                <select value={configuration.routingProvider} onChange={(event) => setConfiguration((current) => ({ ...current, routingProvider: event.target.value as Configuration["routingProvider"] }))} className="w-full rounded-lg border p-3">
+                  <option value="openrouteservice">OpenRouteService (recommended for staging)</option>
+                  <option value="google_maps">Google Maps Routes</option>
+                </select>
+              </label>
               <label className="block">
                 <span className="mb-1 block font-medium">Rate per kilometre</span>
                 <span className="mb-2 block text-sm text-slate-500">One rate applied to each kilometre of GeoMap road distance.</span>
