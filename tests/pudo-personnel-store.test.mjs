@@ -74,14 +74,14 @@ describe("PUDO personnel roster", () => {
       /not available to your partner account|Admin-approved PUDO partner account/,
     );
     await assert.rejects(
-      store.create("partner-2", "location-1", { name: "Ada Worker", role: "Station staff" }),
+      store.create("partner-2", "location-1", { name: "Ada Worker", role: "parcel_handler" }),
       /not available to your partner account/,
     );
   });
 
   it("updates records and deactivates without deleting the audit trail or roster entry", async () => {
     const { db, store } = setup();
-    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "Station staff" });
+    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "parcel_handler" });
     await store.update("partner-1", "location-1", created.personnelId, { name: "Ada A.", role: "driver" });
     await store.deactivate("partner-1", "location-1", created.personnelId);
     const path = `pudoLocations/location-1/personnel/${created.personnelId}`;
