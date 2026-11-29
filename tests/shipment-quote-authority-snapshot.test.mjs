@@ -22,8 +22,8 @@ function validSnapshot() {
     terms: {
       termsId: "terms-1", serviceCode: "express",
       pricingDefinitionId: "pricing-definition-1", pricingVersionId: "pricing-version-4",
-      approvedBy: "independent-approver", approvedAt: "2026-11-29T10:07:00Z",
-      termsSnapshot: { currency: "NGN", policyVersion: "approved-record-reference" },
+      currency: "NGN", approvedBy: "independent-approver", approvedAt: "2026-11-29T10:07:00Z",
+      termsSnapshot: { policyVersion: "approved-record-reference" },
     },
     inputs: [{
       key: "parcel.weight", source: "parcel.declared.weight", value: 2,
