@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FieldValue } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
@@ -64,7 +65,7 @@ export async function POST(request: Request, context: Context) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const readinessStore = createCommercialQuotationReadinessStore({ db });
+    const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
     const commands = createQuoteCommands({
       ports: runtime.ports,
       idFactory: (prefix: string) => `${prefix}_${randomUUID()}`,
@@ -128,7 +129,7 @@ export async function POST(request: Request, context: Context) {
         const routeRecord = routeDoc.data() as Row;
         const route = routeRecord.route as Row;
         const routePricing = routeRecord.pricing as Row;
-        if (routeRecord.shipmentId !== shipmentId || route?.method !== "road_network" ||
+        if (!route || !routePricing || routeRecord.shipmentId !== shipmentId || route?.method !== "road_network" ||
             !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
             route.originEndpointRef !== "pudoLocations/" + originId ||
             route.destinationEndpointRef !== "pudoLocations/" + destinationId) {
