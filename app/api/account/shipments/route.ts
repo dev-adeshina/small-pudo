@@ -120,6 +120,7 @@ export async function GET(request: Request) {
         shipmentId: document.id,
         shipmentReference: data.shipmentReference,
         serviceType: data.serviceType,
+        serviceCode: data.serviceCode ?? null,
         status: data.status,
         createdAt: data.createdAt,
         submittedAt: data.submittedAt,
@@ -158,9 +159,10 @@ export async function POST(request: Request) {
 
   try {
     const input = body as Record<string, unknown>;
-    const allowed = ["serviceType", "sender", "recipient", "origin", "destination", "parcels"];
+    const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "parcels"];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
-    if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose one of the four supported shipment services.");
+    if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose one of the four supported shipment endpoint arrangements.");
+    if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
     const origin = validateEndpoint(input.origin, "Origin");
     const destination = validateEndpoint(input.destination, "Destination");
     const expected: Record<string, [string, string]> = {
@@ -201,6 +203,7 @@ export async function POST(request: Request) {
       idempotencyKey,
       shipment: {
         serviceType: input.serviceType,
+        serviceCode: input.serviceCode,
         sender: validateContact(input.sender, "Sender"),
         recipient: validateContact(input.recipient, "Recipient"),
         origin,
