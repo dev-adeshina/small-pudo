@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { authorizeStaffWorkspace } from "@/lib/server/staff-workspace-auth";
-import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createStagingShipmentServices } from "@/lib/server/staging-shipment-services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +11,8 @@ export async function GET(request: Request) {
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const url = new URL(request.url);
   try {
-    const result = await commercialQuotationReadinessStore.listOperationalEvidence(auth.uid, {
+    const { readinessStore } = createStagingShipmentServices();
+    const result = await readinessStore.listOperationalEvidence(auth.uid, {
       ...(url.searchParams.has("kind") ? { kind: url.searchParams.get("kind") as "service_coverage" | "operating_availability" | "capacity" } : {}),
       ...(url.searchParams.has("serviceCode") ? { serviceCode: url.searchParams.get("serviceCode") as "standard" | "express" | "scheduled" } : {}),
       ...(url.searchParams.has("locationId") ? { locationId: url.searchParams.get("locationId")! } : {}),
@@ -37,7 +38,8 @@ export async function POST(request: Request) {
   }
   const input = body as Record<string, unknown>;
   try {
-    const result = await commercialQuotationReadinessStore.recordOperationalEvidence({
+    const { readinessStore } = createStagingShipmentServices();
+    const result = await readinessStore.recordOperationalEvidence({
       actorUid: auth.uid,
       kind: input.kind as "service_coverage" | "operating_availability" | "capacity",
       serviceCode: input.serviceCode as "standard" | "express" | "scheduled",
