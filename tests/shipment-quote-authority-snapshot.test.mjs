@@ -99,6 +99,13 @@ test("quote authority snapshot requires attributable trusted input provenance an
   }), /must be later than issuedAt/);
 });
 
+test("quote authority snapshot requires pricing publication before issuance", () => {
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...validSnapshot(),
+    pricing: { ...validSnapshot().pricing, publishedAt: "2026-11-29T12:00:00Z" },
+  }), /must predate or coincide with quotation issuance/);
+});
+
 test("quote authority snapshot requires an independently approved minor-unit allocation record", () => {
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), money: { ...validSnapshot().money, totalMinor: 99 },
