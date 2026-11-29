@@ -21,6 +21,7 @@ type PartnerProfile = {
   ninMasked?: string;
   selfieSubmitted?: boolean;
   profileCompletionStatus?: "complete" | "incomplete";
+  identitySubmissionStatus?: "not_submitted" | "submitted";
   identityVerificationStatus?: "not_started" | "pending" | "verified" | "rejected";
 };
 type Application = { locationId: string; locationName: string; status: string; createdAt?: unknown };
