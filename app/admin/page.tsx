@@ -17,8 +17,6 @@ import {
   LogOut,
   MapPinned,
   Package,
-  Route,
-  Settings2,
   Wallet,
   ShieldCheck,
   ShoppingBag,
@@ -396,9 +394,8 @@ export default function AdminDashboard() {
                 </div>
               </div>
               <div className="vl-admin-quick-links">
-                <Link href="/admin/commercial-pricing-definitions"><Wallet size={17} /><span>Pricing definitions</span><ArrowUpRight size={15} /></Link>
-                <Link href="/admin/operational-cost-definitions"><Settings2 size={17} /><span>Operational costs</span><ArrowUpRight size={15} /></Link>
-                <Link href="/admin/commercial-route-distance"><Route size={17} /><span>Route distance evidence</span><ArrowUpRight size={15} /></Link>
+                <Link href="/admin/transport-pricing"><Wallet size={17} /><span>Configure transport pricing</span><ArrowUpRight size={15} /></Link>
+                <Link href="/admin/shipments"><Package size={17} /><span>Prepare shipment quotations</span><ArrowUpRight size={15} /></Link>
               </div>
             </SurfaceCard>
 
@@ -429,7 +426,7 @@ export default function AdminDashboard() {
         </section>
 
         <p className="vl-admin-boundary-note">
-          Commercial configuration is available within the Admin workspace. Individual actions remain subject to their existing server-side commercial and operational-cost permissions.
+          Commercial configuration is available within the Admin workspace. Transport pricing is configured by Admin. Shipment-specific road distance and non-payable quotation preparation are opened from each shipment record.
         </p>
         <p className="vl-admin-boundary-note">
           Store management shown here continues to use the existing store data. Shipment bookings, PUDO operations and store orders are separate workflows and will not be combined into one record type.
