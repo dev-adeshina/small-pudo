@@ -106,6 +106,7 @@ export default function PudoPersonnelPage() {
 
   async function changeLocation(nextId: string) {
     setLocationId(nextId); setError(""); setNotice("");
+    resetForm();
     const selected = applications.find(item => item.locationId === nextId);
     if (!isActivatedLocation(selected)) {
       setPersonnel([]);
@@ -123,7 +124,9 @@ export default function PudoPersonnelPage() {
   function resetForm() { setEditingId(""); setName(""); setRole(""); }
 
   async function savePersonnel(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    event.preventDefault();
+    const wasEditing = Boolean(editingId);
+    setBusy(true); setError(""); setNotice("");
     try {
       const headers = { ...(await requestHeaders()), "Content-Type": "application/json" };
       const response = await fetch("/api/pudo-partner/personnel", {
@@ -135,7 +138,7 @@ export default function PudoPersonnelPage() {
       if (!response.ok) throw new Error(data.error || "Unable to save personnel.");
       resetForm();
       await loadPersonnel(locationId);
-      setNotice(editingId ? "Personnel record updated." : "Personnel member registered.");
+      setNotice(wasEditing ? "Personnel record updated." : "Personnel member registered.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save personnel.");
     } finally { setBusy(false); }
