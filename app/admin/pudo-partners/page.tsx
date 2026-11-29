@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/design-system/PageHeader";
 import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
+import { PudoPartnerAccountActions } from "@/components/admin/PudoPartnerAccountActions";
 
 type Partner = {
   uid: string;
@@ -29,6 +30,7 @@ type Partner = {
   identitySubmissionStatus: "submitted" | "not_submitted";
   identityVerificationStatus: string;
   accountStatus: string;
+  reportStatus: string;
   createdAt: string | null;
   profileCompletedAt: string | null;
 };
@@ -185,7 +187,7 @@ export default function AdminPudoPartnersPage() {
         <PageHeader
           eyebrow="ADMINISTRATION / PUDO NETWORK"
           title="PUDO partner management"
-          description="View registered partner accounts and the identity information they have submitted. Submission is not identity verification."
+          description="Manage partner account approval, access restrictions and reports. Account approval is not identity verification or PUDO location activation."
           actions={<Button variant="secondary" leadingIcon={<RefreshCw size={16} />} onClick={() => admin && void loadPartners(admin, true)} loading={refreshing}>Refresh</Button>}
         />
 
@@ -212,7 +214,7 @@ export default function AdminPudoPartnersPage() {
           ) : (
             <div className="vl-admin-shipments-table-wrap">
               <table className="vl-admin-shipments-table">
-                <thead><tr><th>Partner</th><th>Legal identity</th><th>NIN</th><th>Profile</th><th>Identity submission</th><th>Verification</th><th>Registered</th><th>Selfie</th></tr></thead>
+                <thead><tr><th>Partner</th><th>Legal identity</th><th>NIN</th><th>Profile</th><th>Identity submission</th><th>Identity submission</th><th>Registered</th><th>Selfie</th><th>Account actions</th></tr></thead>
                 <tbody>
                   {filtered.map((partner) => (
                     <tr key={partner.uid}>
@@ -221,9 +223,10 @@ export default function AdminPudoPartnersPage() {
                       <td data-label="NIN">{partner.ninMasked || "Not submitted"}</td>
                       <td data-label="Profile"><StatusBadge label={readable(partner.profileCompletionStatus)} tone={partner.profileCompletionStatus === "complete" ? "success" : "warning"} /></td>
                       <td data-label="Identity submission"><StatusBadge label={readable(partner.identitySubmissionStatus)} tone={partner.identitySubmissionStatus === "submitted" ? "info" : "neutral"} /></td>
-                      <td data-label="Verification"><StatusBadge label={readable(partner.identityVerificationStatus)} tone={verificationTone(partner.identityVerificationStatus)} /></td>
+                      
                       <td data-label="Registered">{formatDate(partner.createdAt)}</td>
                       <td data-label="Selfie">{partner.selfieSubmitted ? <Button size="sm" variant="secondary" leadingIcon={<Eye size={15} />} onClick={() => void viewSelfie(partner)}>View</Button> : "Not submitted"}</td>
+                      <td data-label="Account actions"><PudoPartnerAccountActions partnerUid={partner.uid} accountStatus={partner.accountStatus} reportStatus={partner.reportStatus} onUpdated={() => admin && void loadPartners(admin, true)} /></td>
                     </tr>
                   ))}
                 </tbody>
