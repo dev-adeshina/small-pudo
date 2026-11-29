@@ -268,3 +268,6 @@ The existing Admin read-only preview remains the supported M5.3 state until owne
 
 
 A second money-display review found the customer quote page still divided every integer minor-unit amount by 100, which silently assumed two decimal places for every currency. The immutable money-allocation authority now must capture its approved `decimalPlaces`; the customer quote API exposes only that display precision, and the customer page uses it rather than a hard-coded scale. Historical revisions without captured precision are displayed as raw minor units instead of being misrepresented. This does not select a currency or precision; it requires the value to come from the approved allocation record.
+
+
+The same precision correction is applied consistently to the customer shipment detail and Admin shipment detail. Neither customer nor Admin screens now assume a two-decimal minor-unit scale for quote/payment display. When a historical revision lacks the approved precision snapshot, the UI labels the value as minor units rather than converting it using an inferred scale.
