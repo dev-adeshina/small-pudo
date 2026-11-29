@@ -1,12 +1,12 @@
 const ROUTES_ENDPOINT = "https://routes.googleapis.com/directions/v2:computeRoutes";
 
-function providerError(code, message) {
+function providerError(code: string, message: string): Error & { code: string } {
   const error = new Error(message);
   error.code = code;
   return error;
 }
 
-function assertCoordinate(value, label) {
+function assertCoordinate(value: unknown, label: string): { latitude: number; longitude: number } {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       typeof value.latitude !== "number" || !Number.isFinite(value.latitude) ||
       value.latitude < -90 || value.latitude > 90 ||
@@ -30,6 +30,14 @@ export async function computeGoogleRoadRoute({
   apiKey = process.env.GOOGLE_MAPS_ROUTES_API_KEY,
   fetchImpl = fetch,
   now = () => new Date(),
+}: {
+  originCoordinates: unknown;
+  destinationCoordinates: unknown;
+  originEndpointRef: string;
+  destinationEndpointRef: string;
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
 }) {
   const origin = assertCoordinate(originCoordinates, "Origin coordinates");
   const destination = assertCoordinate(destinationCoordinates, "Destination coordinates");
