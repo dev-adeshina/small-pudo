@@ -156,7 +156,6 @@ export function createTransportPricingStore(db: Firestore) {
           ...version, name: data.name, draftConfiguration: configuration,
           updatedAt: FieldValue.serverTimestamp(), updatedBy: actorUid,
         }, { merge: true });
-        if (settings.data()?.activeProfileId === profileId) transaction.set(legacyRef, version);
       });
       return { profileId, versionId: versionRef.id };
     },
@@ -178,10 +177,6 @@ export function createTransportPricingStore(db: Firestore) {
         const data = profile.data() ?? {};
         transaction.set(settingsRef, {
           activeProfileId: profileId, activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid,
-        });
-        // Keep the legacy read-only mirror synchronized for existing preparation checks.
-        transaction.set(legacyRef, {
-          ...data, activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid,
         });
       });
       return { profileId };
