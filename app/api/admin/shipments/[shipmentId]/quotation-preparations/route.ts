@@ -115,7 +115,7 @@ export async function POST(request: Request, context: Context) {
       const routeRecord = routeDoc.data() as Row;
       const route = routeRecord.route as Row | undefined;
       const pricing = routeRecord.pricing as Row | undefined;
-      if (!route || route.method !== "road_network" || route.provider !== "google_maps_routes_v2" ||
+      if (!route || route.method !== "road_network" || !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
           route.originEndpointRef !== "pudoLocations/" + originId ||
           route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
           routeRecord.shipmentId !== shipmentId) {
@@ -123,6 +123,8 @@ export async function POST(request: Request, context: Context) {
       }
       if (!pricingSnapshot.exists || !pricing) throw Object.assign(new Error("A current Admin transport-pricing configuration is required."), { status: 409 });
       const currentPricing = pricingSnapshot.data() ?? {};
+      const expectedRouteProvider = currentPricing.routingProvider === "google_maps" ? "google_maps_routes_v2" : "openrouteservice_directions";
+      if (route.provider !== expectedRouteProvider) throw Object.assign(new Error("The saved route was calculated by a different provider than the current Admin routing selection. Recalculate the route."), { status: 409 });
       if (typeof currentPricing.versionId !== "string" || pricing.configurationVersionId !== currentPricing.versionId) {
         throw Object.assign(new Error("Transport pricing changed after the saved route calculation. Recalculate the route using the current Admin pricing configuration."), { status: 409 });
       }
