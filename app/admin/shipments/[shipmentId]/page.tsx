@@ -412,7 +412,10 @@ export default function AdminShipmentDetailPage() {
                         : null;
                       return <li key={index}>
                         {text(input.key)}: {text(input.value, "missing")} {text(input.unit)} · source: {text(input.source, "not specified")}
-                        {provenance && Array.isArray(provenance.documentReferences) ? <small>Evidence records: {(provenance.documentReferences as string[]).join(", ")}</small> : null}
+                        {provenance ? <>
+                          {Array.isArray(provenance.documentReferences) ? <small>Evidence records: {(provenance.documentReferences as string[]).join(", ")}</small> : null}
+                          <small>Recorded by: {text(provenance.recordedBy ?? provenance.reviewBy)} · Recorded/measured: {text(provenance.recordedAt ?? provenance.measuredOn)} · Source: {text(provenance.source, "reviewed evidence")}</small>
+                        </> : null}
                       </li>;
                     })}</ul>
                   </> : null}
