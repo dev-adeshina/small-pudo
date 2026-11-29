@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { authorizeStaffWorkspace } from "@/lib/server/staff-workspace-auth";
-import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
+import { createStagingShipmentServices } from "@/lib/server/staging-shipment-services";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +18,8 @@ export async function POST(request: Request) {
   }
   const input = body as Record<string, unknown>;
   try {
-    const result = await commercialQuotationReadinessStore.recordEligibilityDecision({
+    const { readinessStore } = createStagingShipmentServices();
+    const result = await readinessStore.recordEligibilityDecision({
       actorUid: auth.uid,
       serviceCode: input.serviceCode as "standard" | "express" | "scheduled",
       originType: input.originType as "address" | "pudo",
