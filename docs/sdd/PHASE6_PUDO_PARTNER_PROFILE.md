@@ -70,6 +70,22 @@ Partner approval is not PUDO location activation. Location review, location acti
 - Account-action history is available from the Admin directory. Reports remain separate from account status.
 - Admin approval is not identity verification, partner authenticity, or PUDO location activation.
 
+## Full partner and PUDO location detail view
+
+- The Admin partner register provides a full detail view for an individual partner account.
+- The detail API is Admin-authorized and returns the partner's business/contact profile, legal name, masked NIN, identity submission/verification statuses, account status/reason and registration/profile timestamps.
+- It includes all bounded partner-owned PUDO location records, application state, full submitted physical address and registration notes, captured coordinates and capture metadata, verification decision, activation state, approved capabilities, operating availability, configured capacity and location audit history.
+- Partner account action/report history is included in the same detail view.
+- Raw NIN values, selfie storage identifiers and public selfie URLs are never included in the detail response. Selfie viewing continues through the separate short-lived private endpoint.
+- The detail view is read-only; approval, suspension, revocation, reinstatement and reporting remain separate reason-required Admin actions.
+
+## Customer shipment PUDO selection
+
+- The customer shipment draft loads only PUDO locations with active lifecycle, active activation, approved Operations verification (approved_to_activate) and at least one approved capability.
+- Origin and destination selectors list those operational locations directly. They exclude the already-selected opposite endpoint so a PUDO-to-PUDO shipment cannot select the same location twice.
+- The selector does not require separate city/state fields that the PUDO application does not currently collect. It displays the registered location name, partner business and full submitted address.
+- Shipment submission independently revalidates that each selected PUDO remains active; displaying a location does not imply route eligibility, service coverage, availability, capacity reservation or quote readiness.
+
 ## Verification
 
 Focused tests cover profile completion, the explicit unverified state, masked account projection, invalid NIN rejection, partner-owned selfie asset validation, pending account creation, pending profile completion, and the Admin approval gate for location applications. Emulator-dependent Firestore rules tests remain dependent on the user's configured emulator environment.
