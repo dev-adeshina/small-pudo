@@ -71,19 +71,23 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Origin and destination must be different PUDO locations." }, { status: 409 });
     }
 
-    const [originSnapshot, destinationSnapshot, originActivation, destinationActivation] = await Promise.all([
+    const [originSnapshot, destinationSnapshot, originActivation, destinationActivation, originVerification, destinationVerification] = await Promise.all([
       db.collection("pudoLocations").doc(originId).get(),
       db.collection("pudoLocations").doc(destinationId).get(),
       db.collection("pudoLocationActivations").doc(originId).get(),
       db.collection("pudoLocationActivations").doc(destinationId).get(),
+      db.collection("pudoLocationVerifications").doc(originId).get(),
+      db.collection("pudoLocationVerifications").doc(destinationId).get(),
     ]);
     if (!originSnapshot.exists || !destinationSnapshot.exists ||
         !originActivation.exists || !destinationActivation.exists ||
         originSnapshot.data()?.lifecycle !== "active" ||
         destinationSnapshot.data()?.lifecycle !== "active" ||
         originActivation.data()?.status !== "active" ||
-        destinationActivation.data()?.status !== "active") {
-      return NextResponse.json({ error: "Both exact shipment PUDO endpoints must be activated and operational." }, { status: 409 });
+        destinationActivation.data()?.status !== "active" ||
+        !originVerification.exists || originVerification.data()?.status !== "approved_to_activate" ||
+        !destinationVerification.exists || destinationVerification.data()?.status !== "approved_to_activate") {
+      return NextResponse.json({ error: "Both exact shipment PUDO endpoints must be physically verified and activated." }, { status: 409 });
     }
 
     const originCoordinates = coordinate(originSnapshot.data()?.geo, "Origin");
