@@ -133,7 +133,7 @@ export async function GET(
       createdAt: timestamp(entry.createdAt),
     }));
 
-    const ninLast4 = typeof account.ninLast4 === "string" && /^\\d{4}$/.test(account.ninLast4)
+    const ninLast4 = typeof account.ninLast4 === "string" && /^\d{4}$/.test(account.ninLast4)
       ? account.ninLast4 : null;
     return NextResponse.json({
       partner: {
