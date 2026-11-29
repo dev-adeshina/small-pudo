@@ -2,8 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
+import { commercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-store";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
+import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -110,6 +111,10 @@ export async function GET(request: Request, context: RouteContext) {
       flagId: document.id,
       resolution: resolutions.get(document.id) ?? null,
     }));
+    const eligibilityMapping = buildShipmentEligibilityRequest(shipment);
+    const eligibilityEvaluation = eligibilityMapping.request
+      ? await commercialQuotationReadinessStore.evaluateEligibility(eligibilityMapping.request)
+      : null;
     const quotationPreflight = evaluateShipmentQuotationPreflight({
       shipment,
       parcels: parcelSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
@@ -119,6 +124,9 @@ export async function GET(request: Request, context: RouteContext) {
       reviewDecisions: decisionsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => ({
         ...document.data(), decisionId: document.id,
       })),
+      eligibilityRequest: eligibilityMapping.request,
+      eligibilityEvaluation,
+      eligibilityMappingError: eligibilityMapping.reason,
     });
 
     return NextResponse.json({
