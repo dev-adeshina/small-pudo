@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createQuoteAuthoritySnapshot } from "../lib/shipment/quote-authority-snapshot.mjs";
+import { createQuoteRevisionContract } from "../lib/shipment/contracts.mjs";
 
 function validSnapshot() {
   return {
@@ -84,4 +85,18 @@ test("quote authority snapshot requires attributable trusted input provenance an
   assert.throws(() => createQuoteAuthoritySnapshot({
     ...validSnapshot(), handoverDeadline: "2026-11-29T10:30:00Z",
   }), /must be later than issuedAt/);
+});
+
+test("canonical quote revision preserves the immutable authority snapshot", () => {
+  const authoritySnapshot = createQuoteAuthoritySnapshot(validSnapshot());
+  const revision = createQuoteRevisionContract({
+    revisionId: "revision-1", revisionNumber: 1, shipmentId: "shipment-1",
+    currency: "NGN", lineItems: [{ code: "service", description: "Approved service charge", amountMinor: 100 }],
+    totalMinor: 100, pricingInputs: { parcelWeight: 2 }, pricingVersion: "pricing-version-4",
+    authoritySnapshot, issuedBy: { type: "admin", id: "admin-1" },
+    issuedAt: "2026-11-29T11:00:00Z", validUntil: "2026-11-29T12:00:00Z",
+  });
+  assert.equal(revision.authoritySnapshot.eligibility.decisionId, "decision-1");
+  assert.equal(revision.authoritySnapshot.terms.currency, "NGN");
+  assert.equal(Object.isFrozen(revision.authoritySnapshot), true);
 });
