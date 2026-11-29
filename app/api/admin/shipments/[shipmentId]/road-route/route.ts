@@ -95,7 +95,7 @@ export async function POST(request: Request, context: Context) {
     const destinationCoordinates = coordinate(destinationSnapshot.data()?.geo, "Destination");
     const configuration = await createTransportPricingStore(db).getCurrent();
     if (!configuration) {
-      return NextResponse.json({ error: "Admin must publish the rate per kilometre and both PUDO fees before calculating a transport charge." }, { status: 409 });
+      return NextResponse.json({ error: "Admin must publish the base rate, package and weight rates, and both PUDO fees before calculating a transport charge." }, { status: 409 });
     }
 
     const roadRoute = await computeGoogleRoadRoute({
