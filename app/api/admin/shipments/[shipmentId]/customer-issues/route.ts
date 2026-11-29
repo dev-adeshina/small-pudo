@@ -36,7 +36,7 @@ export async function GET(request: Request, context: Context) {
     const shipment = await shipmentRef.get();
     if (!shipment.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
     const issues = await shipmentRef.collection("customerIssues").orderBy("publishedAt", "asc").get();
-    const result = await Promise.all(issues.docs.map(async (doc: { id: string; data(): Row; ref: any }) => {
+    const result = await Promise.all(issues.docs.map(async (doc) => {
       const [responses, resolutions] = await Promise.all([
         doc.ref.collection("responses").orderBy("submittedAt", "asc").get(),
         doc.ref.collection("resolutions").orderBy("resolvedAt", "asc").get(),
@@ -93,7 +93,7 @@ export async function POST(request: Request, context: Context) {
     const issueRef = shipmentRef.collection("customerIssues").doc(action === "publish" ? issueId : safeText(input.issueId, 64));
     const recordRef = action === "publish" ? issueRef : issueRef.collection("resolutions").doc(stableId("customer-issue-resolution", auth.uid, shipmentId, key));
     const occurredAt = new Date().toISOString();
-    const result = await runtime.db.runTransaction(async (tx: any) => {
+    const result = await runtime.db.runTransaction(async (tx) => {
       const shipment = await tx.get(shipmentRef);
       if (!shipment.exists) throw new Error("SHIPMENT_NOT_FOUND");
       if (shipment.data()?.status !== "Under Review") throw new Error("REVIEW_NOT_ACTIVE");
