@@ -139,6 +139,7 @@ export function createPudoPartnerPortalStore({
         ninMasked: typeof profile.ninLast4 === "string" ? `•••••••${profile.ninLast4}` : "",
         selfieSubmitted: typeof profile.selfiePublicId === "string" && profile.selfiePublicId.length > 0,
         profileCompletionStatus: profile.profileCompletionStatus === "complete" ? "complete" : "incomplete",
+        identitySubmissionStatus: profile.identitySubmissionStatus ?? "not_submitted",
         identityVerificationStatus: profile.identityVerificationStatus ?? "not_started",
         accountStatus: profile.accountStatus,
       };
