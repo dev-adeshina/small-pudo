@@ -12,6 +12,8 @@ import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { LogOut } from "lucide-react";
 import { logoutAdmin } from "@/lib/auth";
 
+type Profile = { profileId: string; name: string; status: "active" | "published" | "draft"; versionId?: string | null; versionNumber?: number | null; configuration?: Configuration | null };
+
 type Configuration = {
   routingProvider: "openrouteservice" | "google_maps";
   ratePerKm: number;
@@ -35,6 +37,9 @@ export default function TransportPricingPage() {
   const [email, setEmail] = useState("");
   const [configuration, setConfiguration] = useState<Configuration>(EMPTY);
   const [publishedConfiguration, setPublishedConfiguration] = useState<Configuration | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [selectedProfileId, setSelectedProfileId] = useState("");
+  const [newProfileName, setNewProfileName] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -58,7 +63,8 @@ export default function TransportPricingPage() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "Unable to load transport pricing.");
-        if (data.configuration) { const loaded = { ...EMPTY, ...data.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); }
+        setProfiles(data.profiles ?? []);
+        if (data.configuration) { const loaded = { ...EMPTY, ...data.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); setSelectedProfileId(loaded.profileId ?? ""); }
       } catch (cause) {
         if (!active) return;
         if (cause instanceof Error && cause.name === "NotAdmin") { router.replace("/account"); return; }
@@ -89,6 +95,8 @@ export default function TransportPricingPage() {
         method: "PUT",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
         body: JSON.stringify({
+          profileId: selectedProfileId,
+          configuration: {
           routingProvider: configuration.routingProvider,
           ratePerKm: Number(configuration.ratePerKm),
           documentRatePerKm: Number(configuration.documentRatePerKm),
@@ -97,6 +105,7 @@ export default function TransportPricingPage() {
           weightRatePerKgPerKm: Number(configuration.weightRatePerKgPerKm),
           collectionPudoFee: Number(configuration.collectionPudoFee),
           deliveryPudoFee: Number(configuration.deliveryPudoFee),
+          },
         }),
       });
       const data = await response.json();
@@ -107,6 +116,7 @@ export default function TransportPricingPage() {
       const latest = await refreshed.json();
       if (!refreshed.ok) throw new Error(latest.error ?? "Pricing was saved but could not be reloaded.");
       if (latest.configuration) { const loaded = { ...EMPTY, ...latest.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); }
+      setProfiles(latest.profiles ?? []);
       setNotice("Transport pricing published successfully.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to publish transport pricing.");
@@ -143,12 +153,44 @@ export default function TransportPricingPage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">TRANSPORT PRICING · ADMIN CONTROL</p>
               <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">Transport pricing</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Configure the universal base rate, additional package-type and weight rates, and endpoint PUDO fees.
+                Maintain named pricing profiles. Exactly one published profile is active for new route calculations at a time.
               </p>
+            </div>
+
+            <div className="border-b border-slate-200 p-6 md:p-8 space-y-4">
+              <div><h2 className="text-lg font-semibold">Pricing profiles</h2><p className="text-sm text-slate-500">Create separate configurations, publish immutable versions, and activate one profile globally.</p></div>
+              <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+                <input value={newProfileName} onChange={e => setNewProfileName(e.target.value)} placeholder="New profile name (e.g. Transport Pricing 2)" className="rounded-lg border border-slate-300 p-3" />
+                <Button type="button" onClick={async () => {
+                  setError(""); setNotice("");
+                  try {
+                    const response = await fetch("/api/admin/transport-pricing", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ name: newProfileName }) });
+                    const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Unable to create profile.");
+                    const refreshed = await fetch("/api/admin/transport-pricing", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+                    const latest = await refreshed.json(); if (!refreshed.ok) throw new Error(latest.error ?? "Unable to reload profiles.");
+                    setProfiles(latest.profiles ?? []); setSelectedProfileId(data.profileId); setConfiguration(EMPTY); setPublishedConfiguration(null); setNewProfileName(""); setNotice("Pricing profile created. Configure and publish it before activation.");
+                  } catch (e) { setError(e instanceof Error ? e.message : "Unable to create profile."); }
+                }}>Create profile</Button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {profiles.map(profile => <div key={profile.profileId} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{profile.name}</p><p className="mt-1 text-xs uppercase tracking-wide text-slate-500">{profile.status}{profile.versionNumber ? " · v" + profile.versionNumber : " · not published"}</p></div>
+                    {profile.status === "active" ? <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Active</span> : <Button type="button" variant="secondary" size="sm" disabled={!profile.versionId} onClick={async () => {
+                      try {
+                        const response = await fetch("/api/admin/transport-pricing", { method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "activate", profileId: profile.profileId }) });
+                        const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "Unable to activate profile.");
+                        const refreshed = await fetch("/api/admin/transport-pricing", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }); const latest = await refreshed.json(); if (!refreshed.ok) throw new Error(latest.error ?? "Unable to reload active profile.");
+                        setProfiles(latest.profiles ?? []); if (latest.configuration) { const loaded = { ...EMPTY, ...latest.configuration }; setConfiguration(loaded); setPublishedConfiguration(loaded); setSelectedProfileId(loaded.profileId ?? ""); } setNotice("Active pricing profile changed. Existing shipment snapshots remain unchanged.");
+                      } catch (e) { setError(e instanceof Error ? e.message : "Unable to activate profile."); }
+                    }}>Activate</Button>}
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" className="mt-3" onClick={() => { setSelectedProfileId(profile.profileId); const cfg = profile.configuration; setConfiguration({ ...EMPTY, ...(cfg ?? {}) }); setPublishedConfiguration(profile.status === "active" && cfg ? { ...EMPTY, ...cfg } : null); }}>Edit this profile</Button>
+                </div>)}
+              </div>
             </div>
             {publishedConfiguration ? <div className="border-b border-slate-200 p-6 md:p-8">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <div><h2 className="text-lg font-semibold">Active published configuration</h2><p className="text-sm text-slate-500">These are the values used for new road-route calculations.</p></div>
+                <div><h2 className="text-lg font-semibold">Currently active profile</h2><p className="text-sm text-slate-500">These are the values used for new road-route calculations.</p></div>
                 <span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Published · v{publishedConfiguration.versionNumber} · {publishedConfiguration.versionId}</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -168,7 +210,7 @@ export default function TransportPricingPage() {
               <p className="mt-4 text-xs text-slate-500">Published by Admin UID: {publishedConfiguration.publishedBy ?? "—"} · {publishedConfiguration.publishedAt ? new Date(publishedConfiguration.publishedAt).toLocaleString("en-NG") : "Publication time unavailable"}</p>
             </div> : <div className="border-b border-slate-200 p-6 text-sm text-slate-600">No pricing configuration has been published yet. Configure and publish the first version below.</div>}
             <div className="p-6 md:p-8">
-              <div className="mb-5"><h2 className="text-lg font-semibold">Edit pricing configuration</h2><p className="text-sm text-slate-500">Edits remain unpublished until you publish a new version.</p></div>
+              <div className="mb-5"><h2 className="text-lg font-semibold">Edit selected profile</h2><p className="text-sm text-slate-500">Edits remain unpublished until you publish a new version.</p></div>
             <form onSubmit={publish} className="space-y-5">
               <label className="block rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <span className="mb-1 block font-semibold">Road routing provider</span>
@@ -214,7 +256,7 @@ export default function TransportPricingPage() {
                 <p className="mt-1">Every shipment pays the base road-distance charge. Each document, parcel or box also adds its configured package rate per kilometre, multiplied by its quantity. Total declared kilograms add the separate kg/km charge. “Other” items use the base and weight rates only.</p>
               </div>
 
-              <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500">Publishing creates a new immutable pricing version.</p><Button type="submit" loading={saving}>{publishedConfiguration ? "Publish new version" : "Publish pricing"}</Button></div>
+              <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-slate-500">Publishing creates an immutable version for this profile. Activate it separately to use it for new calculations.</p><Button type="submit" loading={saving} disabled={!selectedProfileId || selectedProfileId === "legacy-current"}>{publishedConfiguration ? "Publish new version" : "Publish profile"}</Button></div>
             </form>
             </div>
           </section>
