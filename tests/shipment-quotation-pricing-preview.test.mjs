@@ -13,6 +13,11 @@ const terms = {
   pricingVersionId: "version_1",
   pricingVersionNumber: 3,
   approvedBy: "independent_owner",
+  approvedAt: "2026-11-29T10:00:00.000Z",
+  taxTreatment: "not_applicable",
+  surchargeTreatment: "not_applicable",
+  discountTreatment: "not_applicable",
+  feeTreatment: "not_applicable",
   currency: "NGN",
   roundingMode: "half_up",
   decimalPlaces: 2,
@@ -72,6 +77,8 @@ test("pricing preview binds exact approved pricing version and DEC-048 terms wit
   assert.equal(preview.roundedTotal, 1500.25);
   assert.equal(preview.quoteValidityMinutes, 60);
   assert.equal(preview.handoverWindowMinutes, 30);
+  assert.equal(preview.termsApprovedAt, "2026-11-29T10:00:00.000Z");
+  assert.equal(preview.taxTreatment, "not_applicable");
   assert.deepEqual(preview.pricingInputs, [{
     key: "weight", source: "parcel.declared.weight", unit: "kg", required: true, value: 5,
   }]);
