@@ -1,4 +1,5 @@
 import type { FieldValue, Firestore } from "firebase-admin/firestore";
+import { normalizeNigerianState, normalizePudoCity } from "@/lib/geo/nigeria-location";
 
 export const DEFAULT_PUDO_LOCATION_CAPABILITIES = [
   "walk_in_intake",
@@ -69,6 +70,8 @@ export function createAdminPudoLocationApprovalStore({
           locationId: document.id,
           name: typeof data.name === "string" ? data.name : "Unnamed PUDO location",
           address: typeof data.address === "string" ? data.address : "",
+          state: normalizeNigerianState(data.state) ?? "",
+          city: normalizePudoCity(data.city) ?? "",
           registrationNote: typeof data.registrationNote === "string" ? data.registrationNote : "",
           partnerUid,
           partnerBusinessName: typeof data.partnerBusinessName === "string"
@@ -111,6 +114,9 @@ export function createAdminPudoLocationApprovalStore({
 
         if (!location.exists) throw new Error("PUDO location not found.");
         const locationData = location.data()!;
+        if (!normalizeNigerianState(locationData.state) || !normalizePudoCity(locationData.city)) {
+          throw new Error("Complete and verify this PUDO location's state and city/area before approval.");
+        }
         if (locationData.lifecycle !== "submitted") {
           throw new Error("Only submitted PUDO locations can be approved.");
         }
