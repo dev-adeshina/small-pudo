@@ -514,7 +514,7 @@ export default function AdminShipmentDetailPage() {
                     const route = snapshot.route && typeof snapshot.route === "object" ? snapshot.route as RecordValue : {};
                     const pricing = snapshot.pricing && typeof snapshot.pricing === "object" ? snapshot.pricing as RecordValue : {};
                     return <p key={String(snapshot.snapshotId ?? index)}>
-                      {routeProviderLabel(route.provider)} · {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
+                      {routeProviderLabel(route.provider)} · Full route: {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Inter-PUDO charged: {text(pricing.transportDistanceKm)} km · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
                       <small>Immutable GeoMap pricing snapshot: roadRouteSnapshots/{text(snapshot.snapshotId)}. This is pricing provenance only, not DEC-047 approval.</small>
                     </p>;
                   })}
