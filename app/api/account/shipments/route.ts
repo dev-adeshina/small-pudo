@@ -27,6 +27,9 @@ function validateEndpoint(value: unknown, label: string) {
     return { type: "pudo" as const, pudoLocationId: endpoint.pudoLocationId };
   }
   if (endpoint.type === "address") {
+    if (!validText(endpoint.addressId, 128) || !ID_PATTERN.test(endpoint.addressId)) {
+      throw new TypeError(`${label} must reference a saved, map-confirmed address.`);
+    }
     for (const field of ["country", "state", "city", "addressDescription"]) {
       if (!validText(endpoint[field], field === "addressDescription" ? 500 : 100)) {
         throw new TypeError(`${label} ${field} is required.`);
@@ -34,6 +37,7 @@ function validateEndpoint(value: unknown, label: string) {
     }
     return {
       type: "address" as const,
+      addressId: endpoint.addressId.trim(),
       country: (endpoint.country as string).trim(),
       state: (endpoint.state as string).trim(),
       city: (endpoint.city as string).trim(),
@@ -166,8 +170,8 @@ export async function POST(request: Request) {
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
     if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose one of the four supported shipment endpoint arrangements.");
     if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
-    const origin = validateEndpoint(input.origin, "Origin");
-    const destination = validateEndpoint(input.destination, "Destination");
+    const originInput = validateEndpoint(input.origin, "Origin");
+    const destinationInput = validateEndpoint(input.destination, "Destination");
     const expected: Record<string, [string, string]> = {
       pudo_to_pudo: ["pudo", "pudo"],
       door_to_pudo: ["address", "pudo"],
@@ -175,14 +179,48 @@ export async function POST(request: Request) {
       door_to_door: ["address", "address"],
     };
     const [expectedOrigin, expectedDestination] = expected[input.serviceType as string];
-    if (origin.type !== expectedOrigin || destination.type !== expectedDestination) {
+    if (originInput.type !== expectedOrigin || destinationInput.type !== expectedDestination) {
       throw new TypeError("The selected origin and destination must match the shipment service.");
     }
-    if (origin.type === "pudo" && destination.type === "pudo" && origin.pudoLocationId === destination.pudoLocationId) {
+    if (originInput.type === "pudo" && destinationInput.type === "pudo" && originInput.pudoLocationId === destinationInput.pudoLocationId) {
       throw new TypeError("Choose two different PUDO locations for a PUDO-to-PUDO shipment.");
     }
 
     const runtime = createShipmentFirestoreRuntime();
+    const hydrateAddressEndpoint = async (endpoint: ReturnType<typeof validateEndpoint>) => {
+      if (endpoint.type !== "address") return endpoint;
+      const addressSnapshot = await runtime.db.collection("users").doc(customer.uid)
+        .collection("shipmentAddressBook").doc(endpoint.addressId).get();
+      if (!addressSnapshot.exists) throw new TypeError("The selected saved address could not be found.");
+      const saved = addressSnapshot.data() ?? {};
+      if (saved.country !== endpoint.country || saved.state !== endpoint.state ||
+          saved.city !== endpoint.city || saved.addressDescription !== endpoint.addressDescription) {
+        throw new TypeError("The selected saved address has changed. Reload your address book and try again.");
+      }
+      const geo = saved.geo && typeof saved.geo === "object" ? saved.geo as Record<string, unknown> : {};
+      if (typeof geo.latitude !== "number" || !Number.isFinite(geo.latitude) ||
+          typeof geo.longitude !== "number" || !Number.isFinite(geo.longitude) ||
+          typeof geo.candidateId !== "string" || !geo.candidateId.trim() ||
+          typeof geo.provider !== "string" || !geo.provider.trim()) {
+        throw new TypeError("This saved address has no confirmed map location. Edit it in your address book and confirm its exact location first.");
+      }
+      return {
+        ...endpoint,
+        geo: {
+          latitude: geo.latitude,
+          longitude: geo.longitude,
+          candidateId: geo.candidateId,
+          provider: geo.provider,
+          formattedAddress: typeof geo.formattedAddress === "string" ? geo.formattedAddress : "",
+          confirmedAt: typeof geo.confirmedAt === "string" ? geo.confirmedAt : null,
+          confirmedBy: typeof geo.confirmedBy === "string" ? geo.confirmedBy : null,
+        },
+      };
+    };
+    const [origin, destination] = await Promise.all([
+      hydrateAddressEndpoint(originInput),
+      hydrateAddressEndpoint(destinationInput),
+    ]);
     for (const endpoint of [origin, destination]) {
       if (endpoint.type !== "pudo") continue;
       const locationRef = runtime.db.collection("pudoLocations").doc(endpoint.pudoLocationId);
