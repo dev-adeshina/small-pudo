@@ -44,3 +44,8 @@ test("custody moves only on accepted intake, acknowledged driver handover and de
     driverWorkerId: "driver-2", receiverAcknowledged: true,
   }).valid, true);
 });
+
+test("a registered worker can be assigned to a parcel as a non-custody timeline event", () => {
+  assert.equal(validateParcelActivity({ ...base, activityType: "worker_assigned", photoEvidenceIds: [] }).valid, true);
+  assert.equal(custodyTransition("worker_assigned", "none"), "none");
+});
