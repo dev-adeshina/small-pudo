@@ -9,6 +9,32 @@ const APPROVE = "pudo_network_connection.approve";
 const LOCATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 type Decision = "approve" | "reject" | "suspend" | "reactivate";
+type DeclaredCapacityLimit = {
+  capabilityId: string;
+  maximum: number;
+  unit: string;
+  basis: "at_a_time" | "per_hour" | "per_day";
+};
+
+/**
+ * Returns only a valid declared limit for the requested physical action.
+ * This is configuration, not live remaining capacity or a reservation.
+ */
+export function declaredLimitForCapability(value: unknown, capabilityId: string): DeclaredCapacityLimit | null {
+  if (!Array.isArray(value)) return null;
+  const match = value.find((item) => item && typeof item === "object" &&
+    !Array.isArray(item) && (item as Record<string, unknown>).capabilityId === capabilityId) as
+    Record<string, unknown> | undefined;
+  if (!match || typeof match.maximum !== "number" || !Number.isFinite(match.maximum) ||
+      match.maximum <= 0 || typeof match.unit !== "string" || !match.unit.trim() ||
+      !["at_a_time", "per_hour", "per_day"].includes(String(match.basis))) return null;
+  return {
+    capabilityId,
+    maximum: match.maximum,
+    unit: match.unit.trim(),
+    basis: match.basis as DeclaredCapacityLimit["basis"],
+  };
+}
 
 function assertUid(value: string) {
   if (typeof value !== "string" || !LOCATION_ID.test(value)) throw new TypeError("A valid authenticated staff identity is required.");
@@ -26,18 +52,26 @@ async function requirePermission(db: Firestore, transaction: Transaction, uid: s
   }
 }
 async function readEligibleLocation(db: Firestore, transaction: Transaction, locationId: string, label: string) {
-  const [candidate, activation, verification, capabilities] = await Promise.all([
-    transaction.get(db.collection("pudoLocations").doc(locationId)),
+  const candidateRef = db.collection("pudoLocations").doc(locationId);
+  const [candidate, activation, approval, capabilities] = await Promise.all([
+    transaction.get(candidateRef),
     transaction.get(db.collection("pudoLocationActivations").doc(locationId)),
-    transaction.get(db.collection("pudoLocationVerifications").doc(locationId)),
+    transaction.get(db.collection("pudoLocationApprovals").doc(locationId)),
     transaction.get(db.collection("pudoLocationCapabilities").doc(locationId)),
   ]);
+  const partnerUid = candidate.data()?.partnerUid;
+  const partner = typeof partnerUid === "string" && LOCATION_ID.test(partnerUid)
+    ? await transaction.get(db.collection("pudoPartnerAccounts").doc(partnerUid))
+    : null;
   if (!candidate.exists || candidate.data()?.lifecycle !== "active" ||
       !activation.exists || activation.data()?.status !== "active") {
-    throw new Error(label + " PUDO location must be activated and operationally active.");
+    throw new Error(label + " PUDO location must be Admin-approved, activated and operationally active.");
   }
-  if (verification.data()?.status !== "approved_to_activate") {
-    throw new Error(label + " PUDO location must have Operations verification approval.");
+  if (!approval.exists || approval.data()?.status !== "approved") {
+    throw new Error(label + " PUDO location requires VeriLyft Admin approval.");
+  }
+  if (!partner || !partner.exists || partner.data()?.accountStatus !== "approved") {
+    throw new Error(label + " PUDO partner account must be Admin-approved.");
   }
   const enabled = capabilities.data()?.capabilities;
   if (!Array.isArray(enabled)) throw new Error(label + " PUDO capabilities could not be confirmed.");
@@ -96,26 +130,36 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
           const refs = [
             db.collection("pudoLocations").doc(originId),
             db.collection("pudoLocationActivations").doc(originId),
-            db.collection("pudoLocationVerifications").doc(originId),
+            db.collection("pudoLocationApprovals").doc(originId),
             db.collection("pudoLocationCapabilities").doc(originId),
             db.collection("pudoLocationOperations").doc(originId),
             db.collection("pudoLocations").doc(destinationId),
             db.collection("pudoLocationActivations").doc(destinationId),
-            db.collection("pudoLocationVerifications").doc(destinationId),
+            db.collection("pudoLocationApprovals").doc(destinationId),
             db.collection("pudoLocationCapabilities").doc(destinationId),
             db.collection("pudoLocationOperations").doc(destinationId),
           ];
-          const [oc, oa, ov, ocap, oo, dc, da, dv, dcap, doo] =
+          const [oc, oa, oapproval, ocap, oo, dc, da, dapproval, dcap, doo] =
             await Promise.all(refs.map(reference => transaction.get(reference)));
+          const originPartnerUid = oc.data()?.partnerUid;
+          const destinationPartnerUid = dc.data()?.partnerUid;
+          const [originPartner, destinationPartner] = await Promise.all([
+            typeof originPartnerUid === "string" && LOCATION_ID.test(originPartnerUid)
+              ? transaction.get(db.collection("pudoPartnerAccounts").doc(originPartnerUid)) : null,
+            typeof destinationPartnerUid === "string" && LOCATION_ID.test(destinationPartnerUid)
+              ? transaction.get(db.collection("pudoPartnerAccounts").doc(destinationPartnerUid)) : null,
+          ]);
           const originCapabilities = ocap.data()?.capabilities;
           const destinationCapabilities = dcap.data()?.capabilities;
           const originActive = oc.exists && oc.data()?.lifecycle === "active" &&
             oa.exists && oa.data()?.status === "active" &&
-            ov.exists && ov.data()?.status === "approved_to_activate" &&
+            oapproval.exists && oapproval.data()?.status === "approved" &&
+            originPartner?.exists === true && originPartner.data()?.accountStatus === "approved" &&
             Array.isArray(originCapabilities) && originCapabilities.includes("parcel_handover");
           const destinationActive = dc.exists && dc.data()?.lifecycle === "active" &&
             da.exists && da.data()?.status === "active" &&
-            dv.exists && dv.data()?.status === "approved_to_activate" &&
+            dapproval.exists && dapproval.data()?.status === "approved" &&
+            destinationPartner?.exists === true && destinationPartner.data()?.accountStatus === "approved" &&
             Array.isArray(destinationCapabilities) && destinationCapabilities.includes("custody_acceptance");
 
           const originOperation = oo.exists ? oo.data()! : null;
@@ -128,6 +172,10 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
             Number(destinationOperation?.capabilityVersion ?? 0) !== destinationCapabilityVersion);
           const originAvailability = resolveCurrentAvailability(originOperation?.availability);
           const destinationAvailability = resolveCurrentAvailability(destinationOperation?.availability);
+          const originCapacityLimit = originCapacityStale ? null :
+            declaredLimitForCapability(originOperation?.capacity, "parcel_handover");
+          const destinationCapacityLimit = destinationCapacityStale ? null :
+            declaredLimitForCapability(destinationOperation?.capacity, "custody_acceptance");
 
           return {
             originActive,
@@ -140,24 +188,24 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
               (Array.isArray(destinationOperation?.capacity) ? destinationOperation.capacity : []),
             originCapacityStale,
             destinationCapacityStale,
-            originCapacityConfigured: !originCapacityStale && Array.isArray(originOperation?.capacity) &&
-              originOperation.capacity.length > 0,
-            destinationCapacityConfigured: !destinationCapacityStale && Array.isArray(destinationOperation?.capacity) &&
-              destinationOperation.capacity.length > 0,
+            originCapacityLimit,
+            destinationCapacityLimit,
+            originCapacityConfigured: originCapacityLimit !== null,
+            destinationCapacityConfigured: destinationCapacityLimit !== null,
           };
         });
 
         const reasons: string[] = [];
-        if (!endpointState.originActive) reasons.push("Origin is no longer active, Operations-approved or approved for parcel handover.");
-        if (!endpointState.destinationActive) reasons.push("Destination is no longer active, Operations-approved or approved for physical custody acceptance.");
+        if (!endpointState.originActive) reasons.push("Origin partner/location approval, activation or parcel-handover capability is not current.");
+        if (!endpointState.destinationActive) reasons.push("Destination partner/location approval, activation or physical-custody capability is not current.");
         if (endpointState.originAvailability !== "open_now") {
           reasons.push("Origin availability is " + endpointState.originAvailability + ".");
         }
         if (endpointState.destinationAvailability !== "open_now") {
           reasons.push("Destination availability is " + endpointState.destinationAvailability + ".");
         }
-        if (!endpointState.originCapacityConfigured) reasons.push("Origin PUDO has no current declared capacity configuration.");
-        if (!endpointState.destinationCapacityConfigured) reasons.push("Destination PUDO has no current declared capacity configuration.");
+        if (!endpointState.originCapacityConfigured) reasons.push("Origin PUDO has no current declared parcel-handover capacity limit.");
+        if (!endpointState.destinationCapacityConfigured) reasons.push("Destination PUDO has no current declared custody-acceptance capacity limit.");
         return {
           connectionId: document.id,
           originLocationId: originId,
@@ -172,6 +220,8 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
           capacity: {
             originDeclaredLimits: endpointState.originCapacity,
             destinationDeclaredLimits: endpointState.destinationCapacity,
+            originRequiredActionLimit: endpointState.originCapacityLimit,
+            destinationRequiredActionLimit: endpointState.destinationCapacityLimit,
             originConfigurationStale: endpointState.originCapacityStale,
             destinationConfigurationStale: endpointState.destinationCapacityStale,
             originConfigured: endpointState.originCapacityConfigured,
@@ -179,7 +229,7 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
             assessment: "declared_limits_only" as const,
             confirmedAvailableCapacity: false as const,
           },
-          boundary: "Route-selection eligibility does not reserve capacity, create a booking or dispatch, or record physical custody.",
+          boundary: "This is route-configuration readiness based on declared limits only. It does not calculate remaining capacity, reserve capacity, accept a shipment, dispatch or record physical custody.",
         };
       }));
     },
@@ -191,13 +241,18 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
       const candidates = await db.collection("pudoLocations").where("lifecycle", "==", "active").limit(200).get();
       const rows = await Promise.all(candidates.docs.map(async document => {
         const id = document.id;
-        const [activation, verification, capabilities] = await Promise.all([
+        const partnerUid = document.data().partnerUid;
+        const [activation, approval, capabilities, partner] = await Promise.all([
           db.collection("pudoLocationActivations").doc(id).get(),
-          db.collection("pudoLocationVerifications").doc(id).get(),
+          db.collection("pudoLocationApprovals").doc(id).get(),
           db.collection("pudoLocationCapabilities").doc(id).get(),
+          typeof partnerUid === "string" && LOCATION_ID.test(partnerUid)
+            ? db.collection("pudoPartnerAccounts").doc(partnerUid).get()
+            : Promise.resolve(null),
         ]);
         if (!activation.exists || activation.data()?.status !== "active" ||
-            verification.data()?.status !== "approved_to_activate") return null;
+            !approval.exists || approval.data()?.status !== "approved" ||
+            !partner?.exists || partner.data()?.accountStatus !== "approved") return null;
         const enabled = capabilities.data()?.capabilities;
         if (!Array.isArray(enabled) || !enabled.includes("parcel_handover") && !enabled.includes("custody_acceptance")) return null;
         const data = document.data();
