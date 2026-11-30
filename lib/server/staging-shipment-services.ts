@@ -1,4 +1,3 @@
-import { createCommercialQuotationReadinessStoreForDb } from "@/lib/server/commercial-quotation-readiness-store";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { createStagingPudoNetworkConnectionStore } from "@/lib/server/pudo-network-connection-store";
@@ -15,7 +14,6 @@ export function createStagingShipmentServices() {
   }
   return {
     runtime,
-    readinessStore: createCommercialQuotationReadinessStoreForDb(runtime.db),
     transportPricingStore: createTransportPricingStore(runtime.db),
     pudoNetworkConnectionStore: createStagingPudoNetworkConnectionStore(runtime.db),
   };
