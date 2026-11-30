@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   catch { return response({ error: "A valid parcel identification request is required." }, 400); }
   const body = row(input);
   if (input === null || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(body).some(key => !["locationId", "workerId", "reference"].includes(key)) ||
+      Object.keys(body).some(key => !["locationId", "workerId", "reference", "photoEvidenceIdsByParcel"].includes(key)) ||
       typeof body.locationId !== "string" || !ID.test(body.locationId) ||
       typeof body.workerId !== "string" || !ID.test(body.workerId) ||
       typeof body.reference !== "string" || !body.reference.trim() || body.reference.trim().length > 128) {
@@ -93,6 +93,25 @@ export async function POST(request: Request) {
     if (!initialEligibility.eligible) return response({ error: initialEligibility.reason }, initialEligibility.status);
     if (!selectedParcelSnapshots.length) return response({ error: "No parcel records are linked to this shipment." }, 409);
 
+    const evidenceByParcel = row(body.photoEvidenceIdsByParcel);
+    const expectedParcelIds = selectedParcelSnapshots.map(parcel => parcel.id).sort();
+    if (Object.keys(evidenceByParcel).sort().join("|") !== expectedParcelIds.join("|")) {
+      return response({ error: "Upload parcel photographs for every parcel before recording identification." }, 400);
+    }
+    const allEvidenceIds: string[] = [];
+    for (const parcelId of expectedParcelIds) {
+      const ids = evidenceByParcel[parcelId];
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 8 ||
+          ids.some(id => typeof id !== "string" || !ID.test(id)) ||
+          new Set(ids).size !== ids.length) {
+        return response({ error: "Each parcel requires between one and eight unique photographs." }, 400);
+      }
+      allEvidenceIds.push(...ids as string[]);
+    }
+    if (new Set(allEvidenceIds).size !== allEvidenceIds.length) {
+      return response({ error: "A photograph cannot be reused for multiple parcels." }, 400);
+    }
+
     const locationId = body.locationId;
     const workerId = body.workerId;
     const eventIds = selectedParcelSnapshots.map(parcel =>
@@ -119,10 +138,13 @@ export async function POST(request: Request) {
         transaction.get(shipmentRef),
         ...eventRefs.map(ref => transaction.get(ref)),
         ...selectedParcelSnapshots.map(document => transaction.get(db.doc(document.ref.path))),
+        ...allEvidenceIds.map(id => transaction.get(root.collection("parcelEvidence").doc(id))),
       ]);
       const [partner, location, activation, approval, capability, worker, currentShipment] = reads;
       const eventSnapshots = reads.slice(7, 7 + eventRefs.length);
-      const parcels = reads.slice(7 + eventRefs.length);
+      const parcelStart = 7 + eventRefs.length;
+      const parcels = reads.slice(parcelStart, parcelStart + selectedParcelSnapshots.length);
+      const evidenceSnapshots = reads.slice(parcelStart + selectedParcelSnapshots.length);
       const partnerData = row(partner.data());
       const locationData = row(location.data());
       const workerData = row(worker.data());
@@ -150,6 +172,14 @@ export async function POST(request: Request) {
           (matchedBy === "parcel" && !parcelReferenceMatches(row(parcel.data()), reference, shipmentId)))) {
         throw Object.assign(new Error("One or more parcel records changed. Search again before continuing."), { status: 409 });
       }
+      if (evidenceSnapshots.length !== allEvidenceIds.length ||
+          evidenceSnapshots.some(snapshot => !snapshot.exists || row(snapshot.data()).partnerUid !== authorization.uid ||
+            row(snapshot.data()).locationId !== locationId || row(snapshot.data()).workerId !== workerId ||
+            row(snapshot.data()).shipmentId !== shipmentId ||
+            !expectedParcelIds.includes(String(row(snapshot.data()).parcelId)) ||
+            row(snapshot.data()).attachedToEventId)) {
+        throw Object.assign(new Error("Every identification photograph must belong to the selected parcel, worker, PUDO and partner and must not already be attached."), { status: 409 });
+      }
       if (eventSnapshots.every(snapshot => snapshot.exists)) return { alreadyRecorded: true };
       if (eventSnapshots.some(snapshot => snapshot.exists)) {
         throw Object.assign(new Error("A partial parcel-identification history exists. Ask Admin to review the shipment timeline."), { status: 409 });
@@ -171,9 +201,16 @@ export async function POST(request: Request) {
           occurredAt: now,
           visibility: ["pudo", "admin"],
           summary: "Incoming parcel reference identified at the origin PUDO. No physical custody is implied.",
-          evidenceRefs: [],
+          photoEvidenceIds: evidenceByParcel[parcel.id],
+          evidenceRefs: evidenceByParcel[parcel.id],
           idempotencyKey: suppliedKey,
         });
+        for (const evidenceId of evidenceByParcel[parcel.id] as string[]) {
+          transaction.update(root.collection("parcelEvidence").doc(evidenceId), {
+            attachedToEventId: eventIds[index],
+            attachedAt: now,
+          });
+        }
       });
       return { alreadyRecorded: false, eventIds };
     });
