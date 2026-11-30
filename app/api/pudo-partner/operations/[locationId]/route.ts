@@ -13,7 +13,7 @@ function response(data: unknown, status = 200) {
 
 function failure(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : fallback;
-  if (message.includes("Admin-approved")) return response({ error: message }, 403);
+  if (message.includes("Admin-approved") || message.includes("registered PUDO partner account")) return response({ error: message }, 403);
   if (message.includes("not available") || message.includes("not found")) {
     return response({ error: message }, 404);
   }
