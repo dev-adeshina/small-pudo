@@ -49,12 +49,24 @@ test("active staging source does not import or invoke Staff authorization", asyn
   assert.deepEqual(violations, []);
 });
 
-test("PUDO network governance is Admin-authorized and partner operations remain partner-authorized", async () => {
-  const adminRoute = await readFile(path.join(root, "app/api/admin/pudo-network-connections/route.ts"), "utf8");
-  const adminDecisionRoute = await readFile(path.join(root, "app/api/admin/pudo-network-connections/[connectionId]/route.ts"), "utf8");
+test("PUDO operations are availability-led and do not require network connections", async () => {
+  const appFiles = await filesBelow("app");
+  const serverFiles = await filesBelow("lib/server");
+  const activeFiles = [...appFiles, ...serverFiles];
+  const forbidden = [
+    /pudo-network-connection-store/,
+    /pudoNetworkConnections/,
+    /\/admin\/pudo-network-connections/,
+    /\/api\/admin\/pudo-network-connections/,
+  ];
+  const violations = [];
+  for (const file of activeFiles) {
+    const source = await readFile(path.join(root, file), "utf8");
+    for (const pattern of forbidden) {
+      if (pattern.test(source)) violations.push(file + " matches " + pattern);
+    }
+  }
+  assert.deepEqual(violations, []);
   const partnerRoute = await readFile(path.join(root, "app/api/pudo-partner/operations/[locationId]/route.ts"), "utf8");
-  assert.match(adminRoute, /authorizeAdminRequest/);
-  assert.match(adminDecisionRoute, /authorizeAdminRequest/);
   assert.match(partnerRoute, /authorizePudoPartner/);
-  assert.doesNotMatch(adminRoute + adminDecisionRoute + partnerRoute, /authorizeStaffWorkspace|hasStaffActionPermission/);
 });
