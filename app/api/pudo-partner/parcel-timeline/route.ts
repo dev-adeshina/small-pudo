@@ -1,0 +1,216 @@
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
+import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
+import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { custodyTransition, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Row = Record<string, unknown>;
+const ID = /^[A-Za-z0-9_-]{1,160}$/;
+const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
+const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+const eventIdFor = (uid: string, key: string) => createHash("sha256").update(`parcel-activity:${uid}:${key}`).digest("hex");
+
+function httpError(message: string, status: number): Error & { status: number } {
+  return Object.assign(new Error(message), { status });
+}
+
+export async function GET(request: Request) {
+  const auth = await authorizePudoPartner(request);
+  if (!auth.ok) return response({ error: auth.error }, auth.status);
+  const url = new URL(request.url);
+  const shipmentId = url.searchParams.get("shipmentId") ?? "";
+  const parcelId = url.searchParams.get("parcelId") ?? "";
+  if (!ID.test(shipmentId) || !ID.test(parcelId)) return response({ error: "A valid shipment and parcel are required." }, 400);
+  try {
+    const runtime = createShipmentFirestoreRuntime();
+    const db = runtime.db;
+    const root = db.collection("verilyftShipmentData").doc("v1");
+    const [shipment, parcel] = await Promise.all([
+      root.collection("shipments").doc(shipmentId).get(),
+      root.collection("parcels").doc(parcelId).get(),
+    ]);
+    if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== shipmentId) return response({ error: "Parcel not found." }, 404);
+    const shipmentData = row(shipment.data());
+    const originId = row(shipmentData.origin).pudoLocationId;
+    const destinationId = row(shipmentData.destination).pudoLocationId;
+    const locationIds = [originId, destinationId].filter((value): value is string => typeof value === "string");
+    const locations = await Promise.all(locationIds.map(id => db.collection("pudoLocations").doc(id).get()));
+    if (!locations.some(snapshot => snapshot.exists && snapshot.data()?.partnerUid === auth.uid)) {
+      return response({ error: "This parcel timeline is not available to your partner account." }, 403);
+    }
+    const events = await root.collection("shipments").doc(shipmentId).collection("events")
+      .where("parcelId", "==", parcelId).get();
+    const timeline = events.docs.map(doc => ({ ...doc.data(), eventId: doc.id }))
+      .sort((a, b) => String(a.occurredAt ?? "").localeCompare(String(b.occurredAt ?? "")));
+    return response({ timeline, parcel: { parcelId, custodyStatus: parcel.data()?.custodyStatus ?? "none" } });
+  } catch (error) {
+    console.error("Parcel timeline read failed:", error);
+    return response({ error: "Unable to load the parcel timeline." }, 503);
+  }
+}
+
+export async function POST(request: Request) {
+  const auth = await authorizePudoPartner(request);
+  if (!auth.ok) return response({ error: auth.error }, auth.status);
+  let input: unknown;
+  try { input = await request.json(); } catch { return response({ error: "A valid parcel activity request is required." }, 400); }
+  const body = row(input);
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(body).some(key => ![
+        "activityType", "shipmentId", "parcelId", "locationId", "workerId", "photoEvidenceIds",
+        "measurements", "condition", "packagingCondition", "inspectionResult", "contentsMatch",
+        "visibleDamage", "discrepancy", "reason", "driverWorkerId", "receiverAcknowledged",
+      ].includes(key))) {
+    return response({ error: "The parcel activity contains unsupported fields." }, 400);
+  }
+  const suppliedKey = request.headers.get("idempotency-key")?.trim();
+  if (!suppliedKey || suppliedKey.length > 160 || /[\\r\\n]/.test(suppliedKey)) {
+    return response({ error: "A valid activity idempotency key is required." }, 400);
+  }
+  const validation = validateParcelActivity(body);
+  if (!validation.valid) return response({ error: validation.reason }, 400);
+  for (const field of ["shipmentId", "parcelId", "locationId", "workerId"]) {
+    if (!ID.test(String(body[field]))) return response({ error: `A valid ${field} is required.` }, 400);
+  }
+
+  try {
+    const runtime = createShipmentFirestoreRuntime();
+    if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+      return response({ error: "Partner identity and shipment data must use the same configured Firebase project." }, 503);
+    }
+    const db = runtime.db;
+    const root = db.collection("verilyftShipmentData").doc("v1");
+    const shipmentRef = root.collection("shipments").doc(String(body.shipmentId));
+    const parcelRef = root.collection("parcels").doc(String(body.parcelId));
+    const locationId = String(body.locationId);
+    const workerId = String(body.workerId);
+    const locationRef = db.collection("pudoLocations").doc(locationId);
+    const workerRef = locationRef.collection("personnel").doc(workerId);
+    const driverWorkerId = typeof body.driverWorkerId === "string" ? body.driverWorkerId : "";
+    const driverRef = driverWorkerId ? locationRef.collection("personnel").doc(driverWorkerId) : null;
+    const partnerRef = db.collection("pudoPartnerAccounts").doc(auth.uid);
+    const approvalRef = db.collection("pudoLocationApprovals").doc(locationId);
+    const activationRef = db.collection("pudoLocationActivations").doc(locationId);
+    const eventId = eventIdFor(auth.uid, suppliedKey);
+    const eventRef = shipmentRef.collection("events").doc(eventId);
+    const now = new Date().toISOString();
+
+    const result = await db.runTransaction(async tx => {
+      const reads = await Promise.all([
+        tx.get(partnerRef), tx.get(locationRef), tx.get(approvalRef), tx.get(activationRef),
+        tx.get(workerRef), tx.get(shipmentRef), tx.get(parcelRef), tx.get(eventRef),
+        ...(driverRef ? [tx.get(driverRef)] : []),
+        ...((Array.isArray(body.photoEvidenceIds) ? body.photoEvidenceIds : []).map(id =>
+          tx.get(root.collection("parcelEvidence").doc(String(id))))),
+      ]);
+      const [partner, location, approval, activation, worker, shipment, parcel, existing] = reads;
+      const driver = driverRef ? reads[8] : null;
+      const evidenceStart = driverRef ? 9 : 8;
+      const evidenceSnapshots = reads.slice(evidenceStart);
+      if (existing.exists) return { alreadyRecorded: true, eventId };
+      if (!partner.exists || partner.data()?.accountStatus !== "approved") throw httpError("An Admin-approved PUDO partner account is required.", 403);
+      if (!location.exists || location.data()?.partnerUid !== auth.uid) throw httpError("This PUDO location is not owned by your partner account.", 403);
+      if (location.data()?.lifecycle !== "active" || approval.data()?.status !== "approved" || activation.data()?.status !== "active") {
+        throw httpError("The PUDO location must remain Admin-approved and active.", 409);
+      }
+      if (!worker.exists || worker.data()?.partnerUid !== auth.uid || worker.data()?.status !== "active") {
+        throw httpError("Select an active worker registered at this PUDO location.", 409);
+      }
+      if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== String(body.shipmentId)) {
+        throw httpError("The selected parcel is not linked to this shipment.", 404);
+      }
+      const shipmentData = row(shipment.data());
+      const originId = row(shipmentData.origin).pudoLocationId;
+      const destinationId = row(shipmentData.destination).pudoLocationId;
+      const isOrigin = originId === locationId;
+      const isDestination = destinationId === locationId;
+      if (!isOrigin && !isDestination) throw httpError("This PUDO is not an endpoint on the selected shipment.", 403);
+      if (shipmentData.status !== "Confirmed" || shipmentData.paymentStatus !== "successful" || !shipmentData.bookingConfirmedAt) {
+        throw httpError("Only confirmed and paid shipments can enter the parcel-handling workflow.", 409);
+      }
+      const activityType = String(body.activityType);
+      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
+        throw httpError("This activity must be recorded at the origin PUDO.", 403);
+      }
+      if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
+
+      const parcelData = row(parcel.data());
+      if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
+      if (["intake_accepted", "intake_refused", "intake_held"].includes(activityType) && parcelData.inspectionResult !== "passed" && activityType !== "intake_refused" && activityType !== "intake_held") {
+        throw httpError("A passed inspection is required before accepting intake.", 409);
+      }
+      if (activityType === "custody_transferred_to_driver") {
+        if (!driver || !driver.exists || driver.data()?.partnerUid !== auth.uid || driver.data()?.status !== "active" ||
+            !["driver", "bike_rider"].includes(String(driver.data()?.role))) {
+          throw httpError("The receiving driver must be an active registered driver at the origin PUDO.", 409);
+        }
+        if (parcelData.assignedDriverWorkerId !== driverWorkerId) throw httpError("Assign this driver to the parcel before recording physical handover.", 409);
+      }
+      if (activityType === "destination_received" && parcelData.custodyStatus !== "driver") {
+        throw httpError("The parcel must be in the assigned driver's custody before destination receipt.", 409);
+      }
+      if (activityType === "driver_assigned" && !["driver", "bike_rider"].includes(String(worker.data()?.role))) {
+        throw httpError("Only a registered driver or bike rider can be assigned for dispatch.", 409);
+      }
+      if (evidenceSnapshots.length !== (Array.isArray(body.photoEvidenceIds) ? body.photoEvidenceIds.length : 0) ||
+          evidenceSnapshots.some(snapshot => !snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
+            snapshot.data()?.locationId !== locationId || snapshot.data()?.shipmentId !== String(body.shipmentId) ||
+            snapshot.data()?.parcelId !== String(body.parcelId))) {
+        throw httpError("Every photograph must be uploaded for this parcel by your partner at this PUDO.", 409);
+      }
+
+      let custodyStatus = String(parcelData.custodyStatus ?? "none");
+      const event: Row = {
+        eventId, shipmentId: String(body.shipmentId), parcelId: String(body.parcelId),
+        eventType: activityType, actor: { type: "pudo_partner", id: auth.uid },
+        performedByWorkerId: workerId, performedByWorkerName: worker.data()?.name ?? null,
+        performedByWorkerRole: worker.data()?.role ?? null, locationId, occurredAt: now,
+        visibility: ["pudo", "admin"], photoEvidenceIds: body.photoEvidenceIds ?? [],
+      };
+      if (activityType === "inspection_recorded") {
+        event.measurements = body.measurements;
+        event.condition = body.condition;
+        event.packagingCondition = body.packagingCondition;
+        event.inspectionResult = body.inspectionResult;
+        event.contentsMatch = body.contentsMatch === true;
+        event.visibleDamage = body.visibleDamage === true;
+        event.discrepancy = typeof body.discrepancy === "string" ? body.discrepancy.trim() : null;
+        tx.update(parcelRef, {
+          actualMeasurements: body.measurements, condition: body.condition,
+          packagingCondition: body.packagingCondition, inspectionResult: body.inspectionResult,
+          lastInspectedAt: now, lastInspectedByWorkerId: workerId,
+        });
+      } else if (activityType === "intake_accepted") {
+        custodyStatus = custodyTransition(activityType, custodyStatus);
+        tx.update(parcelRef, { custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
+      } else if (activityType === "intake_refused" || activityType === "intake_held") {
+        event.reason = String(body.reason).trim();
+        event.intakeOutcome = activityType === "intake_refused" ? "refused" : "held";
+      } else if (activityType === "driver_assigned") {
+        const selectedDriverId = workerId;
+        tx.update(parcelRef, { assignedDriverWorkerId: selectedDriverId, assignedDriverLocationId: locationId, driverAssignedAt: now });
+        event.assignment = { driverWorkerId: selectedDriverId, driverName: worker.data()?.name ?? null, driverRole: worker.data()?.role ?? null };
+      } else if (activityType === "custody_transferred_to_driver") {
+        custodyStatus = custodyTransition(activityType, custodyStatus);
+        tx.update(parcelRef, { custodyStatus, currentCustodianType: "driver", currentCustodianLocationId: locationId, currentCustodianWorkerId: driverWorkerId, custodyTransferredAt: now });
+        event.receivedByWorkerId = driverWorkerId;
+        event.receiverAcknowledged = true;
+      } else if (activityType === "destination_received") {
+        custodyStatus = custodyTransition(activityType, custodyStatus);
+        tx.update(parcelRef, { custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, destinationReceivedAt: now });
+        event.receiverAcknowledged = true;
+      }
+      tx.create(eventRef, event);
+      return { alreadyRecorded: false, eventId };
+    });
+    return response({ success: true, ...result });
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error ? Number((error as { status: unknown }).status) : 503;
+    if (status >= 400 && status < 500) return response({ error: error instanceof Error ? error.message : "Invalid parcel activity." }, status);
+    console.error("Parcel activity write failed:", error);
+    return response({ error: "Unable to record this parcel activity." }, 503);
+  }
+}
