@@ -43,6 +43,15 @@ test("package-specific rate replaces the default and multiplies chargeable weigh
   assert.equal(result.total, 13986.06);
 });
 
+test("does not multiply an inspected parcel charge by the item quantity inside that parcel", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute, configuration,
+    parcels: [{ packageType: "box", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "cm" }, quantity: 5 }],
+  });
+  assert.equal(result.parcelCharges[0].quantity, 5);
+  assert.equal(result.total, 13986.06);
+});
+
 test("uses volumetric weight when it exceeds actual weight and normalizes inches to centimetres", () => {
   const result = calculateAddressTransportCharge({
     roadRoute, configuration,
