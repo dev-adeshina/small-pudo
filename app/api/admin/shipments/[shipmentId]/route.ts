@@ -161,15 +161,16 @@ export async function GET(request: Request, context: RouteContext) {
             const packageType = parcel.packageType;
             const supportedPackageTypes = ["document", "parcel", "box", "other"] as const;
             if (typeof packageType !== "string" ||
-                !supportedPackageTypes.includes(packageType as typeof supportedPackageTypes[number])) {
+                !supportedPackageTypes.some((supportedType) => supportedType === packageType)) {
               throw new TypeError("Every parcel needs a supported package classification before transport pricing.");
             }
+            const validatedPackageType = packageType as typeof supportedPackageTypes[number];
             const weight = Number(parcel.declaredWeight);
             const quantity = Number(parcel.quantity ?? 1);
             if (!Number.isFinite(weight) || weight <= 0 || !Number.isSafeInteger(quantity) || quantity < 1) {
               throw new TypeError("Every parcel needs a positive declared weight and valid quantity before transport pricing.");
             }
-            return { packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity };
+            return { packageType: validatedPackageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity };
           });
           const charge = calculateTransportCharge({
             roadRoute: route,
