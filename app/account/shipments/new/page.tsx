@@ -30,11 +30,11 @@ type Address = {
 type Pudo = { locationId: string; name: string; address: string; state: string; city: string; partnerBusinessName?: string };
 type CollectionPudo = { locationId: string; name: string; address: string; city: string; state: string; roundTripRoadDistanceKm: number; outboundDistanceMeters: number; returnDistanceMeters: number };
 
-const SERVICES: Array<{ value: ServiceType; label: string; description: string; origin: string; destination: string }> = [
-  { value: "pudo_to_pudo", label: "PUDO to PUDO", description: "Drop off and collect at convenient VeriLyft partner points.", origin: "PUDO drop-off", destination: "PUDO collection" },
-  { value: "door_to_pudo", label: "Door to PUDO", description: "We collect from the sender and deliver to a partner point.", origin: "Sender's address", destination: "PUDO collection" },
-  { value: "pudo_to_door", label: "PUDO to Door", description: "Drop off at a partner point for delivery to the recipient.", origin: "PUDO drop-off", destination: "Recipient's address" },
-  { value: "door_to_door", label: "Door to Door", description: "Collection from the sender and delivery to the recipient.", origin: "Sender's address", destination: "Recipient's address" },
+const SERVICES: Array<{ value: ServiceType; label: string; description: string; origin: string; destination: string; available: boolean }> = [
+  { value: "pudo_to_pudo", label: "PUDO to PUDO", description: "Drop off and collect at convenient VeriLyft partner points.", origin: "PUDO drop-off", destination: "PUDO collection", available: true },
+  { value: "door_to_pudo", label: "Address to PUDO", description: "A partner worker collects from the sender's address and returns the parcel to the assigned collection PUDO before onward transport.", origin: "Sender's address", destination: "PUDO collection", available: true },
+  { value: "pudo_to_door", label: "PUDO to Door", description: "Recipient-address delivery is being implemented in a later phase.", origin: "PUDO drop-off", destination: "Recipient's address", available: false },
+  { value: "door_to_door", label: "Door to Door", description: "Address collection and recipient-address delivery are being implemented in a later phase.", origin: "Sender's address", destination: "Recipient's address", available: false },
 ];
 const WEIGHT_BANDS = ["Under 1 kg", "1–5 kg", "5–10 kg", "10–20 kg", "Above 20 kg"];
 
@@ -270,13 +270,13 @@ export default function NewShipmentPage() {
             <div className="shipment-section-heading"><div><span className="section-label">01 / SERVICE</span><h2>Choose how your item moves</h2><p>Choose the endpoint arrangement, then request a delivery service level. Availability is checked separately.</p></div><Package size={23}/></div>
             <div className="shipment-service-grid" role="group" aria-label="Shipment service">
               {SERVICES.map((service, index) => (
-                <button type="button" key={service.value} className={`shipment-service-card${serviceType === service.value ? " is-selected" : ""}`}
-                  aria-pressed={serviceType === service.value}
-                  onClick={() => { setServiceType(service.value); setOriginPudoId(""); setDestinationPudoId(""); }}>
+                <button type="button" key={service.value} disabled={!service.available} className={`shipment-service-card${serviceType === service.value ? " is-selected" : ""}`}
+                  aria-pressed={serviceType === service.value} aria-disabled={!service.available}
+                  onClick={() => { if (!service.available) return; setServiceType(service.value); setOriginPudoId(""); setDestinationPudoId(""); setSenderAddressId(""); setRecipientAddressId(""); }}>
                   <span className="shipment-service-index">0{index + 1}</span>
                   <strong>{service.label}</strong><span>{service.description}</span>
                   <small><b>FROM</b> {service.origin} <b>TO</b> {service.destination}</small>
-                  <i aria-hidden="true">{serviceType === service.value ? "Selected" : "Choose service"}</i>
+                  <i aria-hidden="true">{serviceType === service.value ? "Selected" : service.available ? "Choose service" : "Coming in a later phase"}</i>
                 </button>
               ))}
             </div>
