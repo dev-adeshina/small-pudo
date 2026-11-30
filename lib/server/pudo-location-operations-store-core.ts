@@ -1,4 +1,3 @@
-export const PUDO_OPERATIONS_PERMISSION = "pudo_location.manage_operations";
 const CAPABILITIES = [
   "walk_in_intake",
   "parcel_measurement",
@@ -22,23 +21,10 @@ export type Availability = {
 };
 export type CapacityLimit = { capabilityId: Capability; maximum: number; unit: string; basis: CapacityBasis };
 
-interface Dependencies { db: Firestore; serverTimestamp: () => FieldValue }
-
-function assertActor(uid: string) {
-  if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
-    throw new TypeError("A valid authenticated staff identity is required.");
-  }
-}
 export function assertLocationId(id: string) {
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
     throw new TypeError("A valid PUDO location ID is required.");
   }
-}
-export function requiredReason(value: unknown): string {
-  if (typeof value !== "string" || !value.trim() || value.length > 1000) {
-    throw new TypeError("A reason for the operational configuration change is required (maximum 1000 characters).");
-  }
-  return value.trim();
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
