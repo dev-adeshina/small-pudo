@@ -63,13 +63,14 @@ export async function POST(request: Request) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const reference = body.reference.trim();
-    let shipmentSnapshot = await root.collection("shipments")
-      .where("shipmentReference", "==", reference).limit(1).get();
+    let shipmentDocument: { id: string; exists: boolean; data(): Row; ref: { path: string } } | null = null;
     let selectedParcelSnapshots: Array<{ id: string; ref: { path: string }; data(): Row }> = [];
     let matchedBy: "shipment" | "parcel" = "shipment";
 
-    if (!shipmentSnapshot.empty) {
-      const shipmentDocument = shipmentSnapshot.docs[0];
+    const shipmentQuery = await root.collection("shipments")
+      .where("shipmentReference", "==", reference).limit(1).get();
+    if (!shipmentQuery.empty) {
+      shipmentDocument = shipmentQuery.docs[0];
       const parcelQuery = await root.collection("parcels").where("shipmentId", "==", shipmentDocument.id).get();
       selectedParcelSnapshots = parcelQuery.docs;
     } else {
@@ -80,12 +81,11 @@ export async function POST(request: Request) {
       const parcelDocument = parcelQuery.docs[0];
       const shipmentId = String(parcelDocument.data().shipmentId ?? "");
       if (!ID.test(shipmentId)) return response({ error: "The parcel is not linked to a valid shipment." }, 409);
-      shipmentSnapshot = await root.collection("shipments").where("__name__", "==", shipmentId).limit(1).get();
+      shipmentDocument = await root.collection("shipments").doc(shipmentId).get();
       selectedParcelSnapshots = [parcelDocument];
     }
 
-    if (shipmentSnapshot.empty) return response({ error: "The shipment for this reference no longer exists." }, 404);
-    const shipmentDocument = shipmentSnapshot.docs[0];
+    if (!shipmentDocument?.exists) return response({ error: "The shipment for this reference no longer exists." }, 404);
     const shipmentId = shipmentDocument.id;
     const selectedShipment = row(shipmentDocument.data());
     if (selectedShipment.status !== "Confirmed" || selectedShipment.paymentStatus !== "successful" ||
@@ -180,7 +180,9 @@ export async function POST(request: Request) {
         serviceCode: selectedShipment.serviceCode ?? null,
         status: selectedShipment.status,
         origin: { type: "pudo", pudoLocationId: locationId },
-        destination: selectedShipment.destination ?? null,
+        destination: row(selectedShipment.destination).type === "pudo"
+          ? { type: "pudo", pudoLocationId: row(selectedShipment.destination).pudoLocationId }
+          : { type: "address" },
         parcels: selectedParcelSnapshots.map(safeParcel),
         identifiedByWorker: { workerId, name: workerData.name, role: workerData.role },
         custodyAccepted: false,
