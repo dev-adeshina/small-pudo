@@ -68,7 +68,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   } catch {
     return response({ error: "A valid JSON body is required." }, 400);
   }
-  if (Object.keys(input).some(key => key !== "serviceFees" && key !== "reason")) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => key !== "serviceFees" && key !== "reason")) {
     return response({ error: "Only service fees and their reason may be updated here." }, 400);
   }
   try {
