@@ -128,7 +128,7 @@ export function createTransportPricingStore(db: Firestore) {
           }
         : {
             routingProvider: "openrouteservice" as const,
-            baseRatePerKm: 50,
+            baseRatePerKm: 500,
             packageRatesPerKgPerKm: {},
             volumetricDivisorCm3PerKg: 0,
           };
