@@ -138,9 +138,9 @@ test("location must be activated and operationally active", async () => {
   await assert.rejects(suspended.store.saveOperations(partnerUid, locationId, input), /only after this PUDO location is activated/i);
 });
 
-test("location requires approved verification and at least one approved capability", async () => {
-  const { store } = setup({ verificationStatus: "pending_inspection" });
-  await assert.rejects(store.saveOperations(partnerUid, locationId, input), /verification approval is required/i);
+test("location requires Admin approval and at least one standard capability", async () => {
+  const { store } = setup({ approvalStatus: "pending" });
+  await assert.rejects(store.saveOperations(partnerUid, locationId, input), /Admin PUDO location approval is required/i);
   const noCapabilities = setup({ capabilities: [] });
   await assert.rejects(noCapabilities.store.saveOperations(partnerUid, locationId, input), /At least one approved PUDO capability/);
 });
