@@ -215,6 +215,10 @@ export async function POST(request: Request) {
       if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
 
       const parcelData = row(parcel.data());
+      if (activityType !== "worker_assigned" &&
+          (parcelData.assignedWorkerId !== workerId || parcelData.assignedWorkerLocationId !== locationId)) {
+        throw httpError("Assign this registered worker to the parcel before recording their activity.", 409);
+      }
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
       if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
         throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
