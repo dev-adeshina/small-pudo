@@ -15,7 +15,7 @@ export const adminWorkspaceNavigation: WorkspaceNavigationItem[] = [
   { label: "Dashboard", href: "/admin", section: "OVERVIEW" },
   { label: "Shipment preparation", href: "/admin/shipments", section: "OPERATIONS" },
   { label: "PUDO partners", href: "/admin/pudo-partners", section: "OPERATIONS" },
-  { label: "PUDO network", href: "/admin/pudo-network-connections", section: "OPERATIONS" },
+  { label: "PUDO locations", href: "/admin/pudo-locations", section: "OPERATIONS" },
   { label: "Store orders", href: "/admin/orders", section: "STORE" },
   { label: "Products", href: "/admin/products", section: "STORE" },
   { label: "Categories", href: "/admin/categories", section: "STORE" },
