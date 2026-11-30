@@ -137,10 +137,11 @@ export async function POST(request: Request, context: Context) {
     };
 
     if (addressOrigin) {
-      const addressGeo = coordinate(origin?.geo, "Customer collection address");
+      const originGeo = origin?.geo as Row | undefined;
+      const addressGeo = coordinate(originGeo, "Customer collection address");
       const addressId = id(origin?.addressId);
       const customerId = id(shipment.customerId);
-      if (!addressId || !customerId || origin?.geo?.provider !== "openrouteservice_geocoder") {
+      if (!addressId || !customerId || originGeo?.provider !== "openrouteservice_geocoder") {
         return NextResponse.json({ error: "The customer collection address must retain its confirmed address-book geocode reference." }, { status: 409 });
       }
       const addressRef = "users/" + customerId + "/shipmentAddressBook/" + addressId;
@@ -186,7 +187,8 @@ export async function POST(request: Request, context: Context) {
       if (!Number.isSafeInteger(quantity) || quantity < 1) throw new TypeError("Every parcel needs a valid quantity.");
       if (pricingBasis === "final") {
         const measured = parcel.intakeMeasurements as Row | undefined;
-        if (parcel.measurementReview?.status !== "closed" || !measured) {
+        const measurementReview = parcel.measurementReview as Row | undefined;
+        if (measurementReview?.status !== "closed" || !measured) {
           throw new TypeError("Final transport pricing requires completed physical inspection and locked measurements for every parcel.");
         }
         return {
