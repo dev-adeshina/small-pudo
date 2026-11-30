@@ -164,34 +164,6 @@ export function requiredReason(value: unknown): string {
   }
   return value.trim();
 }
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-function validateTime(value: unknown, label: string): string {
-  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
-    throw new TypeError(`${label} must use 24-hour HH:mm format.`);
-  }
-  return value;
-}
-function validateIntervals(value: unknown, label: string): Interval[] {
-  if (!Array.isArray(value) || value.length > 8) {
-    throw new TypeError(`${label} must contain no more than eight opening intervals.`);
-  }
-  const intervals = value.map((item, index) => {
-    if (!isRecord(item)) throw new TypeError(`${label} contains an invalid interval.`);
-    const start = validateTime(item.start, `${label} interval ${index + 1} start`);
-    const end = validateTime(item.end, `${label} interval ${index + 1} end`);
-    if (start >= end) throw new TypeError(`${label} intervals must end after they start and cannot cross midnight.`);
-    return { start, end };
-  }).sort((a, b) => a.start.localeCompare(b.start));
-  for (let index = 1; index < intervals.length; index++) {
-    if (intervals[index - 1].end > intervals[index].start) {
-      throw new TypeError(`${label} contains overlapping opening intervals.`);
-    }
-  }
-  return intervals;
-}
-
 export function resolveCurrentAvailability(availability: unknown, now = new Date()):
   "not_configured" | "temporarily_unavailable" | "open_now" | "closed_now" {
   if (!isRecord(availability)) return "not_configured";
