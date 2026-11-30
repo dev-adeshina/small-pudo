@@ -4,6 +4,7 @@ import { adminAuth } from "@/lib/firebase-admin";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
+import { normalizeNigerianState, normalizePudoCity } from "@/lib/geo/nigeria-location";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,6 +49,12 @@ export async function GET(request: NextRequest) {
         return null;
       }
 
+      const state = normalizeNigerianState(data.state);
+      const city = normalizePudoCity(data.city);
+      // Older records without explicit, reviewed geography are intentionally
+      // withheld rather than guessed from free-text addresses.
+      if (!state || !city) return null;
+
       const geo = data.geo && typeof data.geo === "object"
         ? data.geo as Record<string, unknown>
         : {};
@@ -58,6 +65,8 @@ export async function GET(request: NextRequest) {
           ? data.partnerBusinessName
           : typeof partner.data()?.businessName === "string" ? partner.data()!.businessName : "",
         address: typeof data.address === "string" ? data.address : "",
+        state,
+        city,
         // Display-only coordinates; eligibility and route pricing revalidate
         // the canonical location record server-side.
         latitude: typeof geo.latitude === "number" ? geo.latitude : null,
