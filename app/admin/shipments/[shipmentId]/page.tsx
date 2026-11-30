@@ -506,7 +506,7 @@ export default function AdminShipmentDetailPage() {
                   {Array.isArray((roadRouteCalculation.charge as RecordValue).parcelCharges) && ((roadRouteCalculation.charge as RecordValue).parcelCharges as RecordValue[]).map((parcelCharge, index) => <p key={String(parcelCharge.parcelId ?? index)}>
                     Parcel {index + 1} · {readable(parcelCharge.packageType)} · Rate: ₦{text(parcelCharge.ratePerKm, text(parcelCharge.ratePerKgPerKm))} · Chargeable weight: {text(parcelCharge.chargeableWeightKg, "not applicable")} kg · Amount: ₦{text(parcelCharge.amount)} · {readable(parcelCharge.measurementBasis)}
                   </p>)}
-                  <strong>Calculated transport charge: ₦{text((roadRouteCalculation.charge as RecordValue).total)}</strong>
+                  <strong>Calculated customer transport total: ₦{text((roadRouteCalculation.charge as RecordValue).total)}</strong>
                   <small>Route snapshot: {text(roadRouteCalculation.snapshotId)} · Pricing version: {text(((roadRouteCalculation.snapshot as RecordValue | undefined)?.pricing as RecordValue | undefined)?.configurationVersionId)}</small>
                   <p className="vl-admin-shipment-muted">{text(roadRouteCalculation.note)}</p>
                 </> : null}
