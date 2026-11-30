@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { evaluateIncomingPudoShipment, parcelReferenceMatches } from "@/lib/shipment/pudo-parcel-identification.mjs";
+import { evaluateIncomingPudoShipment, parcelReferenceMatches, validateIdentificationPhotoMap } from "@/lib/shipment/pudo-parcel-identification.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -95,22 +95,11 @@ export async function POST(request: Request) {
 
     const evidenceByParcel = row(body.photoEvidenceIdsByParcel);
     const expectedParcelIds = selectedParcelSnapshots.map(parcel => parcel.id).sort();
-    if (Object.keys(evidenceByParcel).sort().join("|") !== expectedParcelIds.join("|")) {
-      return response({ error: "Upload parcel photographs for every parcel before recording identification." }, 400);
+    const photoValidation = validateIdentificationPhotoMap(expectedParcelIds, evidenceByParcel);
+    if (!photoValidation.valid || photoValidation.evidenceIds?.some(id => !ID.test(id))) {
+      return response({ error: photoValidation.reason ?? "A valid photograph reference is required for every parcel." }, 400);
     }
-    const allEvidenceIds: string[] = [];
-    for (const parcelId of expectedParcelIds) {
-      const ids = evidenceByParcel[parcelId];
-      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 8 ||
-          ids.some(id => typeof id !== "string" || !ID.test(id)) ||
-          new Set(ids).size !== ids.length) {
-        return response({ error: "Each parcel requires between one and eight unique photographs." }, 400);
-      }
-      allEvidenceIds.push(...ids as string[]);
-    }
-    if (new Set(allEvidenceIds).size !== allEvidenceIds.length) {
-      return response({ error: "A photograph cannot be reused for multiple parcels." }, 400);
-    }
+    const allEvidenceIds = photoValidation.evidenceIds ?? [];
 
     const locationId = body.locationId;
     const workerId = body.workerId;
