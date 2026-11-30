@@ -212,3 +212,30 @@ Confirmed at audit start:
 - M6.2 lint: passed (owner-provided run).
 - M6.2 production build: passed (owner-provided run).
 - Those checks do not validate the architecture boundary and do not make the existing Staff-authorized routes acceptable.
+
+
+## 8. Remediation progress
+
+**Status:** Implementation in progress. The original audit inventory above is a baseline snapshot, not a statement that these routes remain present.
+
+Completed on the reset branch:
+- Removed all 17 legacy `app/staff/*` page files and all 25 `app/api/staff/*` route files from the staging application.
+- Removed all four Admin Staff-account management page/API files. Admin no longer provisions, invites, activates, or delegates Staff identities in staging.
+- Removed the legacy Staff workspace layout, sign-in and activation UI, Staff action dialog, Staff workspace authentication, Staff management services, Staff permission-grant service, and Staff permission-administrator provisioning script.
+- Removed Staff-authorized PUDO candidate, verification, activation, capability, directory, and duplicate Operations pages/APIs and their now-unused stores. The Admin PUDO approval/activation workflow remains the authority; partner self-service remains the sole availability/capacity write authority.
+- Moved PUDO network governance to `/admin/pudo-network-connections` and `/api/admin/pudo-network-connections`, protected by `authorizeAdminRequest`. Network connection domain logic no longer imports or checks Staff permission grants.
+- Added the Admin network page to Admin navigation.
+- Kept `/pudo-partner/operations` and its partner-authorized, owner-scoped API intact.
+- Kept the shared availability resolver/validation utilities without the former Staff Operations store.
+- Removed the retired pre-canonical DEC-047 readiness service from the staging shipment service factory. Canonical shipment/quote and Admin transport-pricing workflows remain the staging path.
+- Marked superseded Phase 6 Operations/Staff documents and the historical Staff management/permission documents as non-authoritative.
+- Added `tests/staging-actor-architecture.test.mjs` to reject Staff routes, Staff authorization imports, Staff permission collections, and incorrect PUDO API actor boundaries.
+
+Not yet complete:
+- Run the full dependency/build/test audit on the exact reset branch head and repair any dangling imports or obsolete test references.
+- Inspect Firestore rules for legacy Staff permission paths. No rules have been changed or deployed; any rules change will be handled separately under the existing approval boundary.
+- Review all remaining historical references and ensure they are explicitly archival rather than active staging guidance.
+- Verify Admin network browser flow and partner operations browser flow after the route migration.
+- Confirm all Phase 6 M6.1–M6.6 dependencies conform to Admin, Partner, Worker and Customer boundaries before resuming feature work.
+
+The reset is not considered complete until these remaining checks pass. No PR has been merged and no Firebase resource, Firestore data, rules, credential or deployment has been changed.
