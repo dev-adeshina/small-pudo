@@ -57,12 +57,12 @@ function createFirestore(seed = {}) {
 }
 
 function seed({ accountStatus = "approved", owner = partnerUid, lifecycle = "active",
-  activationStatus = "active", verificationStatus = "approved_to_activate", capabilities = ["walk_in_intake"] } = {}) {
+  activationStatus = "active", approvalStatus = "approved", capabilities = ["walk_in_intake"] } = {}) {
   return {
     [`pudoPartnerAccounts/${partnerUid}`]: { accountStatus },
     [`pudoLocations/${locationId}`]: { partnerUid: owner, lifecycle, name: "Station One", address: "Lagos" },
     ...(activationStatus ? { [`pudoLocationActivations/${locationId}`]: { status: activationStatus } } : {}),
-    ...(verificationStatus ? { [`pudoLocationVerifications/${locationId}`]: { status: verificationStatus } } : {}),
+    ...(approvalStatus ? { [`pudoLocationApprovals/${locationId}`]: { status: approvalStatus } } : {}),
     [`pudoLocationCapabilities/${locationId}`]: { version: 4, capabilities },
   };
 }
