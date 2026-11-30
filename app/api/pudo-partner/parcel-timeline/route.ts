@@ -207,8 +207,15 @@ export async function POST(request: Request) {
 
       const parcelData = row(parcel.data());
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
-      if (["intake_accepted", "intake_refused", "intake_held"].includes(activityType) && parcelData.inspectionResult !== "passed" && activityType !== "intake_refused" && activityType !== "intake_held") {
+      if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
+        throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
+      }
+      if (activityType === "intake_accepted" && parcelData.inspectionResult !== "passed") {
         throw httpError("A passed inspection is required before accepting intake.", 409);
+      }
+      if (["intake_refused", "intake_held"].includes(activityType) &&
+          parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
+        throw httpError("A parcel already in physical custody cannot be refused or held as a new intake.", 409);
       }
       if (activityType === "custody_transferred_to_driver") {
         if (!driver || !driver.exists || driver.data()?.partnerUid !== auth.uid || driver.data()?.status !== "active" ||
@@ -217,10 +224,16 @@ export async function POST(request: Request) {
         }
         if (parcelData.assignedDriverWorkerId !== driverWorkerId) throw httpError("Assign this driver to the parcel before recording physical handover.", 409);
       }
-      if (activityType === "destination_received" && parcelData.custodyStatus !== "driver") {
-        throw httpError("The parcel must be in the assigned driver's custody before destination receipt.", 409);
+      if (activityType === "destination_received" &&
+          (parcelData.custodyStatus !== "driver" ||
+           !parcelData.assignedDriverWorkerId ||
+           parcelData.currentCustodianWorkerId !== parcelData.assignedDriverWorkerId)) {
+        throw httpError("The parcel must be in the custody of its assigned driver before destination receipt.", 409);
       }
       if (activityType === "driver_assigned") {
+        if (parcelData.custodyStatus !== "origin_pudo") {
+          throw httpError("Accept the parcel into origin-PUDO custody before assigning it for dispatch.", 409);
+        }
         if (!driver || !driver.exists || driver.data()?.partnerUid !== auth.uid || driver.data()?.status !== "active" ||
             !["driver", "bike_rider"].includes(String(driver.data()?.role))) {
           throw httpError("Select an active registered driver or bike rider for dispatch.", 409);
@@ -274,7 +287,10 @@ export async function POST(request: Request) {
         event.receivedByWorkerRole = driver?.data()?.role ?? null;
         event.receiverAcknowledged = true;
       } else if (activityType === "destination_received") {
-        custodyStatus = custodyTransition(activityType, custodyStatus);
+        custodyStatus = custodyTransition(activityType, custodyStatus, {
+          assignedDriverWorkerId: parcelData.assignedDriverWorkerId,
+          currentCustodianWorkerId: parcelData.currentCustodianWorkerId,
+        });
         tx.update(parcelRef, { custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, destinationReceivedAt: now });
         event.receivedFromWorkerId = parcelData.currentCustodianWorkerId ?? null;
         event.receivedFromLocationId = parcelData.currentCustodianLocationId ?? null;
