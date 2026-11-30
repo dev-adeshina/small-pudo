@@ -17,7 +17,7 @@ export async function GET(request: Request) {
       const data = doc.data();
       if (!["active", "submitted"].includes(String(data.lifecycle))) return [];
       if (normalizeNigerianState(data.state) && normalizePudoCity(data.city)) return [];
-      return [{ locationId: doc.id, name: String(data.name ?? "PUDO location"), address: String(data.address ?? ""), state: "", city: "" }];
+      return [{ locationId: doc.id, name: String(data.name ?? "PUDO location"), address: String(data.address ?? ""), state: normalizeNigerianState(data.state) ?? "", city: normalizePudoCity(data.city) ?? "" }];
     });
     return NextResponse.json({ locations }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
