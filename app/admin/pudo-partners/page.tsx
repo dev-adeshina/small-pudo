@@ -43,6 +43,7 @@ type PartnerDetails = {
     submittedAt: string | null; updatedAt: string | null;
     geo: { latitude: number | null; longitude: number | null; captureMethod: string | null; accuracyMeters: number | null } | null;
     application: { status: string; createdAt: string | null; updatedAt: string | null } | null;
+    approval: { status: string; reason: string; actorUid: string | null; createdAt: string | null; updatedAt: string | null; validUntil: string | null } | null;
     verification: { status: string; reason: string; actorUid: string | null; createdAt: string | null; updatedAt: string | null; validUntil: string | null } | null;
     activation: { status: string; reason: string; actorUid: string | null; createdAt: string | null; updatedAt: string | null; validUntil: string | null } | null;
     capabilities: string[]; capabilityVersion: number | null;
@@ -312,7 +313,7 @@ export default function AdminPudoPartnersPage() {
                         <p><strong>Submitted:</strong> {formatDate(location.submittedAt)} · <strong>Last updated:</strong> {formatDate(location.updatedAt)}</p>
                         <div className="vl-admin-shipment-metrics">
                           <article><span>APPLICATION</span><strong>{readable(location.application?.status ?? "not_recorded")}</strong><small>Partner application record</small></article>
-                          <article><span>VERIFICATION</span><strong>{readable(location.verification?.status ?? "not_started")}</strong><small>{location.verification?.reason || "No decision reason recorded"}{location.verification?.validUntil ? ` · Valid until ${formatDate(location.verification.validUntil)}` : ""}</small></article>
+                          <article><span>LOCATION APPROVAL</span><strong>{readable(location.approval?.status ?? "pending_review")}</strong><small>{location.approval?.reason || "Awaiting Admin location approval"} · Admin: {location.approval?.actorUid || "—"}</small></article>
                           <article><span>ACTIVATION</span><strong>{readable(location.activation?.status ?? "not_activated")}</strong><small>{location.activation?.reason || "No activation reason recorded"}</small></article>
                           <article><span>CAPABILITIES</span><strong>{location.capabilities.length}</strong><small>{location.capabilities.map(readable).join(", ") || "No approved capabilities"}</small></article>
                         </div>
