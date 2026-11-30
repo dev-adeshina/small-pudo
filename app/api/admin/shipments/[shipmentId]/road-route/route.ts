@@ -124,6 +124,12 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Admin must create, publish and activate a new parcel-based pricing profile before calculating transport charges. Legacy additive pricing profiles are not reused." }, { status: 409 });
     }
     const provider = routeProvider(configuration);
+    if (addressOrigin) {
+      const selection = origin?.operationalPudoSelection as Row | undefined;
+      if (!selection || selection.locationId !== collectionPudoId || selection.provider !== provider) {
+        return NextResponse.json({ error: "The selected collection PUDO was ranked using a different or missing routing-provider snapshot. Reconfirm the nearest collection PUDO before calculating this route." }, { status: 409 });
+      }
+    }
     const collectionActions = addressOrigin ? ["parcel_handover", "custody_acceptance"] : ["parcel_handover"];
     const [collectionPudoCoordinates, destinationPudoCoordinates] = await Promise.all([
       loadApprovedPudoForRoute(db, collectionPudoId, collectionActions),
