@@ -1,10 +1,9 @@
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { createStagingPudoNetworkConnectionStore } from "@/lib/server/pudo-network-connection-store";
 
 /**
- * All staging shipment, DEC-047 and transport-pricing operations must share
- * the explicitly selected shipment Firestore app/database. Never silently
+ * All staging shipment and transport-pricing operations must share the
+ * explicitly selected shipment Firestore app/database. Never silently
  * fall back to the default Admin Firestore instance.
  */
 export function createStagingShipmentServices() {
@@ -15,6 +14,5 @@ export function createStagingShipmentServices() {
   return {
     runtime,
     transportPricingStore: createTransportPricingStore(runtime.db),
-    pudoNetworkConnectionStore: createStagingPudoNetworkConnectionStore(runtime.db),
   };
 }
