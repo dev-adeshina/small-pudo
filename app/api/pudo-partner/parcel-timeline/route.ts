@@ -107,7 +107,7 @@ export async function GET(request: Request) {
     }
     const events = await root.collection("shipments").doc(shipmentId).collection("events")
       .where("parcelId", "==", parcelId).get();
-    const timeline = events.docs.map(doc => ({ ...doc.data(), eventId: doc.id }))
+    const timeline: Row[] = events.docs.map((doc): Row => ({ ...doc.data(), eventId: doc.id }))
       .sort((a, b) => String(a.occurredAt ?? "").localeCompare(String(b.occurredAt ?? "")));
     return response({ timeline, parcel: { parcelId, custodyStatus: parcel.data()?.custodyStatus ?? "none" } });
   } catch (error) {
