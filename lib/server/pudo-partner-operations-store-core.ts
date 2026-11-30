@@ -24,7 +24,7 @@ function assertApprovedPartner(account: Record<string, unknown> | undefined) {
 function assertOperationalLocation(
   location: Record<string, unknown> | undefined,
   activation: Record<string, unknown> | undefined,
-  verification: Record<string, unknown> | undefined,
+  approval: Record<string, unknown> | undefined,
   capability: Record<string, unknown> | undefined,
   partnerUid: string,
 ) {
@@ -34,8 +34,8 @@ function assertOperationalLocation(
   if (location.lifecycle !== "active" || activation?.status !== "active") {
     throw new Error("Availability and capacity management is available only after this PUDO location is activated and operationally active.");
   }
-  if (verification?.status !== "approved_to_activate") {
-    throw new Error("Operations verification approval is required before configuring availability and capacity.");
+  if (approval?.status !== "approved") {
+    throw new Error("Admin PUDO location approval is required before configuring availability and capacity.");
   }
   if (!Array.isArray(capability?.capabilities) || capability.capabilities.length === 0) {
     throw new Error("At least one approved PUDO capability is required before configuring capacity.");
@@ -52,23 +52,23 @@ export function createPudoPartnerOperationsStore({
   const partners = db.collection("pudoPartnerAccounts");
   const locations = db.collection("pudoLocations");
   const activations = db.collection("pudoLocationActivations");
-  const verifications = db.collection("pudoLocationVerifications");
+  const approvals = db.collection("pudoLocationApprovals");
   const capabilities = db.collection("pudoLocationCapabilities");
   const operations = db.collection("pudoLocationOperations");
 
   async function loadAccess(partnerUid: string, locationId: string) {
     assertPartnerUid(partnerUid);
     assertLocationId(locationId);
-    const [partner, location, activation, verification, capability] = await Promise.all([
+    const [partner, location, activation, approval, capability] = await Promise.all([
       partners.doc(partnerUid).get(),
       locations.doc(locationId).get(),
       activations.doc(locationId).get(),
-      verifications.doc(locationId).get(),
+      approvals.doc(locationId).get(),
       capabilities.doc(locationId).get(),
     ]);
     assertApprovedPartner(partner.data());
     assertOperationalLocation(
-      location.data(), activation.data(), verification.data(), capability.data(), partnerUid,
+      location.data(), activation.data(), approval.data(), capability.data(), partnerUid,
     );
     return { location, activation, capability };
   }
@@ -116,23 +116,23 @@ export function createPudoPartnerOperationsStore({
       const partnerRef = partners.doc(partnerUid);
       const locationRef = locations.doc(locationId);
       const activationRef = activations.doc(locationId);
-      const verificationRef = verifications.doc(locationId);
+      const approvalRef = approvals.doc(locationId);
       const capabilityRef = capabilities.doc(locationId);
       const operationRef = operations.doc(locationId);
       const auditRef = locationRef.collection("auditEvents").doc();
 
       return db.runTransaction(async (transaction) => {
-        const [partner, location, activation, verification, capability, current] = await Promise.all([
+        const [partner, location, activation, approval, capability, current] = await Promise.all([
           transaction.get(partnerRef),
           transaction.get(locationRef),
           transaction.get(activationRef),
-          transaction.get(verificationRef),
+          transaction.get(approvalRef),
           transaction.get(capabilityRef),
           transaction.get(operationRef),
         ]);
         assertApprovedPartner(partner.data());
         assertOperationalLocation(
-          location.data(), activation.data(), verification.data(), capability.data(), partnerUid,
+          location.data(), activation.data(), approval.data(), capability.data(), partnerUid,
         );
         const capacity: CapacityLimit[] = validateCapacity(input?.capacity, capability.data()?.capabilities);
         const previous = current.exists ? current.data()! : null;
