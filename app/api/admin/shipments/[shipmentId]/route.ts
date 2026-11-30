@@ -6,6 +6,9 @@ import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
+import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
+import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
+import { createStagingPayableMoney } from "@/lib/shipment/staging-money-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -119,16 +122,104 @@ export async function GET(request: Request, context: RouteContext) {
       ? await readinessStore.evaluateEligibility(eligibilityMapping.request)
       : null;
 
-    // Staging money policy is owner-approved: NGN, 2 decimals, decimal
-    // half-up on the final transport total, then 100 kobo per naira. The
-    // canonical quote-issuance bridge remains a separate readiness gate.
-    const pricingPreview: RecordValue = {
+    // Read-only pricing preflight: verify the saved provider route and charge
+    // against the currently active Admin pricing version. This does not issue
+    // a customer quotation or initialise payment.
+    let pricingPreview: RecordValue = {
       status: "blocked",
-      blockers: [
-        "Staging quotation issuance uses the Admin-configured GeoMap road-distance transport charge. Legacy expression pricing and inherited commercial approvals are not authoritative for staging.",
-        "The staging money policy is NGN with two decimals, decimal half-up on the final transport total, and 100 kobo per naira. Canonical quote issuance is still being connected to the verified shipment authority.",
-      ],
+      authority: "non_authoritative",
+      blockers: ["Calculate a provider-generated road route for the exact PUDO endpoints using the active Admin pricing configuration."],
     };
+    try {
+      const configuration = await createTransportPricingStore(shipmentRuntime.db).getCurrent();
+      const latestRouteDoc = roadRouteSnapshotQuery.docs[0];
+      const originId = pudoId(shipment.origin);
+      const destinationId = pudoId(shipment.destination);
+      if (!originId || !destinationId || shipment.serviceType !== "pudo_to_pudo") {
+        pricingPreview.blockers = ["Transport pricing preparation currently requires a PUDO-to-PUDO shipment. Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."];
+      } else if (!configuration) {
+        pricingPreview.blockers = ["The active Admin transport-pricing profile is unavailable. Publish a pricing profile before calculating the road route."];
+      } else if (!latestRouteDoc) {
+        pricingPreview.blockers = ["Calculate a road route for the exact shipment endpoints before non-payable quotation preparation."];
+      } else {
+        const routeRecord = latestRouteDoc.data() as RecordValue;
+        const route = routeRecord.route as RecordValue | undefined;
+        const savedPricing = routeRecord.pricing as RecordValue | undefined;
+        const expectedProvider = configuration.routingProvider === "google_maps"
+          ? "google_maps_routes_v2" : "openrouteservice_directions";
+        if (!route || !savedPricing || routeRecord.shipmentId !== shipmentId ||
+            route.method !== "road_network" || route.provider !== expectedProvider ||
+            route.originEndpointRef !== "pudoLocations/" + originId ||
+            route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
+            savedPricing.configurationVersionId !== configuration.versionId ||
+            (savedPricing.pricingProfileId && configuration.profileId &&
+              savedPricing.pricingProfileId !== configuration.profileId)) {
+          pricingPreview.blockers = ["The saved route or transport charge does not match the exact shipment endpoints and currently active Admin routing/pricing version. Recalculate the route."];
+        } else {
+          const packages = parcelSnapshot.docs.map((document: { data(): RecordValue }) => {
+            const parcel = document.data();
+            const packageType = parcel.packageType;
+            if (!["document", "parcel", "box", "other"].includes(String(packageType))) {
+              throw new TypeError("Every parcel needs a supported package classification before transport pricing.");
+            }
+            const weight = Number(parcel.declaredWeight);
+            const quantity = Number(parcel.quantity ?? 1);
+            if (!Number.isFinite(weight) || weight <= 0 || !Number.isSafeInteger(quantity) || quantity < 1) {
+              throw new TypeError("Every parcel needs a positive declared weight and valid quantity before transport pricing.");
+            }
+            return { packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity };
+          });
+          const charge = calculateTransportCharge({
+            roadRoute: route,
+            packages,
+            configuration: {
+              ratePerKm: configuration.ratePerKm,
+              documentRatePerKm: configuration.documentRatePerKm,
+              parcelRatePerKm: configuration.parcelRatePerKm,
+              boxRatePerKm: configuration.boxRatePerKm,
+              weightRatePerKgPerKm: configuration.weightRatePerKgPerKm,
+              collectionPudoFee: configuration.collectionPudoFee,
+              deliveryPudoFee: configuration.deliveryPudoFee,
+            },
+            originIsPudo: true,
+            destinationIsPudo: true,
+          });
+          const chargeFields = ["ratePerKm", "distanceCharge", "packageDistanceCharge", "totalWeightKg",
+            "weightRatePerKgPerKm", "weightCharge", "collectionPudoFee", "deliveryPudoFee",
+            "subtotal", "tenPercent", "total"];
+          if (chargeFields.some((field) => typeof savedPricing[field] !== "number" ||
+              savedPricing[field] !== charge[field as keyof typeof charge])) {
+            pricingPreview.blockers = ["The saved transport charge does not match the immutable route and active Admin pricing profile. Recalculate the route."];
+          } else {
+            const money = createStagingPayableMoney(charge.total);
+            pricingPreview = {
+              status: "ready_for_commercial_review",
+              authority: "non_authoritative",
+              routeSnapshotId: latestRouteDoc.id,
+              routeProvider: route.provider,
+              routeDistanceKm: charge.roadDistanceKm,
+              pricingProfileId: configuration.profileId ?? "legacy-current",
+              pricingProfileName: configuration.profileName ?? "Transport Pricing 1",
+              pricingConfigurationVersionId: configuration.versionId,
+              transportTotal: charge.total,
+              moneyPolicyId: money.policyId,
+              moneyPolicyVersion: money.policyVersion,
+              currency: money.currency,
+              decimalPlaces: money.decimalPlaces,
+              rounding: money.rounding,
+              totalMinor: money.totalMinor,
+              blockers: [],
+            };
+          }
+        }
+      }
+    } catch (pricingError) {
+      pricingPreview = {
+        status: "blocked",
+        authority: "non_authoritative",
+        blockers: [pricingError instanceof Error ? pricingError.message : "The active Admin transport-pricing configuration could not be verified."],
+      };
+    }
 
     const quotationPreflight = evaluateShipmentQuotationPreflight({
       shipment,
