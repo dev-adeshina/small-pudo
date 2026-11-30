@@ -1,13 +1,16 @@
 # Phase 6 M6.2 — Availability and capacity integration
 
-**Branch:** `feat/phase6-m6-2-availability-capacity-integration`  
-**Base:** `feat/phase6-m6-1-partner-dashboard-activity`
+**Corrected branch:** `feat/phase6-staging-architecture-reset`  
+**Base:** `feat/phase6-m6-1-partner-dashboard-activity` (M6.1)
 
 ## Objective
 
 Make the partner-managed availability and capacity configuration operationally meaningful to directed PUDO-to-PUDO network readiness, using the current staging Admin approval model and the exact physical action required at each endpoint.
 
 ## Implemented
+
+- Network connection governance is an Admin function at `/admin/pudo-network-connections` and `/api/admin/pudo-network-connections`, protected by the standard Admin authorization contract. The former Staff page/API and Staff permission grants are retired.
+- Availability and capacity configuration is partner-owned and writable only through `/pudo-partner/operations` and its owner-scoped Partner API. No duplicate Admin/Staff write surface exists.
 
 - PUDO network readiness now reads `pudoLocationApprovals/{locationId}` and require `status === "approved"`; neither treats the legacy Operations verification collection as the location-approval authority.
 - The PUDO Partner's own availability/capacity API is the sole write authority and requires the owning partner account to remain Admin-approved.
@@ -44,5 +47,5 @@ Make the partner-managed availability and capacity configuration operationally m
 ## Validation status
 
 - Added focused unit coverage in `tests/pudo-network-connection-readiness.test.mjs`.
-- Local lint, test, and production-build validation must be run by the owner against the pulled branch.
+- The original M6.2 branch's 10 focused tests, lint and build passed before the reset; those results do not validate this corrected branch. Re-run the focused network readiness test and the staging actor-architecture regression test, then lint and production build on the corrected reset branch.
 - Owner browser acceptance is required before the slice is considered complete.
