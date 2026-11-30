@@ -60,7 +60,7 @@ async function loadPudoServiceFees(db: Firestore, locationId: string, feeType: "
       typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
     throw new TypeError("PUDO " + locationId + " must configure and save its " + feeType + " service fee before transport pricing can be calculated.");
   }
-  return { locationId, feeType, amountNgn: amount, version: Number(version), currency: "NGN" };
+  return { locationId, feeType, amountNgn: amount, version: Number(version), currency: "NGN", configuredBy: fees.configuredBy, configuredByType: fees.configuredByType };
 }
 
 async function loadApprovedPudoForRoute(db: Firestore, locationId: string, requiredActions: string[]) {
