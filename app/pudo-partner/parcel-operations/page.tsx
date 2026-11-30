@@ -119,7 +119,7 @@ export default function ParcelOperationsPage() {
       if (!response.ok) throw new Error(data.error || "Unable to find the shipment or parcel.");
       setLookup(data);
       setParcelId(data.parcels?.[0]?.parcelId ?? "");
-      setActivityType(data.endpoint === "destination" ? "destination_received" : "inspection_recorded");
+      setActivityType("worker_assigned");
       if (data.parcels?.[0]) await loadTimeline(data.shipmentId, data.parcels[0].parcelId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to find parcel."); }
     finally { setBusy(false); }
@@ -187,6 +187,9 @@ export default function ParcelOperationsPage() {
       if (!response.ok) throw new Error(data.error || "Unable to record parcel activity.");
       setNotice(data.alreadyRecorded ? "This activity was already recorded." : "Parcel activity recorded successfully.");
       setFiles([]); setReason(""); setAcknowledged(false);
+      if (activityType === "worker_assigned") {
+        setActivityType(lookup.endpoint === "destination" ? "destination_received" : "inspection_recorded");
+      }
       await loadTimeline(lookup.shipmentId, parcelId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to record parcel activity."); }
     finally { setBusy(false); }
@@ -194,7 +197,7 @@ export default function ParcelOperationsPage() {
 
   const selectedParcel = lookup?.parcels.find(item => item.parcelId === parcelId);
   const options: ActivityType[] = lookup?.endpoint === "destination"
-    ? ["destination_received"]
+    ? ["worker_assigned", "destination_received"]
     : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
 
   return (
