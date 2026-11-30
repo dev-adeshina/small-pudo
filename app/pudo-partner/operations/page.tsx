@@ -22,6 +22,7 @@ type Availability = {
   exceptions: Array<{ date: string; status: "closed" | "hours"; intervals: Interval[] }>;
 };
 type Capacity = { capabilityId: CapabilityId; maximum: number; unit: string; basis: "at_a_time" | "per_hour" | "per_day" };
+type ServiceFees = { collectionFeeNgn: number; receivingFeeNgn: number; version?: number; reason?: string };
 type Application = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type History = { versionId: string; version: number; reason: string; configuredBy?: string; configuredByType?: string; configuredAt?: unknown; availability?: Availability; capacity?: Capacity[] };
 type OperationsData = {
@@ -29,6 +30,7 @@ type OperationsData = {
   capabilities: CapabilityId[];
   availability: Availability | null;
   capacity: Capacity[];
+  serviceFees: ServiceFees | null;
   capacityConfigurationStale: boolean;
   version: number;
   reason?: string | null;
@@ -90,6 +92,8 @@ export default function PudoPartnerOperationsPage() {
   const [capacity, setCapacity] = useState<Record<string, { maximum: string; unit: string; basis: Capacity["basis"] }>>({});
   const [exceptionsText, setExceptionsText] = useState("");
   const [reason, setReason] = useState("");
+  const [serviceFees, setServiceFees] = useState({ collectionFeeNgn: "", receivingFeeNgn: "" });
+  const [serviceFeeReason, setServiceFeeReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -117,6 +121,7 @@ export default function PudoPartnerOperationsPage() {
 
   const applyOperationsData = useCallback((next: OperationsData) => {
     setData(next);
+    setServiceFees({ collectionFeeNgn: next.serviceFees ? String(next.serviceFees.collectionFeeNgn) : "", receivingFeeNgn: next.serviceFees ? String(next.serviceFees.receivingFeeNgn) : "" });
     const nextAvailability = next.availability ?? defaultAvailability();
     setAvailability(nextAvailability);
     setExceptionsText(nextAvailability.exceptions.map(item => item.status === "closed"
@@ -217,6 +222,35 @@ export default function PudoPartnerOperationsPage() {
     } finally { setSaving(false); }
   }
 
+  async function saveServiceFees() {
+    if (!user || !locationId) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const collectionFeeNgn = Number(serviceFees.collectionFeeNgn);
+      const receivingFeeNgn = Number(serviceFees.receivingFeeNgn);
+      if (!serviceFees.collectionFeeNgn.trim() || !serviceFees.receivingFeeNgn.trim() ||
+          !Number.isFinite(collectionFeeNgn) || collectionFeeNgn < 0 ||
+          !Number.isFinite(receivingFeeNgn) || receivingFeeNgn < 0) {
+        throw new Error("Enter both service fees as valid NGN amounts. Use 0 where a service is free.");
+      }
+      if (!serviceFeeReason.trim()) throw new Error("Explain the reason for this service-fee configuration.");
+      const response = await fetch(`/api/pudo-partner/operations/${encodeURIComponent(locationId)}`, {
+        method: "PATCH",
+        headers: { ...(await requestHeaders()), "Content-Type": "application/json" },
+        body: JSON.stringify({ serviceFees: { collectionFeeNgn, receivingFeeNgn }, reason: serviceFeeReason }),
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to save PUDO service fees.");
+      const refreshed = await load(locationId);
+      applyOperationsData(refreshed);
+      setServiceFeeReason("");
+      setNotice(`PUDO service fees saved as version ${result.serviceFees?.version ?? "new"}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save PUDO service fees.");
+    } finally { setSaving(false); }
+  }
+
   async function handleSignOut() {
     setSigningOut(true);
     try { await signOut(auth); router.replace("/pudo-partner/sign-in"); }
@@ -250,6 +284,16 @@ export default function PudoPartnerOperationsPage() {
             </SurfaceCard>
             {!loading && data && (
               <>
+                <SurfaceCard>
+                  <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">PARTNER SERVICE FEES</span><h2>Service fees</h2><p>Set your own NGN fee for collection-side services and for receiving/handling destination parcels. These partner fees are separate from VeriLyft&apos;s central transport rate. Enter zero if a service is free.</p></div></div>
+                  <div className="vl-pudo-form">
+                    <label className="vl-field"><span className="vl-field__label">Collection service fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.collectionFeeNgn} onChange={event => setServiceFees(current => ({ ...current, collectionFeeNgn: event.target.value }))} placeholder="0.00" /><small>Applies when this PUDO is the shipment origin, including collection/pickup and return-to-centre handling.</small></label>
+                    <label className="vl-field"><span className="vl-field__label">Receiving service fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.receivingFeeNgn} onChange={event => setServiceFees(current => ({ ...current, receivingFeeNgn: event.target.value }))} placeholder="0.00" /><small>Applies when this PUDO is the shipment destination, for receiving and handling.</small></label>
+                  </div>
+                  <label className="vl-field"><span className="vl-field__label">Reason for service-fee change</span><textarea className="vl-field__input" rows={2} maxLength={1000} value={serviceFeeReason} onChange={event => setServiceFeeReason(event.target.value)} placeholder="Explain the basis for these partner service fees." /></label>
+                  <p className="vl-pudo-footnote">Current fee version: {data.serviceFees?.version ?? "Not configured"} · Changes are recorded in the PUDO audit history. Admin quotations use the origin&apos;s collection fee and the destination&apos;s receiving fee, then apply the 10% customer pricing uplift.</p>
+                  <div className="vl-pudo-form-actions"><Button onClick={() => void saveServiceFees()} loading={saving} disabled={!serviceFeeReason.trim()}>Save service fees</Button></div>
+                </SurfaceCard>
                 <SurfaceCard>
                   <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">OPENING HOURS</span><h2>Availability schedule</h2><p>Set the station&apos;s IANA time zone, normal weekly hours and dated exceptions. A temporary unavailable status overrides the weekly schedule.</p></div></div>
                   <div className="vl-pudo-form">
