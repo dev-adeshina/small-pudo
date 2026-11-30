@@ -227,8 +227,18 @@ export async function POST(request: Request, context: Context) {
         measurementBasis: "declared",
       };
     });
+    // PUDO-to-address collection and return legs belong to the collection
+    // partner's separately configured service fee. Only the inter-PUDO leg
+    // is priced by VeriLyft's central parcel transport tariff.
+    const transportLeg = addressOrigin ? legs[2] : legs[0];
+    if (!transportLeg) throw new TypeError("The inter-PUDO transport leg is missing from the provider route.");
+    const transportRoadRoute = Object.freeze({
+      ...transportLeg,
+      retrievedAt: roadRoute.retrievedAt,
+    });
     const charge = calculateAddressTransportCharge({
       roadRoute,
+      transportRoadRoute,
       parcels,
       pricingBasis,
       configuration: {
@@ -254,6 +264,8 @@ export async function POST(request: Request, context: Context) {
         baseRatePerKm: charge.baseRatePerKm,
         packageRatesPerKgPerKm: configuration.packageRatesPerKgPerKm,
         volumetricDivisorCm3PerKg: charge.volumetricDivisorCm3PerKg,
+        transportRoute: charge.transportRoadRoute,
+        transportDistanceKm: charge.transportDistanceKm,
         parcelCharges: charge.parcelCharges,
         total: charge.total,
       },
@@ -271,7 +283,7 @@ export async function POST(request: Request, context: Context) {
       currency: "NGN",
       quotationIssued: false,
       note: shipment.serviceType === "door_to_pudo"
-        ? "This is a route and measurement calculation preview across the three collection and onward legs. Address collection charge allocation is awaiting commercial confirmation; it cannot support customer-payable quotation issuance."
+        ? "The customer-address collection and return legs are recorded for evidence and handled under the collection PUDO's separate service fee. The central transport charge applies only to the inter-PUDO road leg. PUDO service fees are not included in this calculation."
         : pricingBasis === "final"
           ? "This is an Admin final-measurement calculation preview. It does not issue a customer quotation or initialize payment."
           : "This is an estimate based on customer-declared measurements. It is not a final charge and cannot support customer-payable quotation issuance.",
