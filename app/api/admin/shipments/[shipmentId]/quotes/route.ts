@@ -120,7 +120,7 @@ export async function POST(request: Request, context: Context) {
         if (openFlags.length) throw Object.assign(new Error("Resolve every shipment review flag before issuing a quote."), { code: "QUOTE_REVIEW_FLAGS_OPEN" });
 
         const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
-        if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated for DEC-047."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
+        if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated against current PUDO operations."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, tx);
         if (eligibility.eligible !== true || eligibility.outcome !== "eligible" || Date.parse(iso(eligibility.validUntil)) <= Date.parse(issuedAt)) {
           throw Object.assign(new Error("Current positive PUDO operational eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
