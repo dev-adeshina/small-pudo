@@ -496,7 +496,9 @@ export default function AdminShipmentDetailPage() {
                 </div>
                 {roadRouteError ? <p role="alert">{roadRouteError}</p> : null}
                 {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
-                  <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
+                  <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} full operational route distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
+                  <p>Inter-PUDO transport distance charged by VeriLyft: {text((roadRouteCalculation.charge as RecordValue).transportDistanceKm)} km</p>
+                  <p className="vl-admin-shipment-muted">Collection and return travel, parcel handling and dispatch are covered by the collection PUDO's separate partner service fee. Destination PUDO services, including any onward door delivery, are also charged separately by that partner. These fees are not included in the central transport charge.</p>
                   <p>Pricing basis: {readable((roadRouteCalculation.charge as RecordValue).pricingBasis)}</p>
                   <p>Default rate: ₦{text((roadRouteCalculation.charge as RecordValue).baseRatePerKm)} per km</p>
                   {Array.isArray((roadRouteCalculation.charge as RecordValue).parcelCharges) && ((roadRouteCalculation.charge as RecordValue).parcelCharges as RecordValue[]).map((parcelCharge, index) => <p key={String(parcelCharge.parcelId ?? index)}>
