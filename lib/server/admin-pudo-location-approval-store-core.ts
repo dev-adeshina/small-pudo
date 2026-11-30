@@ -124,11 +124,14 @@ export function createAdminPudoLocationApprovalStore({
         const partnerRef = partners.doc(partnerUid);
         const partner = await transaction.get(partnerRef);
         if (!partner.exists) throw new Error("The owning PUDO partner account was not found.");
+        if (partner.data()?.accountStatus !== "approved") {
+          throw new Error("The partner account must be Admin-approved before its location can be approved and activated.");
+        }
         if (!application.exists || application.data()?.partnerUid !== partnerUid) {
           throw new Error("The matching PUDO partner application could not be verified.");
         }
-        if (activation.exists && activation.data()?.status === "active") {
-          throw new Error("This PUDO location is already activated.");
+        if (activation.exists) {
+          throw new Error("An activation record already exists for this PUDO location.");
         }
 
         const previousCapabilities = Array.isArray(capability.data()?.capabilities)
@@ -150,7 +153,7 @@ export function createAdminPudoLocationApprovalStore({
           createdAt: verification.exists ? verification.data()?.createdAt ?? now : now,
           updatedAt: now,
           schemaVersion: 1,
-        });
+        }, { merge: true });
 
         transaction.set(activationRef, {
           locationId,
