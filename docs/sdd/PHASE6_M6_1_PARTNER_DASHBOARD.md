@@ -14,7 +14,7 @@ Complete the PUDO partner's operational overview using only partner-owned locati
 - Each location projection reports lifecycle, Admin approval, activation, current availability, capacity configuration count and whether capacity is stale against the current capability version.
 - Current availability is resolved using the location's configured IANA time zone, weekly schedule and dated exceptions through the shared availability resolver.
 - The dashboard summary reports total locations, active locations, locations open now, temporarily unavailable locations and locations whose capacity needs reconfirmation.
-- Recent activity is read from each owned location's existing `auditEvents` subcollection, bounded to the 20 most recently registered locations and 10 events per location before merging to the latest 20 events.
+- Recent activity is read from each owned location's existing `auditEvents` subcollection, bounded to the 100 partner-owned locations already returned by the dashboard query and five events per location before merging to the latest 20 events.
 - The activity projection exposes a safe event label, location, actor type, timestamp and configuration version where present. It does not expose free-text reasons, raw partner identity data or unrelated location records.
 - The partner dashboard now displays operating status per location and a recent station activity timeline.
 - Shipment, incoming parcel, intake, assignment and custody panels remain explicitly marked as dependent on M6.4–M6.6. This slice does not fabricate parcel or shipment activity.
