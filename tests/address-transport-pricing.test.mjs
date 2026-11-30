@@ -49,7 +49,7 @@ test("does not multiply an inspected parcel charge by the item quantity inside t
     parcels: [{ packageType: "box", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "cm" }, quantity: 5 }],
   });
   assert.equal(result.parcelCharges[0].quantity, 5);
-  assert.equal(result.total, 13986.06);
+  assert.equal(result.total, 15384.666);
 });
 
 test("uses volumetric weight when it exceeds actual weight and normalizes inches to centimetres", () => {
@@ -127,7 +127,10 @@ test("includes no PUDO service fee unless explicitly supplied, but applies the 1
     configuration,
     parcels: [{ packageType: "document" }],
   });
-  assert.equal(result.total, 6357.3);
+  assert.equal(result.centralTransportTotal, 6357.3);
+  assert.equal(result.subtotal, 6357.3);
+  assert.equal(result.upliftAmount, 635.73);
+  assert.equal(result.total, 6993.03);
   assert.equal(Object.hasOwn(result, "collectionPudoFee"), false);
   assert.equal(Object.hasOwn(result, "deliveryPudoFee"), false);
 });
