@@ -282,7 +282,7 @@ export default function NewShipmentPage() {
             </div>
             {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
             {!loadingReferences && addresses.length === 0 && (kinds.origin === "address" || kinds.destination === "address") && <p className="shipment-inline-note">You need a saved address for an address-based endpoint. <Link href="/account/addresses">Add an address</Link>.</p>}
-            {!loadingReferences && pudos.length === 0 && (kinds.origin === "pudo" || kinds.destination === "pudo") && <p className="shipment-inline-note">No activated, verified and capability-approved PUDO locations are currently available. You can still use a door-based service.</p>}
+            {!loadingReferences && pudos.length === 0 && (kinds.origin === "pudo" || kinds.destination === "pudo") && <p className="shipment-inline-note">No Admin-approved active PUDO locations with an approved partner account and the required endpoint capabilities are currently available. You can still use a door-based service.</p>}
           </section>
 
           <section className="shipment-section">
