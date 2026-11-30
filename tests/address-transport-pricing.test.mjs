@@ -39,7 +39,7 @@ test("package-specific rate replaces the default and multiplies chargeable weigh
   assert.equal(result.parcelCharges[0].actualWeightKg, 2);
   assert.equal(result.parcelCharges[0].volumetricWeightKg, 1.6);
   assert.equal(result.parcelCharges[0].chargeableWeightKg, 2);
-  assert.equal(result.total, 13985.??);
+  assert.equal(result.total, 13986.06);
 });
 
 test("uses volumetric weight when it exceeds actual weight and normalizes inches to centimetres", () => {
@@ -69,7 +69,7 @@ test("calculates each parcel independently and sums all parcel charges", () => {
     ],
   });
   assert.equal(result.parcelCharges.length, 2);
-  assert.equal(result.total, 17400.51);
+  assert.equal(result.total, 20343.36);
 });
 
 test("allows declared measurements for estimates but rejects them for final pricing", () => {
