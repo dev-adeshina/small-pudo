@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
-import { resolveCurrentAvailability } from "./pudo-location-operations-store-core";
+import { resolveCurrentAvailability } from "./pudo-location-operations-store-core.ts";
 
 export type CommercialServiceCode = "standard" | "express" | "scheduled";
 export type CommercialEndpointType = "address" | "pudo";
