@@ -91,7 +91,7 @@ describe("Admin PUDO location approval", { skip: !enabled }, () => {
     assert.equal(result.activationStatus, "active");
     assert.deepEqual(result.capabilities, [...DEFAULT_PUDO_LOCATION_CAPABILITIES]);
 
-    const [location, application, partner, verification, activation, capability] =
+    const [location, application, partner, approval, activation, capability] =
       await Promise.all([
         db.collection("pudoLocations").doc(locationId).get(),
         db.collection("pudoPartnerApplications").doc(locationId).get(),
@@ -105,8 +105,8 @@ describe("Admin PUDO location approval", { skip: !enabled }, () => {
     assert.equal(location.data().approvalStatus, "approved");
     assert.equal(location.data().approvedBy, adminUid);
     assert.equal(application.data().status, "approved");
-    assert.equal(verification.data().status, "approved");
-    assert.equal(verification.data().approvalType, "admin_location_approval");
+    assert.equal(approval.data().status, "approved");
+    assert.equal(approval.data().approvalType, "admin_location_approval");
     assert.equal(activation.data().status, "active");
     assert.equal(activation.data().activatedBy, adminUid);
     assert.deepEqual(capability.data().capabilities, [...DEFAULT_PUDO_LOCATION_CAPABILITIES]);
@@ -125,17 +125,18 @@ describe("Admin PUDO location approval", { skip: !enabled }, () => {
     assert.deepEqual(versions.docs[0].data().capabilities, [...DEFAULT_PUDO_LOCATION_CAPABILITIES]);
   });
 
-  it("does not approve or activate a location for a pending partner account", async () => {
+  it("approves a location without changing a pending partner account", async () => {
     const locationId = await createSubmittedLocation("pending");
-    await assert.rejects(
-      store.approveLocation(adminUid, locationId, "Synthetic approval"),
-      /partner account must be Admin-approved/,
-    );
+    const result = await store.approveLocation(adminUid, locationId, "Independent location approval");
     const location = await db.collection("pudoLocations").doc(locationId).get();
+    const approval = await db.collection("pudoLocationApprovals").doc(locationId).get();
     const activation = await db.collection("pudoLocationActivations").doc(locationId).get();
     const partner = await db.collection("pudoPartnerAccounts").doc(partnerUid).get();
-    assert.equal(location.data().lifecycle, "submitted");
-    assert.equal(activation.exists, false);
+
+    assert.equal(result.approvalStatus, "approved");
+    assert.equal(location.data().lifecycle, "active");
+    assert.equal(approval.data().status, "approved");
+    assert.equal(activation.data().status, "active");
     assert.equal(partner.data().accountStatus, "pending");
   });
 
