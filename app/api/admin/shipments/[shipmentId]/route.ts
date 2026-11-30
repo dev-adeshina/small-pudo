@@ -185,7 +185,11 @@ export async function GET(request: Request, context: RouteContext) {
             const review = parcel.measurementReview as RecordValue | undefined;
             const measured = parcel.intakeMeasurements as RecordValue | undefined;
             const quantity = Number(parcel.quantity ?? 1);
-            if (review?.status !== "closed" || !measured ||
+            const measuredBy = measured?.measuredBy as RecordValue | undefined;
+            const photoEvidenceRefs = measured?.photoEvidenceRefs;
+            if (review?.status !== "closed" || !review.lockedAt || !measured ||
+                typeof measured.measuredAt !== "string" || !measuredBy?.id ||
+                !Array.isArray(photoEvidenceRefs) || photoEvidenceRefs.length === 0 ||
                 !Number.isFinite(measured.measuredWeight) || Number(measured.measuredWeight) <= 0 ||
                 !Number.isSafeInteger(quantity) || quantity < 1) {
               throw new TypeError("Every parcel must have completed physical inspection and locked measurements before final pricing.");
