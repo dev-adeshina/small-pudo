@@ -8,6 +8,19 @@ import {
   type CapacityLimit,
 } from "./pudo-location-operations-store-core.ts";
 
+type ServiceFees = { collectionFeeNgn: number; receivingFeeNgn: number };
+function validateServiceFees(value: unknown): ServiceFees {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Both PUDO service fees are required.");
+  const row = value as Record<string, unknown>;
+  const validate = (amount: unknown, label: string) => {
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000) {
+      throw new TypeError(`${label} must be a finite NGN amount of zero or more.`);
+    }
+    return amount;
+  };
+  return { collectionFeeNgn: validate(row.collectionFeeNgn, "Collection service fee"), receivingFeeNgn: validate(row.receivingFeeNgn, "Receiving service fee") };
+}
+
 function assertPartnerUid(uid: string) {
   if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
     throw new TypeError("A valid authenticated PUDO partner identity is required.");
@@ -97,6 +110,7 @@ export function createPudoPartnerOperationsStore({
         },
         capabilities: access.capability.data()?.capabilities,
         availability: data?.availability ?? null,
+        serviceFees: data?.serviceFees ?? null,
         capacity: capacityConfigurationStale ? [] : (data?.capacity ?? []) as CapacityLimit[],
         capacityConfigurationStale,
         version: typeof data?.version === "number" ? data.version : 0,
@@ -141,7 +155,7 @@ export function createPudoPartnerOperationsStore({
         const now = serverTimestamp();
         const versionDocument = operationRef.collection("versions").doc(`v${String(version).padStart(6, "0")}`);
         const versionData = {
-          locationId, version, capabilityVersion, availability, capacity, reason,
+          locationId, version, capabilityVersion, availability, capacity, serviceFees: previous?.serviceFees ?? null, reason,
           configuredBy: partnerUid, configuredByType: "pudo_partner", configuredAt: now, schemaVersion: 1,
         };
         transaction.set(operationRef, versionData);
@@ -157,7 +171,46 @@ export function createPudoPartnerOperationsStore({
           capacityLimitCount: capacity.length,
           reason,
         });
-        return { locationId, version, availability, capacity };
+        return { locationId, version, availability, capacity, serviceFees: previous?.serviceFees ?? null };
+      });
+    },
+
+    async saveServiceFees(partnerUid: string, locationId: string, input: { serviceFees: unknown; reason: unknown }) {
+      assertPartnerUid(partnerUid);
+      assertLocationId(locationId);
+      const serviceFees = validateServiceFees(input?.serviceFees);
+      const reason = requiredReason(input?.reason);
+      const partnerRef = partners.doc(partnerUid);
+      const locationRef = locations.doc(locationId);
+      const activationRef = activations.doc(locationId);
+      const approvalRef = approvals.doc(locationId);
+      const capabilityRef = capabilities.doc(locationId);
+      const operationRef = operations.doc(locationId);
+      const auditRef = locationRef.collection("auditEvents").doc();
+      return db.runTransaction(async (transaction) => {
+        const [partner, location, activation, approval, capability, current] = await Promise.all([
+          transaction.get(partnerRef), transaction.get(locationRef), transaction.get(activationRef),
+          transaction.get(approvalRef), transaction.get(capabilityRef), transaction.get(operationRef),
+        ]);
+        assertApprovedPartner(partner.data());
+        assertOperationalLocation(location.data(), activation.data(), approval.data(), capability.data(), partnerUid);
+        const previous = current.exists ? current.data()! : {};
+        const previousFees = previous.serviceFees && typeof previous.serviceFees === "object" ? previous.serviceFees as Record<string, unknown> : {};
+        const version = Number(previousFees.version ?? 0) + 1;
+        const now = serverTimestamp();
+        const feeRecord = {
+          ...serviceFees, currency: "NGN", version, reason,
+          configuredBy: partnerUid, configuredByType: "pudo_partner", configuredAt: now, schemaVersion: 1,
+        };
+        const versionDocument = operationRef.collection("serviceFeeVersions").doc(`v${String(version).padStart(6, "0")}`);
+        transaction.set(operationRef, { ...previous, locationId, serviceFees: feeRecord });
+        transaction.create(versionDocument, { locationId, ...feeRecord });
+        transaction.create(auditRef, {
+          action: "pudo_service_fees_configured", actorType: "pudo_partner", actorUid: partnerUid,
+          locationId, timestamp: now, version, collectionFeeNgn: serviceFees.collectionFeeNgn,
+          receivingFeeNgn: serviceFees.receivingFeeNgn, reason,
+        });
+        return { locationId, serviceFees: feeRecord };
       });
     },
   };
