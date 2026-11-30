@@ -44,6 +44,19 @@ function routeProvider(configuration: Row) {
   return configuration.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
 }
 
+async function loadPudoServiceFees(db: Firestore, locationId: string, feeType: "collection" | "receiving") {
+  const snapshot = await db.collection("pudoLocationOperations").doc(locationId).get();
+  const fees = snapshot.data()?.serviceFees as Row | undefined;
+  const field = feeType === "collection" ? "collectionFeeNgn" : "receivingFeeNgn";
+  const amount = fees?.[field];
+  const version = fees?.version;
+  if (!snapshot.exists || !fees || !Number.isSafeInteger(version) || Number(version) < 1 ||
+      typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
+    throw new TypeError("PUDO " + locationId + " must configure and save its " + feeType + " service fee before transport pricing can be calculated.");
+  }
+  return { locationId, feeType, amountNgn: amount, version: Number(version), currency: "NGN" };
+}
+
 async function loadApprovedPudoForRoute(db: Firestore, locationId: string, requiredActions: string[]) {
   const [location, activation, approval, capability] = await Promise.all([
     db.collection("pudoLocations").doc(locationId).get(),
@@ -131,9 +144,11 @@ export async function POST(request: Request, context: Context) {
       }
     }
     const collectionActions = addressOrigin ? ["parcel_handover", "custody_acceptance"] : ["parcel_handover"];
-    const [collectionPudoCoordinates, destinationPudoCoordinates] = await Promise.all([
+    const [collectionPudoCoordinates, destinationPudoCoordinates, originServiceFee, destinationServiceFee] = await Promise.all([
       loadApprovedPudoForRoute(db, collectionPudoId, collectionActions),
       loadApprovedPudoForRoute(db, destinationId, ["custody_acceptance"]),
+      loadPudoServiceFees(db, collectionPudoId, "collection"),
+      loadPudoServiceFees(db, destinationId, "receiving"),
     ]);
 
     const calculateRoute = provider === "google_maps" ? computeGoogleRoadRoute : computeOpenRouteServiceRoadRoute;
@@ -247,6 +262,9 @@ export async function POST(request: Request, context: Context) {
         packageRatesPerKgPerKm: configuration.packageRatesPerKgPerKm,
         volumetricDivisorCm3PerKg: configuration.volumetricDivisorCm3PerKg,
       },
+      originCollectionFee: originServiceFee.amountNgn,
+      destinationReceivingFee: destinationServiceFee.amountNgn,
+      upliftRate: 0.10,
     });
 
     const snapshotRef = shipmentRef.collection("roadRouteSnapshots").doc();
@@ -267,6 +285,14 @@ export async function POST(request: Request, context: Context) {
         transportRoute: charge.transportRoadRoute,
         transportDistanceKm: charge.transportDistanceKm,
         parcelCharges: charge.parcelCharges,
+        centralTransportTotal: charge.centralTransportTotal,
+        originCollectionFee: charge.originCollectionFee,
+        destinationReceivingFee: charge.destinationReceivingFee,
+        pudoServiceFeeSnapshot: { origin: originServiceFee, destination: destinationServiceFee },
+        subtotal: charge.subtotal,
+        upliftRate: charge.upliftRate,
+        upliftPercent: charge.upliftPercent,
+        upliftAmount: charge.upliftAmount,
         total: charge.total,
       },
       recordedAt,
@@ -283,10 +309,10 @@ export async function POST(request: Request, context: Context) {
       currency: "NGN",
       quotationIssued: false,
       note: shipment.serviceType === "door_to_pudo"
-        ? "The customer-address collection and return legs are recorded for evidence and handled under the collection PUDO's separate service fee. The central transport charge applies only to the inter-PUDO road leg. PUDO service fees are not included in this calculation."
+        ? "The customer-address collection and return legs are recorded for evidence and covered by the origin PUDO's separately configured collection service fee. The central transport charge applies only to the inter-PUDO road leg; the destination PUDO's receiving fee is included before the 10% uplift."
         : pricingBasis === "final"
-          ? "This is an Admin final-measurement calculation preview. It does not issue a customer quotation or initialize payment."
-          : "This is an estimate based on customer-declared measurements. It is not a final charge and cannot support customer-payable quotation issuance.",
+          ? "The customer total includes central inter-PUDO transport, origin collection and destination receiving fees, with a 10% uplift on the combined subtotal. This is an Admin preview only; it does not issue a quotation or initialize payment."
+          : "This estimate uses customer-declared measurements and current partner service fees. The 10% uplift applies to the combined subtotal. It is not a final charge and cannot support customer-payable quotation issuance.",
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error
