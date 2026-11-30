@@ -17,8 +17,8 @@ function row(value: unknown): Row {
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
-function eventId(partnerUid: string, locationId: string, shipmentId: string, reference: string, key: string) {
-  return createHash("sha256").update(`pudo-parcel-identification:${partnerUid}:${locationId}:${shipmentId}:${reference}:${key}`).digest("hex");
+function eventId(partnerUid: string, locationId: string, shipmentId: string, parcelId: string, reference: string, key: string) {
+  return createHash("sha256").update(`pudo-parcel-identification:${partnerUid}:${locationId}:${shipmentId}:${parcelId}:${reference}:${key}`).digest("hex");
 }
 function safeParcel(document: { id: string; data(): Row }) {
   const parcel = document.data();
@@ -95,7 +95,9 @@ export async function POST(request: Request) {
 
     const locationId = body.locationId;
     const workerId = body.workerId;
-    const id = eventId(authorization.uid, locationId, shipmentId, reference, suppliedKey);
+    const eventIds = selectedParcelSnapshots.map(parcel =>
+      eventId(authorization.uid, locationId, shipmentId, parcel.id, reference, suppliedKey)
+    );
     const locationRef = db.collection("pudoLocations").doc(locationId);
     const partnerRef = db.collection("pudoPartnerAccounts").doc(authorization.uid);
     const activationRef = db.collection("pudoLocationActivations").doc(locationId);
@@ -103,11 +105,11 @@ export async function POST(request: Request) {
     const capabilityRef = db.collection("pudoLocationCapabilities").doc(locationId);
     const workerRef = locationRef.collection("personnel").doc(workerId);
     const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const eventRef = shipmentRef.collection("events").doc(id);
+    const eventRefs = eventIds.map(id => shipmentRef.collection("events").doc(id));
     const now = new Date().toISOString();
 
     const result = await db.runTransaction(async transaction => {
-      const [partner, location, activation, approval, capability, worker, currentShipment, existing, ...parcels] = await Promise.all([
+      const reads = await Promise.all([
         transaction.get(partnerRef),
         transaction.get(locationRef),
         transaction.get(activationRef),
@@ -115,9 +117,12 @@ export async function POST(request: Request) {
         transaction.get(capabilityRef),
         transaction.get(workerRef),
         transaction.get(shipmentRef),
-        transaction.get(eventRef),
+        ...eventRefs.map(ref => transaction.get(ref)),
         ...selectedParcelSnapshots.map(document => transaction.get(db.doc(document.ref.path))),
       ]);
+      const [partner, location, activation, approval, capability, worker, currentShipment] = reads;
+      const eventSnapshots = reads.slice(7, 7 + eventRefs.length);
+      const parcels = reads.slice(7 + eventRefs.length);
       const partnerData = row(partner.data());
       const locationData = row(location.data());
       const workerData = row(worker.data());
@@ -145,25 +150,32 @@ export async function POST(request: Request) {
           (matchedBy === "parcel" && !parcelReferenceMatches(row(parcel.data()), reference, shipmentId)))) {
         throw Object.assign(new Error("One or more parcel records changed. Search again before continuing."), { status: 409 });
       }
-      if (existing.exists) return { alreadyRecorded: true };
+      if (eventSnapshots.every(snapshot => snapshot.exists)) return { alreadyRecorded: true };
+      if (eventSnapshots.some(snapshot => snapshot.exists)) {
+        throw Object.assign(new Error("A partial parcel-identification history exists. Ask Admin to review the shipment timeline."), { status: 409 });
+      }
 
-      transaction.create(eventRef, {
-        eventId: id,
-        shipmentId,
-        eventType: "parcel_identified_at_origin_pudo",
-        actor: { type: "pudo_partner", id: authorization.uid },
-        performedByWorkerId: workerId,
-        locationId,
-        matchedBy,
-        matchedReference: reference,
-        parcelIds: selectedParcelSnapshots.map(parcel => parcel.id),
-        occurredAt: now,
-        visibility: ["pudo", "admin"],
-        summary: "Incoming parcel reference identified at the origin PUDO. No physical custody is implied.",
-        evidenceRefs: [],
-        idempotencyKey: suppliedKey,
+      selectedParcelSnapshots.forEach((parcel, index) => {
+        transaction.create(eventRefs[index], {
+          eventId: eventIds[index],
+          shipmentId,
+          parcelId: parcel.id,
+          eventType: "parcel_identified_at_origin_pudo",
+          actor: { type: "pudo_partner", id: authorization.uid },
+          performedByWorkerId: workerId,
+          performedByWorkerName: workerData.name ?? null,
+          performedByWorkerRole: workerData.role ?? null,
+          locationId,
+          matchedBy,
+          matchedReference: reference,
+          occurredAt: now,
+          visibility: ["pudo", "admin"],
+          summary: "Incoming parcel reference identified at the origin PUDO. No physical custody is implied.",
+          evidenceRefs: [],
+          idempotencyKey: suppliedKey,
+        });
       });
-      return { alreadyRecorded: false };
+      return { alreadyRecorded: false, eventIds };
     });
 
     return response({
