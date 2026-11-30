@@ -43,7 +43,7 @@ const statusLabel = (status: string) => ({
   pending_inspection: "Awaiting physical inspection",
   inspection_recorded: "Inspection recorded",
   clarification_required: "Clarification requested",
-  approved_to_activate: "Approved to proceed to activation",
+  approved_to_activate: "Approved and activated",
   not_approved: "Not approved",
 }[status] ?? status.replaceAll("_", " "));
 
