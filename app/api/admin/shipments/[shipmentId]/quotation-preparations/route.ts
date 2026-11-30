@@ -103,7 +103,7 @@ export async function POST(request: Request, context: Context) {
 
       const originEndpoint = shipment.origin as Row | undefined;
       const originId = pudoId(shipment.origin) ??
-        (shipment.serviceType === "door_to_pudo" ? id(originEndpoint?.operationalPudoLocationId) : null);
+        (shipment.serviceType === "door_to_pudo" && typeof originEndpoint?.operationalPudoLocationId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(originEndpoint.operationalPudoLocationId) ? originEndpoint.operationalPudoLocationId : null);
       const destinationId = pudoId(shipment.destination);
       if (!originId || !destinationId) throw Object.assign(new Error("Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."), { status: 409 });
       const [originPudoSnapshot, destinationPudoSnapshot, originOperationsSnapshot, destinationOperationsSnapshot] = await Promise.all([
