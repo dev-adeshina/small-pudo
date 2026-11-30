@@ -25,7 +25,7 @@ type PartnerProfile = {
   identityVerificationStatus?: "not_started" | "pending" | "verified" | "rejected";
   accountStatus: "pending" | "approved" | "suspended" | "revoked";
 };
-type Application = { locationId: string; locationName: string; status: string; createdAt?: unknown };
+type Application = { locationId: string; locationName: string; status: string; lifecycle?: string; operationalStatus?: string; createdAt?: unknown };
 
 const navigation: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner#overview", section: "WORKSPACE", icon: LayoutDashboard },
@@ -33,6 +33,7 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Parcel intake", href: "/pudo-partner#intake", section: "OPERATIONS", icon: Camera },
   { label: "Door pickup", href: "/pudo-partner#door-pickup", section: "OPERATIONS", icon: Bike },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
+  { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
 ];
@@ -304,6 +305,7 @@ export default function PudoPartnerDashboard() {
                   <div className="vl-pudo-location-copy"><strong>{item.locationName || "PUDO location"}</strong><small>Location reference: {item.locationId}</small></div>
                   <StatusBadge label={statusLabel(item.status)} tone={statusTone(item.status)} />
                   <Link className="vl-button vl-button--secondary vl-button--sm" href={`/pudo-partner/applications/${item.locationId}`}>View details</Link>
+                  {item.lifecycle === "active" && item.operationalStatus === "active" && <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/operations">Manage availability &amp; capacity</Link>}
                 </article>
               ))}
             </div>
