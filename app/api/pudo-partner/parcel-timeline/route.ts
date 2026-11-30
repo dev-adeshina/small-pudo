@@ -29,10 +29,17 @@ export async function GET(request: Request) {
   if (reference && ID.test(locationId) && reference.length <= 128) {
     try {
       const runtime = createShipmentFirestoreRuntime();
+      if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) return response({ error: "Partner identity and shipment data must use the same configured Firebase project." }, 503);
       const db = runtime.db;
       const root = db.collection("verilyftShipmentData").doc("v1");
-      const location = await db.collection("pudoLocations").doc(locationId).get();
-      if (!location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "This PUDO location is not available to your partner account." }, 403);
+      const [partner, location, approval, activation] = await Promise.all([
+        db.collection("pudoPartnerAccounts").doc(auth.uid).get(),
+        db.collection("pudoLocations").doc(locationId).get(),
+        db.collection("pudoLocationApprovals").doc(locationId).get(),
+        db.collection("pudoLocationActivations").doc(locationId).get(),
+      ]);
+      if (partner.data()?.accountStatus !== "approved" || !location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "This PUDO location is not available to your partner account." }, 403);
+      if (location.data()?.lifecycle !== "active" || approval.data()?.status !== "approved" || activation.data()?.status !== "active") return response({ error: "This PUDO location must remain Admin-approved and active." }, 409);
       let shipment: DocumentSnapshot | undefined;
       const shipmentQuery = await root.collection("shipments").where("shipmentReference", "==", reference).limit(1).get();
       let parcels: QueryDocumentSnapshot[] = [];
@@ -71,12 +78,15 @@ export async function GET(request: Request) {
   if (!ID.test(shipmentId) || !ID.test(parcelId)) return response({ error: "A shipment and parcel reference are required." }, 400);
   try {
     const runtime = createShipmentFirestoreRuntime();
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) return response({ error: "Partner identity and shipment data must use the same configured Firebase project." }, 503);
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
-    const [shipment, parcel] = await Promise.all([
+    const [partner, shipment, parcel] = await Promise.all([
+      db.collection("pudoPartnerAccounts").doc(auth.uid).get(),
       root.collection("shipments").doc(shipmentId).get(),
       root.collection("parcels").doc(parcelId).get(),
     ]);
+    if (partner.data()?.accountStatus !== "approved") return response({ error: "An approved PUDO partner account is required." }, 403);
     if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== shipmentId) return response({ error: "Parcel not found." }, 404);
     const shipmentData = row(shipment.data());
     const originId = row(shipmentData.origin).pudoLocationId;
