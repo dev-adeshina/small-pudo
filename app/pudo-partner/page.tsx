@@ -133,7 +133,7 @@ export default function PudoPartnerDashboard() {
   const awaitingReview = useMemo(() => applications.filter(item =>
     ["submitted", "pending_inspection", "inspection_recorded", "clarification_required"].includes(item.status)
   ).length, [applications]);
-  const approved = useMemo(() => applications.filter(item => item.status === "approved" || item.status === "approved_to_activate").length, [applications]);
+  const approved = useMemo(() => applications.filter(item => item.status === "approved").length, [applications]);
 
   async function completePartnerProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
