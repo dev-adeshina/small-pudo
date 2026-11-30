@@ -53,6 +53,23 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
 ];
 
+function formatActivityTimestamp(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Time unavailable";
+  let date: Date;
+  if (typeof value === "object" && value !== null) {
+    const timestamp = value as { seconds?: unknown; _seconds?: unknown; toDate?: () => Date };
+    if (typeof timestamp.toDate === "function") date = timestamp.toDate();
+    else {
+      const seconds = Number(timestamp.seconds ?? timestamp._seconds);
+      date = Number.isFinite(seconds) ? new Date(seconds * 1000) : new Date(Number.NaN);
+    }
+  } else {
+    date = new Date(value as string | number);
+  }
+  if (!Number.isFinite(date.getTime())) return "Time unavailable";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
 const statusLabel = (status: string) => ({
   submitted: "Submitted — awaiting Admin review",
   pending_inspection: "Awaiting physical inspection",
@@ -376,7 +393,7 @@ export default function PudoPartnerDashboard() {
                     <div className="vl-pudo-location-copy">
                       <strong>{event.label}</strong>
                       <small>{event.locationName} · {event.actorType.replaceAll("_", " ")}</small>
-                      <small>{event.timestamp ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(typeof event.timestamp === "object" && event.timestamp !== null && "seconds" in event.timestamp ? Number(event.timestamp.seconds) * 1000 : String(event.timestamp) as string)) : "Time unavailable"}</small>
+                      <small>{formatActivityTimestamp(event.timestamp)}</small>
                     </div>
                     {event.version !== null && <StatusBadge label={`Version ${event.version}`} tone="info" />}
                   </article>
