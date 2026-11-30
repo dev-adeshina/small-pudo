@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { evaluateIncomingPudoShipment } from "@/lib/shipment/pudo-parcel-identification.mjs";
+import { evaluateIncomingPudoShipment, parcelReferenceMatches } from "@/lib/shipment/pudo-parcel-identification.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -141,7 +141,8 @@ export async function POST(request: Request) {
       if (!currentEligibility.eligible) {
         throw Object.assign(new Error(currentEligibility.reason ?? "The shipment is no longer eligible for identification."), { status: currentEligibility.status });
       }
-      if (parcels.some(parcel => !parcel.exists || row(parcel.data()).shipmentId !== shipmentId)) {
+      if (parcels.some(parcel => !parcel.exists || row(parcel.data()).shipmentId !== shipmentId ||
+          (matchedBy === "parcel" && !parcelReferenceMatches(row(parcel.data()), reference, shipmentId)))) {
         throw Object.assign(new Error("One or more parcel records changed. Search again before continuing."), { status: 409 });
       }
       if (existing.exists) return { alreadyRecorded: true };
