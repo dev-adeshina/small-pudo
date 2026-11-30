@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { type Transaction } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
