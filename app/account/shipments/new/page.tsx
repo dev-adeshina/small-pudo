@@ -144,6 +144,7 @@ export default function NewShipmentPage() {
       return;
     }
     let active = true;
+    setError("");
     setCollectionPudosLoading(true);
     setCollectionPudos([]);
     setOriginOperationalPudoId("");
@@ -340,7 +341,7 @@ export default function NewShipmentPage() {
                     <label className="shipment-field"><span>Collection PUDO — nearest by road distance</span>
                       <select required value={originOperationalPudoId} onChange={event => setOriginOperationalPudoId(event.target.value)} disabled={collectionPudosLoading || collectionPudos.length === 0}>
                         <option value="">{collectionPudosLoading ? "Finding eligible nearby PUDOs…" : collectionPudos.length ? "Choose collection PUDO" : "No eligible collection PUDO found"}</option>
-                        {collectionPudos.map(location => <option key={location.locationId} value={location.locationId}>{location.name} — {location.city}, {location.state} · {location.roundTripRoadDistanceKm.toFixed(2)} km return</option>)}
+                        {collectionPudos.map(location => <option key={location.locationId} value={location.locationId}>{location.name} — {location.address} · {location.city}, {location.state} · {location.roundTripRoadDistanceKm.toFixed(2)} km return</option>)}
                       </select>
                     </label>
                     <p className="mt-2 text-xs text-slate-600">The selected PUDO partner's worker/driver collects the parcel from the sender's address and returns it to this same PUDO before onward transport. Distances are calculated over the road network in both directions.</p>
