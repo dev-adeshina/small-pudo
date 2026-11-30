@@ -38,3 +38,24 @@ describe("incoming PUDO parcel identification", () => {
     assert.equal(parcelReferenceMatches(parcel, "VL-123-01", "shipment-2"), false);
   });
 });
+
+
+test("incoming identification requires a distinct photo set for every parcel", () => {
+  assert.equal(validateIdentificationPhotoMap(["parcel-1", "parcel-2"], {
+    "parcel-1": ["photo-1"],
+    "parcel-2": ["photo-2", "photo-3"],
+  }).valid, true);
+  assert.equal(validateIdentificationPhotoMap(["parcel-1", "parcel-2"], {
+    "parcel-1": ["photo-1"],
+  }).valid, false);
+  assert.equal(validateIdentificationPhotoMap(["parcel-1"], {
+    "parcel-1": [],
+  }).valid, false);
+  assert.equal(validateIdentificationPhotoMap(["parcel-1"], {
+    "parcel-1": ["photo-1", "photo-1"],
+  }).valid, false);
+  assert.equal(validateIdentificationPhotoMap(["parcel-1", "parcel-2"], {
+    "parcel-1": ["photo-1"],
+    "parcel-2": ["photo-1"],
+  }).valid, false);
+});
