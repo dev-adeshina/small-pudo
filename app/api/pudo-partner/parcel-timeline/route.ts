@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import type { DocumentSnapshot, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { custodyTransition, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
@@ -32,9 +33,9 @@ export async function GET(request: Request) {
       const root = db.collection("verilyftShipmentData").doc("v1");
       const location = await db.collection("pudoLocations").doc(locationId).get();
       if (!location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "This PUDO location is not available to your partner account." }, 403);
-      let shipment: FirebaseFirestore.DocumentSnapshot | undefined;
+      let shipment: DocumentSnapshot | undefined;
       const shipmentQuery = await root.collection("shipments").where("shipmentReference", "==", reference).limit(1).get();
-      let parcels: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      let parcels: QueryDocumentSnapshot[] = [];
       if (!shipmentQuery.empty) {
         shipment = shipmentQuery.docs[0];
         const parcelQuery = await root.collection("parcels").where("shipmentId", "==", shipment.id).get();
