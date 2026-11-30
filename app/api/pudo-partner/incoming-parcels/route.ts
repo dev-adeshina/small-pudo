@@ -16,8 +16,8 @@ function row(value: unknown): Row {
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
-function eventId(partnerUid: string, locationId: string, shipmentId: string, key: string) {
-  return createHash("sha256").update(`pudo-parcel-identification:${partnerUid}:${locationId}:${shipmentId}:${key}`).digest("hex");
+function eventId(partnerUid: string, locationId: string, shipmentId: string, reference: string, key: string) {
+  return createHash("sha256").update(`pudo-parcel-identification:${partnerUid}:${locationId}:${shipmentId}:${reference}:${key}`).digest("hex");
 }
 function safeParcel(document: { id: string; data(): Row }) {
   const parcel = document.data();
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const reference = body.reference.trim();
-    let shipmentDocument: { id: string; exists: boolean; data(): Row; ref: { path: string } } | null = null;
+    let shipmentDocument: { id: string; exists: boolean; data(): Row | undefined; ref: { path: string } } | null = null;
     let selectedParcelSnapshots: Array<{ id: string; ref: { path: string }; data(): Row }> = [];
     let matchedBy: "shipment" | "parcel" = "shipment";
 
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
 
     const locationId = body.locationId;
     const workerId = body.workerId;
-    const id = eventId(authorization.uid, locationId, shipmentId, suppliedKey);
+    const id = eventId(authorization.uid, locationId, shipmentId, reference, suppliedKey);
     const locationRef = db.collection("pudoLocations").doc(locationId);
     const partnerRef = db.collection("pudoPartnerAccounts").doc(authorization.uid);
     const activationRef = db.collection("pudoLocationActivations").doc(locationId);
