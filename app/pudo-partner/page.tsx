@@ -39,16 +39,17 @@ const navigation: WorkspaceNavigationItem[] = [
 ];
 
 const statusLabel = (status: string) => ({
-  submitted: "Submitted — awaiting review",
+  submitted: "Submitted — awaiting Admin review",
   pending_inspection: "Awaiting physical inspection",
   inspection_recorded: "Inspection recorded",
   clarification_required: "Clarification requested",
+  approved: "Approved and activated",
   approved_to_activate: "Approved and activated",
   not_approved: "Not approved",
 }[status] ?? status.replaceAll("_", " "));
 
 function statusTone(status: string): "success" | "warning" | "danger" | "info" | "neutral" {
-  if (status === "approved_to_activate") return "success";
+  if (status === "approved" || status === "approved_to_activate") return "success";
   if (status === "not_approved") return "danger";
   if (status === "clarification_required") return "warning";
   if (status === "submitted" || status === "pending_inspection") return "info";
@@ -109,7 +110,7 @@ export default function PudoPartnerDashboard() {
   const awaitingReview = useMemo(() => applications.filter(item =>
     ["submitted", "pending_inspection", "inspection_recorded", "clarification_required"].includes(item.status)
   ).length, [applications]);
-  const approved = useMemo(() => applications.filter(item => item.status === "approved_to_activate").length, [applications]);
+  const approved = useMemo(() => applications.filter(item => item.status === "approved" || item.status === "approved_to_activate").length, [applications]);
 
   async function completePartnerProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
