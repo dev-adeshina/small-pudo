@@ -136,7 +136,8 @@ export async function GET(request: Request) {
     const record = evidence.data()!;
     const location = await runtime.db.collection("pudoLocations").doc(String(record.locationId)).get();
     if (!location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "Photo evidence is not available to this partner account." }, 404);
-    const url = cloudinary.utils.private_download_url(String(record.publicId), "jpg", {
+    const format = record.mimeType === "image/png" ? "png" : record.mimeType === "image/webp" ? "webp" : "jpg";
+    const url = cloudinary.utils.private_download_url(String(record.publicId), format, {
       type: "authenticated",
       expires_at: Math.floor(Date.now() / 1000) + 300,
     });
