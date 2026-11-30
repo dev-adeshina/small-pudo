@@ -161,7 +161,7 @@ export async function POST(request: Request) {
           (matchedBy === "parcel" && !parcelReferenceMatches(row(parcel.data()), reference, shipmentId)))) {
         throw Object.assign(new Error("One or more parcel records changed. Search again before continuing."), { status: 409 });
       }
-      if (eventSnapshots.every(snapshot => snapshot.exists)) return { alreadyRecorded: true };
+      if (eventSnapshots.every(snapshot => snapshot.exists)) return { alreadyRecorded: true, identifiedByWorker: { workerId, name: workerData.name ?? null, role: workerData.role ?? null } };
       if (eventSnapshots.some(snapshot => snapshot.exists)) {
         throw Object.assign(new Error("A partial parcel-identification history exists. Ask Admin to review the shipment timeline."), { status: 409 });
       }
