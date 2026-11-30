@@ -187,7 +187,7 @@ export async function GET(request: Request, context: RouteContext) {
           if (!transportRoute) throw new TypeError("The saved pricing snapshot is missing its separately identified inter-PUDO transport leg.");
           const feeSnapshot = savedPricing.pudoServiceFeeSnapshot as RecordValue | undefined;
           const currentOriginFee = validatePudoServiceFeeSnapshot(
-            originOperationsSnapshot?.data()?.serviceFees, feeSnapshot?.origin, originPudoLocationId, "collection",
+            originOperationsSnapshot?.data()?.serviceFees, feeSnapshot?.origin, originPudoLocationId, "collection", String(originPudoSnapshot?.data()?.partnerUid ?? ""),
           );
           const currentDestinationFee = validatePudoServiceFeeSnapshot(
             destinationOperationsSnapshot?.data()?.serviceFees, feeSnapshot?.destination, destinationPudoLocationId!, "receiving",
