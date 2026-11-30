@@ -92,11 +92,15 @@ export async function POST(request: Request) {
     });
     const evidenceRef = root.collection("parcelEvidence").doc(evidenceId);
     await db.runTransaction(async tx => {
-      const [currentPartner, currentLocation, currentWorker, currentShipment, currentParcel] = await Promise.all([
-        tx.get(db.collection("pudoPartnerAccounts").doc(auth.uid)), tx.get(locationRef), tx.get(workerRef), tx.get(shipmentRef), tx.get(parcelRef),
+      const [currentPartner, currentLocation, currentApproval, currentActivation, currentWorker, currentShipment, currentParcel] = await Promise.all([
+        tx.get(db.collection("pudoPartnerAccounts").doc(auth.uid)), tx.get(locationRef),
+        tx.get(db.collection("pudoLocationApprovals").doc(locationId)),
+        tx.get(db.collection("pudoLocationActivations").doc(locationId)),
+        tx.get(workerRef), tx.get(shipmentRef), tx.get(parcelRef),
       ]);
       if (currentPartner.data()?.accountStatus !== "approved" || currentLocation.data()?.partnerUid !== auth.uid ||
-          currentLocation.data()?.lifecycle !== "active" || currentWorker.data()?.partnerUid !== auth.uid ||
+          currentLocation.data()?.lifecycle !== "active" || currentApproval.data()?.status !== "approved" ||
+          currentActivation.data()?.status !== "active" || currentWorker.data()?.partnerUid !== auth.uid ||
           currentWorker.data()?.status !== "active" || !currentShipment.exists ||
           !currentParcel.exists || currentParcel.data()?.shipmentId !== shipmentId) {
         throw new Error("PUDO access changed while the photograph was uploading. Please retry.");
