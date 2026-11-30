@@ -194,8 +194,12 @@ export async function POST(request: Request, context: Context) {
       if (pricingBasis === "final") {
         const measured = parcel.intakeMeasurements as Row | undefined;
         const measurementReview = parcel.measurementReview as Row | undefined;
-        if (measurementReview?.status !== "closed" || !measured) {
-          throw new TypeError("Final transport pricing requires completed physical inspection and locked measurements for every parcel.");
+        const measuredBy = measured?.measuredBy as Row | undefined;
+        const photoEvidenceRefs = measured?.photoEvidenceRefs;
+        if (measurementReview?.status !== "closed" || !measurementReview.lockedAt || !measured ||
+            typeof measured.measuredAt !== "string" || !measuredBy?.id ||
+            !Array.isArray(photoEvidenceRefs) || photoEvidenceRefs.length === 0) {
+          throw new TypeError("Final transport pricing requires locked physical inspection measurements, worker attribution, timestamp and parcel photo evidence for every parcel.");
         }
         return {
           parcelId: document.id,
