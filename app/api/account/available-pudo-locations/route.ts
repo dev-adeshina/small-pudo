@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 
-import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { adminAuth } from "@/lib/firebase-admin";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 
