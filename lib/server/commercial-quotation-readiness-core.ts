@@ -1,4 +1,4 @@
-import type { Firestore, Transaction } from "firebase-admin/firestore";
+import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
 import { resolveCurrentAvailability } from "@/lib/server/pudo-location-operations-store-core";
 
 export type CommercialServiceCode = "standard" | "express" | "scheduled";
@@ -33,7 +33,7 @@ function configuredLimit(value: unknown, capabilityId: string): CapacityLimit | 
   };
 }
 
-async function read(ref: FirebaseFirestore.DocumentReference, transaction?: Transaction) {
+async function read(ref: DocumentReference, transaction?: Transaction) {
   return transaction ? transaction.get(ref) : ref.get();
 }
 
