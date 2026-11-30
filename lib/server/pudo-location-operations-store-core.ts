@@ -11,19 +11,19 @@ const CAPABILITIES = [
   "parcel_release",
 ] as const;
 type Capability = typeof CAPABILITIES[number];
-type AvailabilityStatus = "available" | "unavailable";
-type CapacityBasis = "at_a_time" | "per_hour" | "per_day";
-type Interval = { start: string; end: string };
-type WeeklyDay = { dayOfWeek: number; intervals: Interval[] };
-type AvailabilityException = { date: string; status: "closed" | "hours"; intervals: Interval[] };
-type Availability = {
+export type AvailabilityStatus = "available" | "unavailable";
+export type CapacityBasis = "at_a_time" | "per_hour" | "per_day";
+export type Interval = { start: string; end: string };
+export type WeeklyDay = { dayOfWeek: number; intervals: Interval[] };
+export type AvailabilityException = { date: string; status: "closed" | "hours"; intervals: Interval[] };
+export type Availability = {
   timezone: string;
   status: AvailabilityStatus;
   statusReason: string;
   weeklySchedule: WeeklyDay[];
   exceptions: AvailabilityException[];
 };
-type CapacityLimit = { capabilityId: Capability; maximum: number; unit: string; basis: CapacityBasis };
+export type CapacityLimit = { capabilityId: Capability; maximum: number; unit: string; basis: CapacityBasis };
 
 interface Dependencies { db: Firestore; serverTimestamp: () => FieldValue }
 
@@ -32,12 +32,12 @@ function assertActor(uid: string) {
     throw new TypeError("A valid authenticated staff identity is required.");
   }
 }
-function assertLocationId(id: string) {
+export function assertLocationId(id: string) {
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
     throw new TypeError("A valid PUDO location ID is required.");
   }
 }
-function requiredReason(value: unknown): string {
+export function requiredReason(value: unknown): string {
   if (typeof value !== "string" || !value.trim() || value.length > 1000) {
     throw new TypeError("A reason for the operational configuration change is required (maximum 1000 characters).");
   }
@@ -70,7 +70,7 @@ function validateIntervals(value: unknown, label: string): Interval[] {
   }
   return intervals;
 }
-function validateAvailability(value: unknown): Availability {
+export function validateAvailability(value: unknown): Availability {
   if (!isRecord(value)) throw new TypeError("A valid availability schedule is required.");
   const timezone = value.timezone;
   if (typeof timezone !== "string" || !timezone.trim() || timezone.length > 80) {
@@ -141,7 +141,7 @@ function validateAvailability(value: unknown): Availability {
     exceptions,
   };
 }
-function validateCapacity(value: unknown, capabilities: unknown): CapacityLimit[] {
+export function validateCapacity(value: unknown, capabilities: unknown): CapacityLimit[] {
   if (!Array.isArray(value) || value.length > CAPABILITIES.length) {
     throw new TypeError("Capacity limits must be a list of supported PUDO activities.");
   }
