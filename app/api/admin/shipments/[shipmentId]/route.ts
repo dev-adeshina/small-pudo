@@ -204,8 +204,11 @@ export async function GET(request: Request, context: RouteContext) {
               measurementBasis: "measured",
             };
           });
+          const transportRoute = savedPricing.transportRoute as RecordValue | undefined;
+          if (!transportRoute) throw new TypeError("The saved pricing snapshot is missing its separately identified inter-PUDO transport leg.");
           const charge = calculateAddressTransportCharge({
             roadRoute: route,
+            transportRoadRoute: transportRoute,
             parcels,
             pricingBasis: "final",
             configuration: {
@@ -218,6 +221,8 @@ export async function GET(request: Request, context: RouteContext) {
           const pricingMatches = savedPricing.baseRatePerKm === charge.baseRatePerKm &&
             savedPricing.volumetricDivisorCm3PerKg === charge.volumetricDivisorCm3PerKg &&
             savedPricing.total === charge.total &&
+            savedPricing.transportDistanceKm === charge.transportDistanceKm &&
+            JSON.stringify(savedPricing.transportRoute) === JSON.stringify(charge.transportRoadRoute) &&
             JSON.stringify(savedPricing.packageRatesPerKgPerKm) === JSON.stringify(configuration.packageRatesPerKgPerKm) &&
             JSON.stringify(savedPricing.parcelCharges) === JSON.stringify(charge.parcelCharges);
           if (!pricingMatches) {
@@ -232,7 +237,8 @@ export async function GET(request: Request, context: RouteContext) {
               pricingBasis: "final",
               routeSnapshotId: latestRouteDoc.id,
               routeProvider: route.provider,
-              routeDistanceKm: charge.roadDistanceKm,
+              routeDistanceKm: charge.transportDistanceKm,
+              fullOperationalRouteDistanceKm: charge.roadDistanceKm,
               pricingProfileId: configuration.profileId,
               pricingProfileName: configuration.profileName,
               pricingConfigurationVersionId: configuration.versionId,
