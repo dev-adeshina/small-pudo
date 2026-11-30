@@ -15,8 +15,8 @@ type Location = { locationId: string; locationName: string; lifecycle?: string; 
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
 type Parcel = { parcelId: string; parcelReference: string; packageType: string; description: string; declaredWeight?: number | null; dimensions?: unknown };
 type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; parcels: Parcel[] };
-type Event = { eventId: string; eventType: string; occurredAt: string; performedByWorkerName?: string; performedByWorkerRole?: string; measurements?: Record<string, unknown>; condition?: string; packagingCondition?: string; inspectionResult?: string; intakeOutcome?: string; reason?: string; photoEvidenceIds?: string[]; assignment?: { driverName?: string }; receivedByWorkerId?: string; receiverAcknowledged?: boolean };
-type ActivityType = "inspection_recorded" | "intake_accepted" | "intake_refused" | "intake_held" | "driver_assigned" | "custody_transferred_to_driver" | "destination_received";
+type Event = { eventId: string; eventType: string; occurredAt: string; performedByWorkerName?: string; performedByWorkerRole?: string; measurements?: Record<string, unknown>; condition?: string; packagingCondition?: string; inspectionResult?: string; intakeOutcome?: string; reason?: string; photoEvidenceIds?: string[]; assignment?: { driverName?: string; assignedWorkerName?: string }; receivedByWorkerId?: string; receiverAcknowledged?: boolean };
+type ActivityType = "worker_assigned" | "inspection_recorded" | "intake_accepted" | "intake_refused" | "intake_held" | "driver_assigned" | "custody_transferred_to_driver" | "destination_received";
 
 const nav: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner", section: "WORKSPACE", icon: LayoutDashboard },
@@ -28,6 +28,7 @@ const nav: WorkspaceNavigationItem[] = [
 
 const physicalActivities = new Set<ActivityType>(["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "custody_transferred_to_driver", "destination_received"]);
 const labels: Record<ActivityType, string> = {
+  worker_assigned: "Worker assigned to parcel",
   inspection_recorded: "Physical inspection",
   intake_accepted: "Intake accepted",
   intake_refused: "Intake refused",
@@ -194,7 +195,7 @@ export default function ParcelOperationsPage() {
   const selectedParcel = lookup?.parcels.find(item => item.parcelId === parcelId);
   const options: ActivityType[] = lookup?.endpoint === "destination"
     ? ["destination_received"]
-    : ["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
+    : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
 
   return (
     <WorkspaceShell title="PUDO Partner" subtitle="Parcel handling and custody timeline" navigation={nav}>
@@ -273,6 +274,7 @@ export default function ParcelOperationsPage() {
             {item.measurements && <p className="mt-1 text-sm">Weight {String(item.measurements.weight)} {String(item.measurements.weightUnit)} · {String(item.measurements.length)} × {String(item.measurements.width)} × {String(item.measurements.height)} {String(item.measurements.dimensionUnit)} · {item.condition} · {item.packagingCondition}</p>}
             {item.inspectionResult && <p className="text-sm">Inspection: {item.inspectionResult}</p>}
             {item.intakeOutcome && <p className="text-sm">Outcome: {item.intakeOutcome} — {item.reason}</p>}
+            {item.assignment?.assignedWorkerName && <p className="text-sm">Assigned worker: {item.assignment.assignedWorkerName}</p>}
             {item.assignment?.driverName && <p className="text-sm">Assigned driver: {item.assignment.driverName}</p>}
             {item.photoEvidenceIds?.length ? <div className="mt-1 flex flex-wrap gap-2 text-xs">{item.photoEvidenceIds.map((id, index) => <button key={id} type="button" className="underline" onClick={() => void viewEvidence(id)}>View parcel photo {index + 1}</button>)}</div> : null}
             {item.receiverAcknowledged && <p className="text-xs text-slate-500">Receiving person acknowledged the transfer.</p>}
