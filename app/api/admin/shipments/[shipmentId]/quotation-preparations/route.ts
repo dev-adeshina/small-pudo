@@ -122,7 +122,7 @@ export async function POST(request: Request, context: Context) {
       const pricing = routeRecord.pricing as Row | undefined;
       const transportRoute = pricing?.transportRoute as Row | undefined;
       const expectedOriginRouteRef = shipment.serviceType === "door_to_pudo"
-        ? route?.originEndpointRef
+        ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(originEndpoint?.addressId ?? "")
         : "pudoLocations/" + originId;
       if (!route || route.method !== "road_network" || !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
           route.originEndpointRef !== expectedOriginRouteRef ||
