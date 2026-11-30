@@ -23,7 +23,51 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const shipmentId = url.searchParams.get("shipmentId") ?? "";
   const parcelId = url.searchParams.get("parcelId") ?? "";
-  if (!ID.test(shipmentId) || !ID.test(parcelId)) return response({ error: "A valid shipment and parcel are required." }, 400);
+  const reference = url.searchParams.get("reference")?.trim() ?? "";
+  const locationId = url.searchParams.get("locationId") ?? "";
+  if (reference && ID.test(locationId) && reference.length <= 128) {
+    try {
+      const runtime = createShipmentFirestoreRuntime();
+      const db = runtime.db;
+      const root = db.collection("verilyftShipmentData").doc("v1");
+      const location = await db.collection("pudoLocations").doc(locationId).get();
+      if (!location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "This PUDO location is not available to your partner account." }, 403);
+      let shipment: FirebaseFirestore.DocumentSnapshot | undefined;
+      const shipmentQuery = await root.collection("shipments").where("shipmentReference", "==", reference).limit(1).get();
+      let parcels: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      if (!shipmentQuery.empty) {
+        shipment = shipmentQuery.docs[0];
+        const parcelQuery = await root.collection("parcels").where("shipmentId", "==", shipment.id).get();
+        parcels = parcelQuery.docs;
+      } else {
+        const parcelQuery = await root.collection("parcels").where("parcelReference", "==", reference).limit(2).get();
+        if (parcelQuery.empty) return response({ error: "No matching shipment or parcel reference was found." }, 404);
+        if (parcelQuery.size !== 1) return response({ error: "The parcel reference is ambiguous. Use the shipment reference." }, 409);
+        parcels = [parcelQuery.docs[0]];
+        shipment = await root.collection("shipments").doc(String(parcels[0].data().shipmentId ?? "")).get();
+      }
+      if (!shipment?.exists) return response({ error: "The shipment for this reference was not found." }, 404);
+      const data = shipment.data() ?? {};
+      const endpoint = locationId === (data.origin as Record<string, unknown> | undefined)?.pudoLocationId
+        ? "origin"
+        : locationId === (data.destination as Record<string, unknown> | undefined)?.pudoLocationId ? "destination" : null;
+      if (!endpoint) return response({ error: "This PUDO is not an endpoint on the selected shipment." }, 403);
+      if (data.status !== "Confirmed" || data.paymentStatus !== "successful" || !data.bookingConfirmedAt) {
+        return response({ error: "Only confirmed, successfully paid shipments can be processed." }, 409);
+      }
+      return response({
+        shipmentId: shipment.id, shipmentReference: data.shipmentReference ?? shipment.id,
+        serviceType: data.serviceType ?? null, endpoint,
+        parcels: parcels.map(doc => ({ parcelId: doc.id, parcelReference: doc.data().parcelReference ?? doc.id,
+          packageType: doc.data().packageType ?? "other", description: doc.data().description ?? "",
+          declaredWeight: doc.data().declaredWeight ?? null, dimensions: doc.data().dimensions ?? null })),
+      });
+    } catch (error) {
+      console.error("Parcel reference lookup failed:", error);
+      return response({ error: "Unable to find the parcel reference." }, 503);
+    }
+  }
+  if (!ID.test(shipmentId) || !ID.test(parcelId)) return response({ error: "A shipment and parcel reference are required." }, 400);
   try {
     const runtime = createShipmentFirestoreRuntime();
     const db = runtime.db;
