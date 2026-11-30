@@ -4,11 +4,12 @@ import { randomUUID } from "node:crypto";
 import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { resolveConfirmedCustomerAddressGeo } from "@/lib/server/customer-address-location";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ADDRESS_FIELDS = ["label", "fullName", "phone", "email", "country", "state", "city", "addressDescription"] as const;
+const ADDRESS_FIELDS = ["label", "fullName", "phone", "email", "country", "state", "city", "addressDescription", "geocodeCandidateId"] as const;
 
 function parseAddress(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Enter a valid saved address.");
@@ -24,7 +25,7 @@ function parseAddress(value: unknown) {
       if (required) throw new TypeError(`${field} is required.`);
       continue;
     }
-    if (typeof raw !== "string" || raw.trim().length > (field === "addressDescription" ? 500 : field === "email" ? 254 : 160)) {
+    if (typeof raw !== "string" || raw.trim().length > (field === "addressDescription" ? 500 : field === "email" ? 254 : 300)) {
       throw new TypeError(`${field} is invalid.`);
     }
     result[field] = raw.trim();
@@ -67,17 +68,21 @@ export async function POST(request: Request) {
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "A valid address is required." }, { status: 400 }); }
   try {
-    const address = parseAddress(body);
+    const parsed = parseAddress(body);
+    const { geocodeCandidateId, ...address } = parsed;
+    const geo = await resolveConfirmedCustomerAddressGeo(address, geocodeCandidateId, customer.uid);
     const runtime = createShipmentFirestoreRuntime();
     const userRef = runtime.db.collection("users").doc(customer.uid);
     const addressRef = userRef.collection("shipmentAddressBook").doc(`address_${randomUUID()}`);
     const user = await userRef.get();
     if (!user.exists) return NextResponse.json({ error: "The customer account could not be found." }, { status: 404 });
     const now = new Date().toISOString();
-    await addressRef.create({ ...address, createdAt: now, updatedAt: now });
-    return NextResponse.json({ success: true, address: { ...address, addressId: addressRef.id, createdAt: now, updatedAt: now } }, { status: 201 });
+    await addressRef.create({ ...address, geo, createdAt: now, updatedAt: now });
+    return NextResponse.json({ success: true, address: { ...address, geo, addressId: addressRef.id, createdAt: now, updatedAt: now } }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to save this address.";
-    return NextResponse.json({ error: message }, { status: error instanceof TypeError ? 400 : 500 });
+    const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code?: unknown }).code) : "";
+    const status = error instanceof TypeError ? 400 : code === "OPENROUTESERVICE_NOT_CONFIGURED" ? 503 : code === "OPENROUTESERVICE_RATE_LIMITED" ? 503 : 502;
+    return NextResponse.json({ error: message }, { status });
   }
 }
