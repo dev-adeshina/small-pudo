@@ -96,7 +96,7 @@ test("personnel registration accepts a valid role only for an activated owned lo
 test("personnel registration rejects arbitrary role values", async () => {
   const { store } = makeStore();
   await assert.rejects(
-    store.create(partnerUid, locationId, { name: "Test Worker", role: "super_admin" }),
+    store.create(partnerUid, locationId, { name: "Test Worker", phone: "+234 801 234 5678", role: "super_admin" }),
     /Select a valid PUDO operational role/,
   );
 });
