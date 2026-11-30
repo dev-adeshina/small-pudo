@@ -117,6 +117,14 @@ export async function POST(request: Request) {
   }
   const validation = validateParcelActivity(body);
   if (!validation.valid) return response({ error: validation.reason }, 400);
+  if (Array.isArray(body.photoEvidenceIds) && (body.photoEvidenceIds.length > 8 ||
+      body.photoEvidenceIds.some(id => typeof id !== "string" || !ID.test(id)))) {
+    return response({ error: "Attach between one and eight valid parcel photographs per physical activity." }, 400);
+  }
+  if (["driver_assigned", "custody_transferred_to_driver"].includes(String(body.activityType)) &&
+      (typeof body.driverWorkerId !== "string" || !ID.test(body.driverWorkerId))) {
+    return response({ error: "Select a valid registered driver." }, 400);
+  }
   for (const field of ["shipmentId", "parcelId", "locationId", "workerId"]) {
     if (!ID.test(String(body[field]))) return response({ error: `A valid ${field} is required.` }, 400);
   }
@@ -177,7 +185,7 @@ export async function POST(request: Request) {
         throw httpError("Only confirmed and paid shipments can enter the parcel-handling workflow.", 409);
       }
       const activityType = String(body.activityType);
-      if (["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
+      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
         throw httpError("This activity must be recorded at the origin PUDO.", 403);
       }
       if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
@@ -247,10 +255,14 @@ export async function POST(request: Request) {
         custodyStatus = custodyTransition(activityType, custodyStatus);
         tx.update(parcelRef, { custodyStatus, currentCustodianType: "driver", currentCustodianLocationId: locationId, currentCustodianWorkerId: driverWorkerId, custodyTransferredAt: now });
         event.receivedByWorkerId = driverWorkerId;
+        event.receivedByWorkerName = driver?.data()?.name ?? null;
+        event.receivedByWorkerRole = driver?.data()?.role ?? null;
         event.receiverAcknowledged = true;
       } else if (activityType === "destination_received") {
         custodyStatus = custodyTransition(activityType, custodyStatus);
         tx.update(parcelRef, { custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, destinationReceivedAt: now });
+        event.receivedFromWorkerId = parcelData.currentCustodianWorkerId ?? null;
+        event.receivedFromLocationId = parcelData.currentCustodianLocationId ?? null;
         event.receiverAcknowledged = true;
       }
       tx.create(eventRef, event);
