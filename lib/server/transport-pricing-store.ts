@@ -55,7 +55,7 @@ export function createTransportPricingStore(db: Firestore) {
     if (!snapshot.exists) throw new Error("The active transport pricing profile no longer exists.");
     const data = snapshot.data() ?? {};
     const configuration = publicConfiguration(data, { profileId, profileName: String(data.name ?? "Unnamed profile") });
-    if (!configuration) throw new Error("The active transport pricing profile has no published version.");
+    if (!configuration) return null;
     return configuration;
   }
 
