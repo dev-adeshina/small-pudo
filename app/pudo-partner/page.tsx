@@ -133,7 +133,6 @@ export default function PudoPartnerDashboard() {
   const awaitingReview = useMemo(() => applications.filter(item =>
     ["submitted", "pending_inspection", "inspection_recorded", "clarification_required"].includes(item.status)
   ).length, [applications]);
-  const approved = useMemo(() => applications.filter(item => item.status === "approved").length, [applications]);
 
   async function completePartnerProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -313,7 +312,7 @@ export default function PudoPartnerDashboard() {
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Account status</span><strong>{profile.accountStatus.replace(/_/g, " ")}</strong><span className="vl-pudo-metric__hint">Admin approval controls PUDO onboarding eligibility</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Registered locations</span><strong>{applications.length}</strong><span className="vl-pudo-metric__hint">Location applications on this account</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">In review</span><strong>{awaitingReview}</strong><span className="vl-pudo-metric__hint">Awaiting Admin review or follow-up</span></article>
-          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Approved locations</span><strong>{approved}</strong><span className="vl-pudo-metric__hint">Approved and activated by VeriLyft Admin</span></article>
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Temporarily unavailable</span><strong>{dashboard?.summary.temporarilyUnavailable ?? "—"}</strong><span className="vl-pudo-metric__hint">Stations temporarily closed by partner configuration</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Active locations</span><strong>{dashboard?.summary.activeLocations ?? "—"}</strong><span className="vl-pudo-metric__hint">Approved and activated stations</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Open now</span><strong>{dashboard?.summary.openNow ?? "—"}</strong><span className="vl-pudo-metric__hint">Based on each station's configured local schedule</span></article>
           <article className="vl-pudo-metric vl-pudo-metric--quiet"><span className="vl-pudo-metric__label">Capacity needs attention</span><strong>{dashboard?.summary.capacityNeedsAttention ?? "—"}</strong><span className="vl-pudo-metric__hint">Stale after a capability change</span></article>
