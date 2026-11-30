@@ -276,8 +276,8 @@ export async function POST(request: Request, context: Context) {
         },
         money: {
           ...payableMoney,
-          conversionStatus: "ready_for_quote_issuance",
-          calculationBasis: "final_transport_total_rounded_once",
+          conversionStatus: charge.pricingBasis === "final" ? "ready_for_quote_issuance" : "final_measurements_required",
+          calculationBasis: charge.pricingBasis === "final" ? "final_customer_total_rounded_once" : "estimate_not_payable",
         },
         blockers: [
           "This is a non-payable quotation preparation record, not a customer quote.",
