@@ -133,12 +133,14 @@ export default function NewShipmentPage() {
 
   useEffect(() => {
     if (!user || serviceType !== "door_to_pudo" || !senderAddressId) {
+      setCollectionPudosLoading(false);
       setCollectionPudos([]);
       setOriginOperationalPudoId("");
       return;
     }
     const address = addresses.find((item) => item.addressId === senderAddressId);
     if (!address?.geo) {
+      setCollectionPudosLoading(false);
       setCollectionPudos([]);
       setOriginOperationalPudoId("");
       return;
