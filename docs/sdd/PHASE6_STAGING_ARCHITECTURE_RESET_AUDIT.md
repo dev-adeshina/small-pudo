@@ -47,9 +47,9 @@ The partner store authenticates the PUDO Partner, checks Admin approval, verifie
 
 The legacy `/staff/pudo-operations` UI and API provide a second route for changing the same operating configuration through Staff permission grants. That duplicate authority must not be carried into staging. Partner-owned configuration remains partner self-service; any Admin operational view must be explicitly Admin-authorized and must not create a second configuration authority.
 
-### 2.3 Network connections are incorrectly exposed as Staff operations
+### 2.3 Pairwise network connections are not part of the approved staging operating model
 
-The existing network connection UI/API use `/staff` and `/api/staff`, call `authorizeStaffWorkspace`, and then rely on Staff action grants in the store. Network connection governance belongs in the Admin workspace and must use Admin authentication/authorization. It must not depend on a Staff account, invitation, activation, role, permission grant, or delegation.
+The earlier design treated each origin/destination PUDO pair as a separately proposed and approved network connection. That is not required for the confirmed staging operation. Customers select an approved, available origin PUDO and an approved, available destination PUDO independently; the assigned driver performs collection and transportation. Eligibility evaluates each endpoint's approval, activation, required capability, current availability and configured capacity directly. No Admin-created pairwise connection or connection record is required.
 
 ### 2.4 The legacy Staff workspace is still present in the staging branch
 
@@ -96,7 +96,7 @@ The baseline has these 17 pages:
 
 Disposition:
 - PUDO location approval/administration must use the existing Admin PUDO location workflow, not Staff verification or activation.
-- PUDO network connection governance must move to an Admin-authenticated Admin route/API.
+- Remove pairwise PUDO network-connection governance entirely; do not recreate it under Admin authorization.
 - Partner availability/capacity configuration remains on the Partner portal. Remove the duplicate Staff write surface. If Admin needs oversight, implement a read-only Admin view under Admin authorization.
 - The old Staff PUDO verification/inspection queue must not be an approval authority in the new staging workflow. Preserve any legitimate historical evidence as historical data; do not use legacy verification records as a new eligibility gate.
 - The old Staff directory may be replaced by an Admin directory only where an actual Admin operational need exists.
@@ -180,7 +180,7 @@ Admin authority must be enforced with the existing Admin authorization contract 
 ## 5. Required remediation sequence
 
 1. Complete the dependency trace for all 17 Staff pages, 25 Staff API routes, four Admin Staff-management routes, Staff UI components, server helpers, Firestore rules, tests, scripts and active documentation.
-2. Move PUDO network connection governance into the Admin workspace and Admin API; replace the Staff permission checks with Admin authorization.
+2. Remove pairwise PUDO network-connection UI, APIs, stores and connection-based eligibility. Evaluate the two selected endpoints independently from current approved location and partner operations records.
 3. Remove the duplicate Staff availability/capacity write interface. Keep the Partner portal as the single configuration authority; add Admin read-only oversight only if needed.
 4. Consolidate PUDO location approval/activation/capability management under the Admin workflow from PR #187. Retire the old Staff verification/activation routes from new staging operations.
 5. Decide disposition for the remaining legacy commercial/Staff surfaces: remove from staging or redesign under Admin only against confirmed current business decisions. Do not import old pricing, quotation or cost authority by default.
@@ -223,11 +223,12 @@ Completed on the reset branch:
 - Removed all four Admin Staff-account management page/API files. Admin no longer provisions, invites, activates, or delegates Staff identities in staging.
 - Removed the legacy Staff workspace layout, sign-in and activation UI, Staff action dialog, Staff workspace authentication, Staff management services, Staff permission-grant service, and Staff permission-administrator provisioning script.
 - Removed Staff-authorized PUDO candidate, verification, activation, capability, directory, and duplicate Operations pages/APIs and their now-unused stores. The Admin PUDO approval/activation workflow remains the authority; partner self-service remains the sole availability/capacity write authority.
-- Moved PUDO network governance to `/admin/pudo-network-connections` and `/api/admin/pudo-network-connections`, protected by `authorizeAdminRequest`. Network connection domain logic no longer imports or checks Staff permission grants.
-- Added the Admin network page to Admin navigation.
+- Removed the pairwise PUDO network-connection page, Admin/API endpoints, store and connection-based eligibility logic. No connection collection is read or written by active staging code.
+- Reworked shipment PUDO eligibility to check each selected endpoint's Admin approval, activation, partner-account approval, required physical action capability, current local opening schedule, configured action capacity and capability-version consistency.
+- Added regression coverage proving PUDO-to-PUDO eligibility does not depend on a network-connection record.
 - Kept `/pudo-partner/operations` and its partner-authorized, owner-scoped API intact.
 - Kept the shared availability resolver/validation utilities without the former Staff Operations store.
-- Removed the retired pre-canonical DEC-047 readiness service from the staging shipment service factory. Canonical shipment/quote and Admin transport-pricing workflows remain the staging path.
+- Removed the retired pre-canonical DEC-047 evidence/decision dependency from the active PUDO-to-PUDO eligibility evaluator. Canonical shipment preflight now reads current Partner-managed availability/capacity configuration directly. Address endpoints remain blocked pending authoritative address mapping.
 - Marked superseded Phase 6 Operations/Staff documents and the historical Staff management/permission documents as non-authoritative.
 - Added `tests/staging-actor-architecture.test.mjs` to reject Staff routes, Staff authorization imports, Staff permission collections, and incorrect PUDO API actor boundaries.
 
@@ -235,7 +236,24 @@ Not yet complete:
 - Run the full dependency/build/test audit on the exact reset branch head and repair any dangling imports or obsolete test references.
 - Inspect Firestore rules for legacy Staff permission paths. No rules have been changed or deployed; any rules change will be handled separately under the existing approval boundary.
 - Review all remaining historical references and ensure they are explicitly archival rather than active staging guidance.
-- Verify Admin network browser flow and partner operations browser flow after the route migration.
+- Verify Admin PUDO location and partner governance, Partner operations and Admin shipment eligibility in the optimized browser build.
 - Confirm all Phase 6 M6.1–M6.6 dependencies conform to Admin, Partner, Worker and Customer boundaries before resuming feature work.
 
 The reset is not considered complete until these remaining checks pass. No PR has been merged and no Firebase resource, Firestore data, rules, credential or deployment has been changed.
+
+
+## 9. Owner-confirmed availability-led shipment model — 30 November 2026
+
+The owner confirmed the governing staging flow:
+
+**Approved PUDO locations → Availability and capacity → Shipment booking → Driver dispatch → Physical custody and delivery.**
+
+Consequences for implementation:
+- Origin and destination PUDOs are selected independently from eligible locations. They do not need a preconfigured relationship or connection record.
+- A driver collects from the selected origin and transports to the selected destination.
+- M6.2 shipment preflight checks each endpoint directly against current Admin approval, activation, partner-account approval, required capability, partner-managed opening schedule and action-specific configured capacity.
+- Configured capacity is not live remaining capacity and is not reserved by eligibility or booking. Actual consumption must follow physical parcel intake/custody events in M6.5/M6.6.
+- Dispatch assignment, booking, and route planning are not physical custody. Custody begins only when an attributable physical acceptance event is recorded.
+- Historical connection records, if any, remain untouched. No Firestore rules, Firebase resources, data or deployments are changed by this code correction.
+
+The earlier Section 3.1/5/8 baseline inventory and remediation history should be read as audit chronology. Any prior statement that network connections should be migrated to Admin is superseded by this owner-confirmed model.
