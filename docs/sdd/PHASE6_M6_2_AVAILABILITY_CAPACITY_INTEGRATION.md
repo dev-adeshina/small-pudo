@@ -56,3 +56,10 @@ Focused coverage now includes:
 - Architecture regression checks for absence of connection routes/stores.
 
 The original M6.2 branch's 10 focused tests, lint and build passed before the architecture reset; those results do not validate this corrected implementation. Fresh owner-run tests, lint, production build and browser acceptance are still required on the latest reset branch.
+
+
+## Eligibility evaluation identity
+
+The current PUDO evaluator returns a deterministic SHA-256 fingerprint of the exact evaluated endpoint state, including each endpoint's required capability, capability version, current availability result and configured action capacity. It records an evaluator identity and evaluation timestamp, with a five-minute evaluation validity window. The quote-preparation and quote-issuance paths compare the same fingerprint and re-evaluate the live endpoint state inside the issuance transaction. This is an operational evaluation, not a separate human approval or an independently approved DEC-047 decision.
+
+The direct Node test imports the evaluator's availability helper by a relative module path so it can execute without Next.js path-alias resolution.
