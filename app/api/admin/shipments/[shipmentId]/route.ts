@@ -190,7 +190,7 @@ export async function GET(request: Request, context: RouteContext) {
             originOperationsSnapshot?.data()?.serviceFees, feeSnapshot?.origin, originPudoLocationId, "collection", String(originPudoSnapshot?.data()?.partnerUid ?? ""),
           );
           const currentDestinationFee = validatePudoServiceFeeSnapshot(
-            destinationOperationsSnapshot?.data()?.serviceFees, feeSnapshot?.destination, destinationPudoLocationId!, "receiving",
+            destinationOperationsSnapshot?.data()?.serviceFees, feeSnapshot?.destination, destinationPudoLocationId!, "receiving", String(destinationPudoSnapshot?.data()?.partnerUid ?? ""),
           );
           const charge = calculateSavedAddressRouteCharge({
             route,
