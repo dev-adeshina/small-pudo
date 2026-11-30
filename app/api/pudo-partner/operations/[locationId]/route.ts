@@ -57,3 +57,27 @@ export async function PUT(request: Request, context: RouteContext) {
     return failure(error, "Unable to save PUDO availability and capacity.");
   }
 }
+
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const auth = await authorizePudoPartner(request);
+  if (!auth.ok) return response({ error: auth.error }, auth.status);
+  let input: { serviceFees?: unknown; reason?: unknown };
+  try {
+    input = await request.json() as typeof input;
+  } catch {
+    return response({ error: "A valid JSON body is required." }, 400);
+  }
+  if (Object.keys(input).some(key => key !== "serviceFees" && key !== "reason")) {
+    return response({ error: "Only service fees and their reason may be updated here." }, 400);
+  }
+  try {
+    const { locationId } = await context.params;
+    return response(await pudoPartnerOperationsStore.saveServiceFees(auth.uid, locationId, {
+      serviceFees: input.serviceFees,
+      reason: input.reason,
+    }));
+  } catch (error) {
+    return failure(error, "Unable to save PUDO service fees.");
+  }
+}
