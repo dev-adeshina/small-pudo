@@ -229,7 +229,8 @@ export function resolveCurrentAvailability(availability: unknown, now = new Date
 export function createPudoLocationOperationsStore({ db, serverTimestamp }: Dependencies) {
   const candidates = db.collection("pudoLocations");
   const activations = db.collection("pudoLocationActivations");
-  const verifications = db.collection("pudoLocationVerifications");
+  const approvals = db.collection("pudoLocationApprovals");
+  const partners = db.collection("pudoPartnerAccounts");
   const capabilities = db.collection("pudoLocationCapabilities");
   const operations = db.collection("pudoLocationOperations");
 
@@ -243,10 +244,10 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
 
   async function activeLocation(locationId: string, transaction?: Transaction) {
     const read = (ref: DocumentReference) => transaction ? transaction.get(ref) : ref.get();
-    const [candidate, activation, verification, capability] = await Promise.all([
+    const [candidate, activation, approval, capability] = await Promise.all([
       read(candidates.doc(locationId)),
       read(activations.doc(locationId)),
-      read(verifications.doc(locationId)),
+      read(approvals.doc(locationId)),
       read(capabilities.doc(locationId)),
     ]);
     if (!candidate.exists) throw new Error("PUDO location not found.");
@@ -254,14 +255,21 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
       activation.data()?.status !== "active") {
       throw new Error("Only an activated and operationally active PUDO location can manage availability and capacity.");
     }
-    if (verification.data()?.status !== "approved_to_activate") {
-      throw new Error("Operations verification approval is required.");
+    if (!approval.exists || approval.data()?.status !== "approved") {
+      throw new Error("VeriLyft Admin PUDO location approval is required.");
+    }
+    const partnerUid = candidate.data()?.partnerUid;
+    const partner = typeof partnerUid === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(partnerUid)
+      ? await read(partners.doc(partnerUid))
+      : null;
+    if (!partner || !partner.exists || partner.data()?.accountStatus !== "approved") {
+      throw new Error("The PUDO partner account must remain Admin-approved for operational management.");
     }
     const enabled = capability.data()?.capabilities;
     if (!Array.isArray(enabled) || enabled.length === 0) {
       throw new Error("At least one approved PUDO capability is required.");
     }
-    return { candidate, activation, verification, capability };
+    return { candidate, activation, approval, partner, capability };
   }
 
   return {
@@ -269,9 +277,18 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
       await requirePermission(actorUid);
       const snapshot = await candidates.where("lifecycle", "==", "active").limit(200).get();
       const locations = await Promise.all(snapshot.docs.map(async (document) => {
-        const activation = await activations.doc(document.id).get();
-        if (!activation.exists || activation.data()?.status !== "active") return null;
         const data = document.data();
+        const partnerUid = data.partnerUid;
+        const [activation, approval, partner] = await Promise.all([
+          activations.doc(document.id).get(),
+          approvals.doc(document.id).get(),
+          typeof partnerUid === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(partnerUid)
+            ? partners.doc(partnerUid).get()
+            : Promise.resolve(null),
+        ]);
+        if (!activation.exists || activation.data()?.status !== "active" ||
+            !approval.exists || approval.data()?.status !== "approved" ||
+            !partner || !partner.exists || partner.data()?.accountStatus !== "approved") return null;
         return {
           locationId: document.id,
           name: typeof data.name === "string" ? data.name : "PUDO location",
@@ -291,19 +308,23 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
 
       const snapshot = await candidates.where("lifecycle", "==", "active").limit(200).get();
       const records = await Promise.all(snapshot.docs.map(async (document) => {
-        const [activation, verification, capability, operation] = await Promise.all([
+        const candidate = document.data();
+        const partnerUid = candidate.partnerUid;
+        const [activation, approval, capability, operation, partner] = await Promise.all([
           activations.doc(document.id).get(),
-          verifications.doc(document.id).get(),
+          approvals.doc(document.id).get(),
           capabilities.doc(document.id).get(),
           operations.doc(document.id).get(),
+          typeof partnerUid === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(partnerUid)
+            ? partners.doc(partnerUid).get()
+            : Promise.resolve(null),
         ]);
         if (!activation.exists || activation.data()?.status !== "active" ||
-          verification.data()?.status !== "approved_to_activate") return null;
+            !approval.exists || approval.data()?.status !== "approved" ||
+            !partner || !partner.exists || partner.data()?.accountStatus !== "approved") return null;
 
         const enabled = capability.data()?.capabilities;
         if (!Array.isArray(enabled) || enabled.length === 0) return null;
-
-        const candidate = document.data();
         const geo = isRecord(candidate.geo) ? candidate.geo : null;
         const latitude = typeof geo?.latitude === "number" &&
           Number.isFinite(geo.latitude) && geo.latitude >= -90 && geo.latitude <= 90
@@ -389,7 +410,7 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
       const reason = requiredReason(input?.reason);
       const candidateRef = candidates.doc(locationId);
       const activationRef = activations.doc(locationId);
-      const verificationRef = verifications.doc(locationId);
+      const approvalRef = approvals.doc(locationId);
       const capabilityRef = capabilities.doc(locationId);
       const operationRef = operations.doc(locationId);
       const versionRef = operationRef.collection("versions");
@@ -397,10 +418,10 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
 
       return db.runTransaction(async (transaction) => {
         await requirePermission(actorUid, transaction);
-        const [candidate, activation, verification, capability, current] = await Promise.all([
+        const [candidate, activation, approval, capability, current] = await Promise.all([
           transaction.get(candidateRef),
           transaction.get(activationRef),
-          transaction.get(verificationRef),
+          transaction.get(approvalRef),
           transaction.get(capabilityRef),
           transaction.get(operationRef),
         ]);
@@ -409,8 +430,15 @@ export function createPudoLocationOperationsStore({ db, serverTimestamp }: Depen
           activation.data()?.status !== "active") {
           throw new Error("Only an activated and operationally active PUDO location can manage availability and capacity.");
         }
-        if (verification.data()?.status !== "approved_to_activate") {
-          throw new Error("Operations verification approval is required.");
+        if (!approval.exists || approval.data()?.status !== "approved") {
+          throw new Error("VeriLyft Admin PUDO location approval is required.");
+        }
+        const partnerUid = candidate.data()?.partnerUid;
+        const partner = typeof partnerUid === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(partnerUid)
+          ? await transaction.get(partners.doc(partnerUid))
+          : null;
+        if (!partner || !partner.exists || partner.data()?.accountStatus !== "approved") {
+          throw new Error("The PUDO partner account must remain Admin-approved for operational management.");
         }
         const enabled = capability.data()?.capabilities;
         if (!Array.isArray(enabled) || enabled.length === 0) {
