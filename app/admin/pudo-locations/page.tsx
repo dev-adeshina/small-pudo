@@ -14,6 +14,9 @@ import { PageHeader } from "@/components/design-system/PageHeader";
 import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
+import { NIGERIAN_STATES } from "@/lib/geo/nigeria-location";
+
+type GeographyLocation = { locationId: string; name: string; address: string; state: string; city: string };
 
 type PendingLocation = {
   locationId: string;
@@ -55,6 +58,8 @@ export default function AdminPudoLocationsPage() {
   const [adminEmail, setAdminEmail] = useState("");
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [locations, setLocations] = useState<PendingLocation[]>([]);
+  const [geographyLocations, setGeographyLocations] = useState<GeographyLocation[]>([]);
+  const [geographyDrafts, setGeographyDrafts] = useState<Record<string, { state: string; city: string }>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -76,6 +81,14 @@ export default function AdminPudoLocationsPage() {
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to load PUDO locations.");
       setLocations(Array.isArray(data?.locations) ? data.locations : []);
+      const geographyResponse = await fetch("/api/admin/pudo-location-geography", {
+        headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+      });
+      const geographyData = await geographyResponse.json().catch(() => null);
+      if (!geographyResponse.ok) throw new Error(typeof geographyData?.error === "string" ? geographyData.error : "Unable to load active location geography.");
+      const geography = Array.isArray(geographyData?.locations) ? geographyData.locations as GeographyLocation[] : [];
+      setGeographyLocations(geography);
+      setGeographyDrafts(Object.fromEntries(geography.map((item) => [item.locationId, { state: item.state, city: item.city }])));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load PUDO locations.");
     } finally {
@@ -151,6 +164,31 @@ export default function AdminPudoLocationsPage() {
     } finally {
       setBusyLocation("");
     }
+  }
+
+  async function saveGeography(location: GeographyLocation) {
+    if (!admin) return;
+    const draft = geographyDrafts[location.locationId];
+    if (!draft?.state || !draft.city.trim()) {
+      setError("Select a state and enter the city or area before saving.");
+      return;
+    }
+    setBusyLocation(location.locationId);
+    setError(""); setSuccess("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch("/api/admin/pudo-location-geography", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ locationId: location.locationId, state: draft.state, city: draft.city }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Unable to save location geography.");
+      setSuccess(`${location.name} is now classified under ${data.city}, ${data.state}.`);
+      await loadLocations(admin, true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save location geography.");
+    } finally { setBusyLocation(""); }
   }
 
   async function handleLogout() {
@@ -261,6 +299,25 @@ export default function AdminPudoLocationsPage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="vl-admin-shipments-panel" style={{ marginTop: 24 }}>
+          <div className="vl-admin-shipments-heading">
+            <div><span className="vl-admin-section-label">LOCATION CLASSIFICATION</span><h2>Complete existing PUDO location areas</h2><p>Older active locations may not have structured geography. Verify each location's state and actual city or neighbourhood here; addresses are not automatically reverse-geocoded.</p></div>
+            <span className="vl-admin-shipments-count">{geographyLocations.length} need details</span>
+          </div>
+          {geographyLocations.length === 0 ? (
+            <FeedbackState variant="empty" title="All active locations have geography details" description="Every active PUDO location currently has a state and city or area recorded." />
+          ) : <div style={{ display: "grid", gap: 14 }}>
+            {geographyLocations.map((location) => <article key={location.locationId} style={{ border: "1px solid #d9e0e8", borderRadius: 12, padding: 16, display: "grid", gap: 10 }}>
+              <div><strong>{location.name}</strong><p style={{ margin: "4px 0" }}>{location.address}</p><small>{location.locationId}</small></div>
+              <div className="vl-admin-shipment-metrics">
+                <label style={{ display: "grid", gap: 6 }}><strong>State</strong><select value={geographyDrafts[location.locationId]?.state ?? ""} onChange={(event) => setGeographyDrafts((current) => ({ ...current, [location.locationId]: { state: event.target.value, city: current[location.locationId]?.city ?? "" } }))}><option value="">Select state</option>{NIGERIAN_STATES.map((state) => <option key={state} value={state}>{state}</option>)}</select></label>
+                <label style={{ display: "grid", gap: 6 }}><strong>City / area</strong><input maxLength={120} value={geographyDrafts[location.locationId]?.city ?? ""} onChange={(event) => setGeographyDrafts((current) => ({ ...current, [location.locationId]: { state: current[location.locationId]?.state ?? "", city: event.target.value } }))} placeholder="e.g. Bariga, Ikeja, GRA" /></label>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end" }}><Button onClick={() => void saveGeography(location)} loading={busyLocation === location.locationId} disabled={Boolean(busyLocation)}>Save verified location area</Button></div>
+            </article>)}
+          </div>}
         </section>
       </div>
     </WorkspaceShell>
