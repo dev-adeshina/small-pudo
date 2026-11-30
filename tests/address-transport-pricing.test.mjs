@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { assertAddressTransportPricingConfiguration, calculateAddressTransportCharge } from "../lib/shipment/address-transport-pricing.mjs";
 
 const configuration = {
+  routingProvider: "openrouteservice",
   baseRatePerKm: 50,
   packageRatesPerKgPerKm: { box: 55 },
   volumetricDivisorCm3PerKg: 5000,
@@ -48,7 +49,7 @@ test("uses volumetric weight when it exceeds actual weight and normalizes inches
     parcels: [{ packageType: "box", declaredWeight: 1, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "in" } }],
   });
   assert.equal(result.parcelCharges[0].volumetricWeightKg, 26.2193024);
-  assert.equal(result.parcelCharges[0].chargeableWeightKg, 3.277312);
+  assert.equal(result.parcelCharges[0].chargeableWeightKg, 26.2193024);
 });
 
 test("falls back to default base rate for packages without an override", () => {
