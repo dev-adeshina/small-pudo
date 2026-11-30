@@ -59,11 +59,11 @@ test("ranks eligible PUDOs by outbound plus return road distance, not straight-l
   assert.equal(requests[0].url, OPENROUTESERVICE_MATRIX_ENDPOINT);
   assert.deepEqual(requests[0].body.sources, ["0"]);
   assert.deepEqual(requests[0].body.destinations, ["1", "2", "3"]);
-  assert.deepEqual(ranked.map((item) => item.locationId), ["pudo-a", "pudo-b"]);
-  assert.equal(ranked[0].outboundDistanceMeters, 1800);
-  assert.equal(ranked[0].returnDistanceMeters, 900);
-  assert.equal(ranked[0].roundTripDistanceMeters, 2700);
-  assert.equal(ranked[1].roundTripDistanceMeters, 2500);
+  assert.deepEqual(ranked.map((item) => item.locationId), ["pudo-b", "pudo-a"]);
+  assert.equal(ranked[0].outboundDistanceMeters, 1200);
+  assert.equal(ranked[0].returnDistanceMeters, 1300);
+  assert.equal(ranked[0].roundTripDistanceMeters, 2500);
+  assert.equal(ranked[1].roundTripDistanceMeters, 2700);
 });
 
 test("rejects matrix calls with invalid endpoints or incomplete responses", async () => {
