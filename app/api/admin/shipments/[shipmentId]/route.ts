@@ -58,10 +58,7 @@ export async function GET(request: Request, context: RouteContext) {
   try {
     const shipmentRuntime = createShipmentFirestoreRuntime();
     assertMatchingFirebaseEnvironment(shipmentRuntime.config.projectId);
-    const readinessStore = createCommercialQuotationReadinessStore({
-      db: shipmentRuntime.db,
-      serverTimestamp: () => FieldValue.serverTimestamp(),
-    });
+    const readinessStore = createCommercialQuotationReadinessStore({ db: shipmentRuntime.db });
     const root = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const shipmentSnapshot = await shipmentRef.get();
