@@ -17,7 +17,7 @@ export function normalizeNigerianState(value: unknown): NigerianState | null {
 
 export function normalizePudoCity(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const city = value.trim().replace(/\\s+/g, " ");
+  const city = value.trim().replace(/\s+/g, " ");
   if (!city || city.length > 120) return null;
   return city;
 }
