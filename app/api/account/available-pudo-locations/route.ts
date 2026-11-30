@@ -3,11 +3,10 @@ import { NextRequest } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
+import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const REQUIRED_ENDPOINT_CAPABILITIES = ["parcel_handover", "custody_acceptance"] as const;
 
 export async function GET(request: NextRequest) {
   const customer = await authenticateVerifiedCustomer(
@@ -39,14 +38,13 @@ export async function GET(request: NextRequest) {
         runtime.db.collection("pudoPartnerAccounts").doc(partnerUid).get(),
       ]);
       const enabledCapabilities = capability.data()?.capabilities;
-      const endpointReady = REQUIRED_ENDPOINT_CAPABILITIES.every((required) =>
-        Array.isArray(enabledCapabilities) && enabledCapabilities.includes(required),
-      );
-
-      if (!activation.exists || activation.data()?.status !== "active" ||
-          !approval.exists || approval.data()?.status !== "approved" ||
-          !partner.exists || partner.data()?.accountStatus !== "approved" ||
-          !endpointReady) {
+      if (!hasPudoBookingAuthority({
+        lifecycle: data.lifecycle,
+        activationStatus: activation.data()?.status,
+        approvalStatus: approval.data()?.status,
+        partnerAccountStatus: partner.data()?.accountStatus,
+        capabilities: enabledCapabilities,
+      })) {
         return null;
       }
 
