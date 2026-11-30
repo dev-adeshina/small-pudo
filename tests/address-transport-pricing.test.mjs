@@ -89,7 +89,7 @@ test("allows declared measurements for estimates but rejects them for final pric
   assert.equal(calculateAddressTransportCharge({ roadRoute, configuration, parcels: [{ ...parcels[0], measurementBasis: "measured", actualWeight: 1.5 }], pricingBasis: "final" }).pricingBasis, "final");
 });
 
-test("prices address collection using the sum of provider-generated outbound, return and onward route legs", () => {
+test("prices Address-to-PUDO transport only on the inter-PUDO leg while retaining collection legs as evidence", () => {
   const legs = [
     { ...roadRoute, distanceMeters: 1800, originEndpointRef: "pudoLocations/collection", destinationEndpointRef: "addressBook/sender" },
     { ...roadRoute, distanceMeters: 1900, originEndpointRef: "addressBook/sender", destinationEndpointRef: "pudoLocations/collection" },
@@ -104,14 +104,30 @@ test("prices address collection using the sum of provider-generated outbound, re
   };
   const result = calculateAddressTransportCharge({
     roadRoute: aggregate,
+    transportRoadRoute: legs[2],
     configuration,
     parcels: [{ packageType: "document" }],
   });
   assert.equal(result.roadDistanceKm, 7.9);
-  assert.equal(result.total, 395);
+  assert.equal(result.transportDistanceKm, 4.2);
+  assert.equal(result.transportRoadRoute.originEndpointRef, "pudoLocations/collection");
+  assert.equal(result.transportRoadRoute.destinationEndpointRef, "pudoLocations/destination");
+  assert.equal(result.total, 210);
 });
 
 test("rejects invalid road distance and missing package dimensions", () => {
   assert.throws(() => calculateAddressTransportCharge({ roadRoute: { ...roadRoute, distanceMeters: 0 }, configuration, parcels: [{ packageType: "document" }] }), /positive finite road distance/);
   assert.throws(() => calculateAddressTransportCharge({ roadRoute, configuration, parcels: [{ packageType: "box", declaredWeight: 1 }] }), /dimensions are required/);
+});
+
+
+test("does not include collection or destination PUDO operational service fees in central transport pricing", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute,
+    configuration,
+    parcels: [{ packageType: "document" }],
+  });
+  assert.equal(result.total, 6357.3);
+  assert.equal(Object.hasOwn(result, "collectionPudoFee"), false);
+  assert.equal(Object.hasOwn(result, "deliveryPudoFee"), false);
 });
