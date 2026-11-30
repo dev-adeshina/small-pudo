@@ -1,3 +1,6 @@
+> **HISTORICAL / RETIRED FOR STAGING**
+> The Staff permission model described here is not part of the staging architecture. Retained only for historical provenance; it must not authorize new staging workflows.
+
 # VeriLyft Staff Permission — Owner Decisions
 
 **Status:** PM-01–PM-12 accepted; initial designated permission administrator appointment accepted on 3 November 2026; technical provisioning and detailed implementation specification remain open.  
