@@ -37,7 +37,7 @@ export function createAdminPudoLocationApprovalStore({
   const locations = db.collection("pudoLocations");
   const applications = db.collection("pudoPartnerApplications");
   const partners = db.collection("pudoPartnerAccounts");
-  const verifications = db.collection("pudoLocationVerifications");
+  const approvals = db.collection("pudoLocationApprovals");
   const activations = db.collection("pudoLocationActivations");
   const capabilities = db.collection("pudoLocationCapabilities");
 
@@ -94,17 +94,17 @@ export function createAdminPudoLocationApprovalStore({
 
       const locationRef = locations.doc(locationId);
       const applicationRef = applications.doc(locationId);
-      const verificationRef = verifications.doc(locationId);
+      const approvalRef = approvals.doc(locationId);
       const activationRef = activations.doc(locationId);
       const capabilityRef = capabilities.doc(locationId);
       const auditRef = locationRef.collection("auditEvents").doc();
 
       return db.runTransaction(async (transaction) => {
-        const [location, application, verification, activation, capability] =
+        const [location, application, approval, activation, capability] =
           await Promise.all([
             transaction.get(locationRef),
             transaction.get(applicationRef),
-            transaction.get(verificationRef),
+            transaction.get(approvalRef),
             transaction.get(activationRef),
             transaction.get(capabilityRef),
           ]);
@@ -164,7 +164,7 @@ export function createAdminPudoLocationApprovalStore({
           statusChangedBy: actorUid,
           statusChangedAt: now,
           statusReason: reason,
-          verificationStatus: "approved_to_activate",
+          approvalStatus: "approved",
           schemaVersion: 1,
         });
 
