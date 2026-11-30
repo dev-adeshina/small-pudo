@@ -161,7 +161,7 @@ export default function PudoNetworkConnectionsPage() {
       <div className="admin-shell cost-admin-shell">
         <div className="cost-page-topline">
           <div><span className="section-label">PUDO NETWORK / EXECUTION 5</span><h1>Network connections</h1>
-            <p>Manage directed parcel-transfer relationships between verified, active PUDO locations. A connection is not a dispatch, booking or custody event.</p>
+            <p>Manage directed parcel-transfer relationships between Admin-approved, active PUDO locations. A connection is not a dispatch, booking or custody event.</p>
           </div>
           <button className="cost-secondary-button" type="button" onClick={refresh} disabled={loading}><RefreshCw size={16} /> Refresh</button>
         </div>
