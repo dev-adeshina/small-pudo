@@ -28,6 +28,7 @@ function safeRecord(data: Record<string, unknown> | undefined) {
       typeof data.statusReason === "string" ? data.statusReason : "",
     actorUid: typeof data.actorUid === "string" ? data.actorUid :
       typeof data.reviewedBy === "string" ? data.reviewedBy :
+      typeof data.approvedBy === "string" ? data.approvedBy :
       typeof data.activatedBy === "string" ? data.activatedBy : null,
     createdAt: timestamp(data.createdAt ?? data.submittedAt),
     updatedAt: timestamp(data.updatedAt),
@@ -62,7 +63,8 @@ export async function GET(
 
     const applications = new Map(applicationSnapshot.docs.map((doc) => [doc.id, doc.data()]));
     const locations = await Promise.all(locationSnapshot.docs.map(async (document) => {
-      const [verification, activation, capability, operations, audit] = await Promise.all([
+      const [approval, verification, activation, capability, operations, audit] = await Promise.all([
+        adminDb.collection("pudoLocationApprovals").doc(document.id).get(),
         adminDb.collection("pudoLocationVerifications").doc(document.id).get(),
         adminDb.collection("pudoLocationActivations").doc(document.id).get(),
         adminDb.collection("pudoLocationCapabilities").doc(document.id).get(),
@@ -71,6 +73,7 @@ export async function GET(
       ]);
       const data = document.data();
       const geo = data.geo && typeof data.geo === "object" ? data.geo as Record<string, unknown> : null;
+      const approvalData = approval.exists ? approval.data() : undefined;
       const verificationData = verification.exists ? verification.data() : undefined;
       const activationData = activation.exists ? activation.data() : undefined;
       const capabilityData = capability.exists ? capability.data() : undefined;
@@ -96,6 +99,7 @@ export async function GET(
           createdAt: timestamp(applications.get(document.id)?.createdAt),
           updatedAt: timestamp(applications.get(document.id)?.updatedAt),
         } : null,
+        approval: safeRecord(approvalData),
         verification: safeRecord(verificationData),
         activation: safeRecord(activationData),
         capabilities: Array.isArray(capabilityData?.capabilities) ? capabilityData.capabilities.filter((item): item is string => typeof item === "string") : [],

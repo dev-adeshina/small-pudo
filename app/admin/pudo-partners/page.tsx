@@ -43,6 +43,7 @@ type PartnerDetails = {
     submittedAt: string | null; updatedAt: string | null;
     geo: { latitude: number | null; longitude: number | null; captureMethod: string | null; accuracyMeters: number | null } | null;
     application: { status: string; createdAt: string | null; updatedAt: string | null } | null;
+    approval: { status: string; reason: string; actorUid: string | null; createdAt: string | null; updatedAt: string | null; validUntil: string | null } | null;
     verification: { status: string; reason: string; actorUid: string | null; createdAt: string | null; updatedAt: string | null; validUntil: string | null } | null;
     activation: { status: string; reason: string; actorUid: string | null; createdAt: string | null; updatedAt: string | null; validUntil: string | null } | null;
     capabilities: string[]; capabilityVersion: number | null;
@@ -225,8 +226,8 @@ export default function AdminPudoPartnersPage() {
         <PageHeader
           eyebrow="ADMINISTRATION / PUDO NETWORK"
           title="PUDO partner management"
-          description="Manage partner account approval, access restrictions and reports. Account approval is not identity verification or PUDO location activation."
-          actions={<Button variant="secondary" leadingIcon={<RefreshCw size={16} />} onClick={() => admin && void loadPartners(admin, true)} loading={refreshing}>Refresh</Button>}
+          description="Manage partner account approval, access restrictions and reports. Location approval is a separate Admin decision."
+          actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Button variant="secondary" onClick={() => router.push("/admin/pudo-locations")}>Review PUDO locations</Button><Button variant="secondary" leadingIcon={<RefreshCw size={16} />} onClick={() => admin && void loadPartners(admin, true)} loading={refreshing}>Refresh</Button></div>}
         />
 
         <section className="vl-admin-shipment-metrics" aria-label="PUDO partner summary">
@@ -273,7 +274,7 @@ export default function AdminPudoPartnersPage() {
               </table>
             </div>
           )}
-          <p className="vl-admin-shipments-footnote">The register is bounded to the latest 100 partner accounts. Admin approval controls partner eligibility to proceed with PUDO onboarding; it is not identity verification or location activation. Raw NIN values and storage identifiers are never returned to this page. Viewing a selfie creates a private link that expires after five minutes.</p>
+          <p className="vl-admin-shipments-footnote">The register is bounded to the latest 100 partner accounts. Partner-account approval and individual PUDO-location approval are separate Admin decisions. Approving a partner does not approve its locations, and approving a location does not change the partner account status. Raw NIN values and storage identifiers are never returned to this page. Viewing a selfie creates a private link that expires after five minutes.</p>
         </section>
       </div>
 
@@ -312,7 +313,7 @@ export default function AdminPudoPartnersPage() {
                         <p><strong>Submitted:</strong> {formatDate(location.submittedAt)} · <strong>Last updated:</strong> {formatDate(location.updatedAt)}</p>
                         <div className="vl-admin-shipment-metrics">
                           <article><span>APPLICATION</span><strong>{readable(location.application?.status ?? "not_recorded")}</strong><small>Partner application record</small></article>
-                          <article><span>VERIFICATION</span><strong>{readable(location.verification?.status ?? "not_started")}</strong><small>{location.verification?.reason || "No decision reason recorded"}{location.verification?.validUntil ? ` · Valid until ${formatDate(location.verification.validUntil)}` : ""}</small></article>
+                          <article><span>LOCATION APPROVAL</span><strong>{readable(location.approval?.status ?? "pending_review")}</strong><small>{location.approval?.reason || "Awaiting Admin location approval"} · Admin: {location.approval?.actorUid || "—"}</small></article>
                           <article><span>ACTIVATION</span><strong>{readable(location.activation?.status ?? "not_activated")}</strong><small>{location.activation?.reason || "No activation reason recorded"}</small></article>
                           <article><span>CAPABILITIES</span><strong>{location.capabilities.length}</strong><small>{location.capabilities.map(readable).join(", ") || "No approved capabilities"}</small></article>
                         </div>
