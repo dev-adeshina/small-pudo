@@ -32,6 +32,36 @@ test("shipment contract enforces channel attribution and Submitted initial state
   assert.throws(() => createShipmentContract({ ...baseShipment, createdBy: { type: "pudo_partner", id: "p1" } }), /createdBy must be a customer/);
 });
 
+test("address endpoints preserve confirmed map coordinates and explicit operational collection PUDO evidence", () => {
+  const origin = {
+    type: "address",
+    addressId: "address_sender_1",
+    country: "Nigeria",
+    state: "Lagos",
+    city: "Surulere",
+    addressDescription: "12 Example Street",
+    geo: {
+      latitude: 6.5, longitude: 3.35, candidateId: "osm:address:1",
+      provider: "openrouteservice_geocoder", formattedAddress: "12 Example Street, Lagos, Nigeria",
+      confirmedAt: "2026-11-30T10:00:00.000Z", confirmedBy: "customer-1",
+    },
+    operationalPudoLocationId: "collection-pudo",
+    operationalPudoSelection: {
+      locationId: "collection-pudo", provider: "openrouteservice",
+      outboundDistanceMeters: 1200, returnDistanceMeters: 1300, roundTripDistanceMeters: 2500,
+      selectedAt: "2026-11-30T10:01:00.000Z",
+      evidenceReferences: ["pudoLocations/collection-pudo", "pudoLocationOperations/collection-pudo"],
+    },
+  };
+  const shipment = createShipmentContract({ ...baseShipment, origin });
+  assert.equal(shipment.origin.type, "address");
+  assert.equal(shipment.origin.addressId, "address_sender_1");
+  assert.equal(shipment.origin.geo.latitude, 6.5);
+  assert.equal(shipment.origin.operationalPudoLocationId, "collection-pudo");
+  assert.equal(shipment.origin.operationalPudoSelection.roundTripDistanceMeters, 2500);
+  assert.throws(() => createShipmentContract({ ...baseShipment, origin: { ...origin, geo: null } }), /geo must be a confirmed map location/);
+});
+
 test("walk-in shipment attribution requires PUDO partner and customer profile state", () => {
   const result = createShipmentContract({
     ...baseShipment, createdVia: "pudo_walk_in",
