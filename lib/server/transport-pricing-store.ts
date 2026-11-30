@@ -78,6 +78,7 @@ export function createTransportPricingStore(db: Firestore) {
         const data = asRow(doc.data());
         const draft = data.draftConfiguration && typeof data.draftConfiguration === "object" ? asRow(data.draftConfiguration) : null;
         const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "baseRatePerKm", "packageRatesPerKgPerKm", "volumetricDivisorCm3PerKg"].some((key) => JSON.stringify(draft[key]) !== JSON.stringify(data[key])));
+        const currentConfiguration = publicConfiguration(data);
         return {
           profileId: doc.id,
           name: String(data.name ?? "Untitled profile"),
@@ -86,11 +87,10 @@ export function createTransportPricingStore(db: Firestore) {
           versionId: data.versionId ?? null,
           versionNumber: data.versionNumber ?? null,
           routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
-          configuration: draft && typeof draft.baseRatePerKm === "number" ? draft :
-            data.versionId ? publicConfiguration(data) : {
-              routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
-              baseRatePerKm: 50, packageRatesPerKgPerKm: {}, volumetricDivisorCm3PerKg: 0,
-            },
+          configuration: draft && typeof draft.baseRatePerKm === "number" ? draft : currentConfiguration ?? {
+            routingProvider: "openrouteservice",
+            baseRatePerKm: 50, packageRatesPerKgPerKm: {}, volumetricDivisorCm3PerKg: 0,
+          },
           publishedAt: iso(data.publishedAt),
           publishedBy: data.publishedBy ?? null,
         };
@@ -179,10 +179,7 @@ export function createTransportPricingStore(db: Firestore) {
     async activate(actorUid: string, profileId: string) {
       if (!actorUid.trim()) throw new TypeError("An Admin actor is required.");
       if (!profileId || profileId === "legacy-current") {
-        const legacy = await legacyRef.get();
-        if (!legacy.exists) throw new TypeError("The legacy pricing configuration is unavailable.");
-        await settingsRef.set({ activeProfileId: "legacy-current", activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid });
-        return { profileId: "legacy-current" };
+        throw new TypeError("Legacy additive pricing profiles cannot be activated under the new parcel-based pricing model. Create and publish a new profile.");
       }
       const profileRef = profiles.doc(profileId);
       await db.runTransaction(async (transaction) => {
