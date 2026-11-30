@@ -137,7 +137,7 @@ export async function POST(request: Request) {
         throw Object.assign(new Error("This PUDO location is not enabled for parcel handover."), { status: 409 });
       }
       if (!worker.exists || workerData.partnerUid !== authorization.uid ||
-          workerData.locationId !== locationId || workerData.status !== "active") {
+          workerData.status !== "active") {
         throw Object.assign(new Error("Select an active worker registered at this PUDO location."), { status: 409 });
       }
       if (!currentShipment.exists) throw Object.assign(new Error("The shipment no longer exists."), { status: 404 });
