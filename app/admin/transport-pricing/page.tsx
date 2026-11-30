@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { useRouter } from "next/navigation";
@@ -69,7 +69,7 @@ export default function TransportPricingPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  async function reload(idToken: string) {
+  const reload = useCallback(async (idToken: string) => {
     const response = await fetch("/api/admin/transport-pricing", {
       headers: { Authorization: "Bearer " + idToken }, cache: "no-store",
     });
@@ -85,7 +85,7 @@ export default function TransportPricingPage() {
       setPublishedConfiguration(null);
     }
     return data;
-  }
+  }, []);
 
   useEffect(() => {
     let active = true;
