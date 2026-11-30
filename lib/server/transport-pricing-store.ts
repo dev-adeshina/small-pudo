@@ -93,7 +93,7 @@ export function createTransportPricingStore(db: Firestore) {
           routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
           configuration: draft && typeof draft.baseRatePerKm === "number" ? draft : currentConfiguration ?? {
             routingProvider: "openrouteservice",
-            baseRatePerKm: 50, packageRatesPerKgPerKm: {}, volumetricDivisorCm3PerKg: 0,
+            baseRatePerKm: 500, packageRatesPerKgPerKm: {}, volumetricDivisorCm3PerKg: 0,
           },
           publishedAt: iso(data.publishedAt),
           publishedBy: data.publishedBy ?? null,
