@@ -16,6 +16,13 @@ import { FeedbackState } from "@/components/design-system/FeedbackState";
 type Application = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
 type IdentifiedParcel = { parcelId: string; parcelReference: string; packageType: string; description: string; quantity: number; declaredWeight: number | null; weightUnit: string | null };
+type PendingIdentification = {
+  shipmentId: string;
+  shipmentReference: string;
+  endpoint: "origin" | "destination";
+  parcels: Array<{ parcelId: string; parcelReference: string; packageType?: string; description?: string }>;
+  idempotencyKey: string;
+};
 type Identification = {
   shipmentId: string;
   shipmentReference: string;
@@ -52,6 +59,8 @@ export default function IncomingParcelsPage() {
   const [workerId, setWorkerId] = useState("");
   const [reference, setReference] = useState("");
   const [identification, setIdentification] = useState<Identification | null>(null);
+  const [pendingIdentification, setPendingIdentification] = useState<PendingIdentification | null>(null);
+  const [photoFilesByParcel, setPhotoFilesByParcel] = useState<Record<string, File[]>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -103,7 +112,7 @@ export default function IncomingParcelsPage() {
   }, [user, requestHeaders, loadWorkers]);
 
   async function changeLocation(nextId: string) {
-    setLocationId(nextId); setIdentification(null); setNotice(""); setError("");
+    setLocationId(nextId); setIdentification(null); setPendingIdentification(null); setPhotoFilesByParcel({}); setNotice(""); setError("");
     try { await loadWorkers(nextId); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load location workers."); }
   }
@@ -112,15 +121,63 @@ export default function IncomingParcelsPage() {
     event.preventDefault();
     setBusy(true); setError(""); setNotice(""); setIdentification(null);
     try {
+      if (!pendingIdentification) {
+        const lookupResponse = await fetch(
+          `/api/pudo-partner/parcel-timeline?reference=${encodeURIComponent(reference.trim())}&locationId=${encodeURIComponent(locationId)}`,
+          { headers: await requestHeaders(), cache: "no-store" },
+        );
+        const lookup = await lookupResponse.json();
+        if (!lookupResponse.ok) throw new Error(lookup.error || "Unable to find this parcel.");
+        if (lookup.endpoint !== "origin") throw new Error("Incoming parcel identification must be recorded at the booked origin PUDO.");
+        const pending: PendingIdentification = {
+          shipmentId: lookup.shipmentId,
+          shipmentReference: lookup.shipmentReference,
+          endpoint: lookup.endpoint,
+          parcels: lookup.parcels ?? [],
+          idempotencyKey: crypto.randomUUID(),
+        };
+        if (!pending.parcels.length) throw new Error("No parcel items were found for this shipment.");
+        setPendingIdentification(pending);
+        setPhotoFilesByParcel({});
+        setNotice("Shipment found. Add at least one photograph for every parcel before recording identification.");
+        return;
+      }
+
+      const photoEvidenceIdsByParcel: Record<string, string[]> = {};
+      for (const parcel of pendingIdentification.parcels) {
+        const files = photoFilesByParcel[parcel.parcelId] ?? [];
+        if (files.length < 1 || files.length > 8) {
+          throw new Error(`Add between one and eight photographs for ${parcel.parcelReference}.`);
+        }
+        const evidenceIds: string[] = [];
+        for (const file of files) {
+          const form = new FormData();
+          form.append("locationId", locationId);
+          form.append("workerId", workerId);
+          form.append("shipmentId", pendingIdentification.shipmentId);
+          form.append("parcelId", parcel.parcelId);
+          form.append("file", file);
+          const upload = await fetch("/api/pudo-partner/parcel-evidence", {
+            method: "POST", headers: await requestHeaders(), body: form,
+          });
+          const uploaded = await upload.json();
+          if (!upload.ok || !uploaded.evidenceId) throw new Error(uploaded.error || `Unable to upload a photograph for ${parcel.parcelReference}.`);
+          evidenceIds.push(uploaded.evidenceId);
+        }
+        photoEvidenceIdsByParcel[parcel.parcelId] = evidenceIds;
+      }
+
       const response = await fetch("/api/pudo-partner/incoming-parcels", {
         method: "POST",
-        headers: { ...(await requestHeaders()), "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ locationId, workerId, reference: reference.trim() }),
+        headers: { ...(await requestHeaders()), "Content-Type": "application/json", "Idempotency-Key": pendingIdentification.idempotencyKey },
+        body: JSON.stringify({ locationId, workerId, reference: reference.trim(), photoEvidenceIdsByParcel }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to identify this parcel.");
       setIdentification(data.identification as Identification);
-      setNotice(data.alreadyRecorded ? "This identification was already recorded." : "Parcel reference identified and recorded. Physical intake has not been completed.");
+      setPendingIdentification(null);
+      setPhotoFilesByParcel({});
+      setNotice(data.alreadyRecorded ? "This identification was already recorded." : "Each parcel was photographed and its identification was recorded. Physical intake has not been completed.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to identify this parcel.");
     } finally { setBusy(false); }
@@ -162,18 +219,29 @@ export default function IncomingParcelsPage() {
               </label>
               <label className="vl-field">
                 <span className="vl-field__label">Worker checking the parcel</span>
-                <select className="vl-field__input" value={workerId} onChange={event => setWorkerId(event.target.value)} required disabled={!workers.length}>
+                <select className="vl-field__input" value={workerId} onChange={event => { setWorkerId(event.target.value); setPendingIdentification(null); setPhotoFilesByParcel({}); }} required disabled={!workers.length}>
                   {workers.length === 0 && <option value="">No active workers registered</option>}
                   {workers.map(worker => <option key={worker.personnelId} value={worker.personnelId}>{worker.name} — {roleLabel(worker.role)}</option>)}
                 </select>
               </label>
               <label className="vl-field">
                 <span className="vl-field__label">Shipment or parcel reference</span>
-                <input className="vl-field__input" value={reference} onChange={event => setReference(event.target.value)} required maxLength={128} autoComplete="off" placeholder="Scan or enter the reference" />
+                <input className="vl-field__input" value={reference} onChange={event => { setReference(event.target.value); setPendingIdentification(null); setPhotoFilesByParcel({}); }} required maxLength={128} autoComplete="off" placeholder="Scan or enter the reference" />
                 <small className="vl-pudo-footnote">A barcode scanner that types into the field can be used. Only confirmed, successfully paid bookings for this origin PUDO are eligible.</small>
               </label>
+              {pendingIdentification && <div className="space-y-4 rounded-lg border border-slate-200 p-4">
+                <div><strong>{pendingIdentification.shipmentReference}</strong><p className="text-sm text-slate-600">Photograph each parcel separately before identification is recorded.</p></div>
+                {pendingIdentification.parcels.map(parcel => (
+                  <label key={parcel.parcelId} className="block text-sm font-medium">
+                    {parcel.parcelReference} — {parcel.description || parcel.packageType || "Parcel"}
+                    <input className="mt-2 block w-full rounded-lg border p-3" type="file" accept="image/jpeg,image/png,image/webp" multiple
+                      onChange={event => setPhotoFilesByParcel(current => ({ ...current, [parcel.parcelId]: Array.from(event.target.files ?? []).slice(0, 8) }))} />
+                    <span className="mt-1 block text-xs text-slate-500">Required: 1–8 JPG, PNG or WebP photographs, maximum 5MB each.</span>
+                  </label>
+                ))}
+              </div>}
               <div className="vl-pudo-form-actions">
-                <Button type="submit" loading={busy} disabled={!canIdentify || !reference.trim()} leadingIcon={<Search size={16} />}>Identify parcel</Button>
+                <Button type="submit" loading={busy} disabled={!canIdentify || !reference.trim() || Boolean(pendingIdentification && pendingIdentification.parcels.some(parcel => !(photoFilesByParcel[parcel.parcelId]?.length)))} leadingIcon={<Search size={16} />}>{pendingIdentification ? "Upload photos and record identification" : "Find shipment"}</Button>
               </div>
             </form>
           </SurfaceCard>
