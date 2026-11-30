@@ -73,7 +73,7 @@ export async function POST(request: Request, context: Context) {
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const currentPricingRef = db.collection("verilyftTransportPricing").doc("current");
     const pricingSettingsRef = db.collection("verilyftTransportPricingSettings").doc("current");
-    const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
+    const readinessStore = createCommercialQuotationReadinessStore({ db });
     const now = new Date();
 
     const result = await db.runTransaction(async (transaction) => {
