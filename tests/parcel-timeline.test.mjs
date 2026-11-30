@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { custodyTransition, validateParcelActivity } from "../lib/shipment/parcel-timeline.mjs";
+import { custodyTransition, isAssignedParcelWorker, validateParcelActivity } from "../lib/shipment/parcel-timeline.mjs";
 
 const base = {
   shipmentId: "shipment-1",
@@ -55,4 +55,12 @@ test("custody moves only on accepted intake, acknowledged driver handover and de
 test("a registered worker can be assigned to a parcel as a non-custody timeline event", () => {
   assert.equal(validateParcelActivity({ ...base, activityType: "worker_assigned", photoEvidenceIds: [] }).valid, true);
   assert.equal(custodyTransition("worker_assigned", "none"), "none");
+});
+
+
+test("parcel activities require the worker explicitly assigned at that PUDO", () => {
+  const parcel = { assignedWorkerId: "worker-1", assignedWorkerLocationId: "pudo-1" };
+  assert.equal(isAssignedParcelWorker(parcel, "worker-1", "pudo-1"), true);
+  assert.equal(isAssignedParcelWorker(parcel, "worker-2", "pudo-1"), false);
+  assert.equal(isAssignedParcelWorker(parcel, "worker-1", "pudo-2"), false);
 });
