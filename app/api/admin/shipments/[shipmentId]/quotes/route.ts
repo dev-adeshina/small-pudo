@@ -202,7 +202,7 @@ export async function POST(request: Request, context: Context) {
           originOperationsSnapshot.data()?.serviceFees, feeSnapshot.origin, originId, "collection", String(originPudoSnapshot.data()?.partnerUid ?? ""),
         );
         const currentDestinationFee = validatePudoServiceFeeSnapshot(
-          destinationOperationsSnapshot.data()?.serviceFees, feeSnapshot.destination, destinationId, "receiving",
+          destinationOperationsSnapshot.data()?.serviceFees, feeSnapshot.destination, destinationId, "receiving", String(destinationPudoSnapshot.data()?.partnerUid ?? ""),
         );
         const pricingBasis = routePricing.pricingBasis === "final" ? "final" : "estimate";
         if (pricingBasis !== "final") {
