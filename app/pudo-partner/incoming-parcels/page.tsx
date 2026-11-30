@@ -19,7 +19,7 @@ type IdentifiedParcel = { parcelId: string; parcelReference: string; packageType
 type Identification = {
   shipmentId: string;
   shipmentReference: string;
-  serviceType: string;
+  serviceType: string | null;
   serviceCode: string | null;
   status: string;
   destination: { type: string; pudoLocationId?: string };
@@ -183,7 +183,7 @@ export default function IncomingParcelsPage() {
             <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">IDENTIFICATION RESULT</span><h2>{identification.shipmentReference}</h2></div><StatusBadge label={identification.status} tone="success" /></div>
             <SurfaceCard>
               <div className="vl-pudo-metrics">
-                <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Service</span><strong>{roleLabel(identification.serviceType)}</strong></div>
+                <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Service</span><strong>{roleLabel(identification.serviceType ?? "unknown")}</strong></div>
                 <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Parcels matched</span><strong>{identification.parcels.length}</strong></div>
                 <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Checked by</span><strong>{identification.identifiedByWorker.name}</strong></div>
               </div>
