@@ -182,7 +182,7 @@ export default function IncomingParcelsPage() {
           <>
             <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">IDENTIFICATION RESULT</span><h2>{identification.shipmentReference}</h2></div><StatusBadge label={identification.status} tone="success" /></div>
             <SurfaceCard>
-              <div className="vl-pudo-metric-grid">
+              <div className="vl-pudo-metrics">
                 <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Service</span><strong>{roleLabel(identification.serviceType)}</strong></div>
                 <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Parcels matched</span><strong>{identification.parcels.length}</strong></div>
                 <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Checked by</span><strong>{identification.identifiedByWorker.name}</strong></div>
