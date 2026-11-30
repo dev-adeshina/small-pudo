@@ -123,7 +123,7 @@ export async function POST(request: Request, context: Context) {
         if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated for DEC-047."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, tx);
         if (eligibility.eligible !== true || eligibility.outcome !== "eligible" || Date.parse(iso(eligibility.validUntil)) <= Date.parse(issuedAt)) {
-          throw Object.assign(new Error("Current positive DEC-047 eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
+          throw Object.assign(new Error("Current positive PUDO operational eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         }
 
         const originId = pudoId(shipment.origin);
@@ -235,7 +235,7 @@ export async function POST(request: Request, context: Context) {
             preparedMoney?.rounding !== money.rounding || preparedMoney?.totalMinor !== money.totalMinor ||
             preparedTransport?.routeSnapshotId !== routeDoc.id ||
             preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total) {
-          throw Object.assign(new Error("The preparation no longer matches the current shipment, review, DEC-047, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
+          throw Object.assign(new Error("The preparation no longer matches the current shipment, review, PUDO operating configuration, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
         }
 
         const resolvedFlagReferences = [...resolvedFlags.entries()].map(([flagId, resolution]) =>
@@ -263,8 +263,8 @@ export async function POST(request: Request, context: Context) {
             outcome: "eligible",
             origin: eligibilityOrigin,
             destination: eligibilityDestination,
-            decidedBy: actorId(eligibility.decidedBy),
-            decidedAt: iso(eligibility.decidedAt),
+            evaluatedBy: eligibility.evaluatedBy,
+            evaluatedAt: iso(eligibility.evaluatedAt),
             validUntil: iso(eligibility.validUntil),
           },
           pricing: {
