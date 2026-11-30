@@ -63,6 +63,9 @@ export async function POST(request: Request, context: Context) {
 
     const shipment = shipmentSnapshot.data() ?? {};
     const parcelSnapshot = await db.collection("verilyftShipmentData").doc("v1").collection("parcels").where("shipmentId", "==", shipmentId).get();
+    if (shipment.serviceType !== "pudo_to_pudo") {
+      return NextResponse.json({ error: "Road-distance pricing for staging currently requires a PUDO-to-PUDO shipment. Door endpoints remain blocked until authoritative address-to-operational-point mapping is implemented." }, { status: 409 });
+    }
     const originId = endpointPudoId(shipment.origin);
     const destinationId = endpointPudoId(shipment.destination);
     if (!originId || !destinationId) {
@@ -74,23 +77,32 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Origin and destination must be different PUDO locations." }, { status: 409 });
     }
 
-    const [originSnapshot, destinationSnapshot, originActivation, destinationActivation, originVerification, destinationVerification] = await Promise.all([
+    const [originSnapshot, destinationSnapshot, originActivation, destinationActivation, originApproval, destinationApproval] = await Promise.all([
       db.collection("pudoLocations").doc(originId).get(),
       db.collection("pudoLocations").doc(destinationId).get(),
       db.collection("pudoLocationActivations").doc(originId).get(),
       db.collection("pudoLocationActivations").doc(destinationId).get(),
-      db.collection("pudoLocationVerifications").doc(originId).get(),
-      db.collection("pudoLocationVerifications").doc(destinationId).get(),
+      db.collection("pudoLocationApprovals").doc(originId).get(),
+      db.collection("pudoLocationApprovals").doc(destinationId).get(),
+    ]);
+    const originPartnerUid = originSnapshot.data()?.partnerUid;
+    const destinationPartnerUid = destinationSnapshot.data()?.partnerUid;
+    const [originPartner, destinationPartner] = await Promise.all([
+      typeof originPartnerUid === "string" ? db.collection("pudoPartnerAccounts").doc(originPartnerUid).get() : Promise.resolve(null),
+      typeof destinationPartnerUid === "string" ? db.collection("pudoPartnerAccounts").doc(destinationPartnerUid).get() : Promise.resolve(null),
     ]);
     if (!originSnapshot.exists || !destinationSnapshot.exists ||
         !originActivation.exists || !destinationActivation.exists ||
+        !originApproval.exists || !destinationApproval.exists ||
         originSnapshot.data()?.lifecycle !== "active" ||
         destinationSnapshot.data()?.lifecycle !== "active" ||
         originActivation.data()?.status !== "active" ||
         destinationActivation.data()?.status !== "active" ||
-        !originVerification.exists || originVerification.data()?.status !== "approved_to_activate" ||
-        !destinationVerification.exists || destinationVerification.data()?.status !== "approved_to_activate") {
-      return NextResponse.json({ error: "Both exact shipment PUDO endpoints must be physically verified and activated." }, { status: 409 });
+        originApproval.data()?.status !== "approved" ||
+        destinationApproval.data()?.status !== "approved" ||
+        !originPartner?.exists || originPartner.data()?.accountStatus !== "approved" ||
+        !destinationPartner?.exists || destinationPartner.data()?.accountStatus !== "approved") {
+      return NextResponse.json({ error: "Both exact shipment PUDO endpoints must be Admin-approved, activated, and owned by approved PUDO partner accounts." }, { status: 409 });
     }
 
     const originCoordinates = coordinate(originSnapshot.data()?.geo, "Origin");
