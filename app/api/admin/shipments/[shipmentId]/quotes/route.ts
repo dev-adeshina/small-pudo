@@ -141,11 +141,13 @@ export async function POST(request: Request, context: Context) {
         const routePricing = asRow(routeRecord.pricing);
         if (!route || !routePricing || routeRecord.shipmentId !== shipmentId || route?.method !== "road_network" ||
             !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
-            (shipment.serviceType !== "door_to_pudo" && route.originEndpointRef !== "pudoLocations/" + originId) ||
+            route.originEndpointRef !== (shipment.serviceType === "door_to_pudo"
+              ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(originEndpoint.addressId ?? "")
+              : "pudoLocations/" + originId) ||
             route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
             !routePricing.transportRoute ||
-            routePricing.transportRoute.originEndpointRef !== "pudoLocations/" + originId ||
-            routePricing.transportRoute.destinationEndpointRef !== "pudoLocations/" + destinationId) {
+            asRow(routePricing.transportRoute).originEndpointRef !== "pudoLocations/" + originId ||
+            asRow(routePricing.transportRoute).destinationEndpointRef !== "pudoLocations/" + destinationId) {
           throw Object.assign(new Error("The route snapshot does not match the exact shipment PUDO endpoints."), { code: "QUOTE_ROUTE_MISMATCH" });
         }
 
