@@ -79,12 +79,14 @@ export function createTransportPricingStore(db: Firestore) {
         const draft = data.draftConfiguration && typeof data.draftConfiguration === "object" ? asRow(data.draftConfiguration) : null;
         const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "baseRatePerKm", "packageRatesPerKgPerKm", "volumetricDivisorCm3PerKg"].some((key) => JSON.stringify(draft[key]) !== JSON.stringify(data[key])));
         const currentConfiguration = publicConfiguration(data);
-        const newModelProfile = Boolean(currentConfiguration ||
-          (draft && typeof draft.baseRatePerKm === "number" && typeof draft.volumetricDivisorCm3PerKg === "number"));
+        const newModelDraft = Boolean(draft && typeof draft.baseRatePerKm === "number" && typeof draft.volumetricDivisorCm3PerKg === "number");
+        const status = currentConfiguration
+          ? doc.id === activeId ? "active" : "published"
+          : newModelDraft ? "draft" : "legacy";
         return {
           profileId: doc.id,
           name: String(data.name ?? "Untitled profile"),
-          status: newModelProfile ? (doc.id === activeId ? "active" : data.versionId ? "published" : "draft") : "legacy",
+          status,
           hasDraftChanges,
           versionId: data.versionId ?? null,
           versionNumber: data.versionNumber ?? null,
