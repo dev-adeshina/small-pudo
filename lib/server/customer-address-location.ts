@@ -8,7 +8,10 @@ type CustomerAddressParts = {
 };
 
 export function customerAddressGeocodeQuery(address: CustomerAddressParts) {
-  return [address.addressDescription, address.city, address.state, address.country || "Nigeria"]
+  if (address.country.trim().toLowerCase() !== "nigeria") {
+    throw new TypeError("Address geocoding currently supports Nigerian addresses only.");
+  }
+  return [address.addressDescription, address.city, address.state, "Nigeria"]
     .map((part) => part.trim()).filter(Boolean).join(", ");
 }
 
