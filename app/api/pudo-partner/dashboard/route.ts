@@ -95,7 +95,7 @@ export async function GET(request: Request) {
           action,
           label: activityLabels[action] ?? "Station record updated",
           actorType: typeof event.actorType === "string" ? event.actorType : "system",
-          timestamp: event.timestamp ?? null,
+          timestamp: millis(event.timestamp) > 0 ? new Date(millis(event.timestamp)).toISOString() : null,
           version: Number.isSafeInteger(event.version) ? event.version : null,
           availabilityStatus: typeof event.availabilityStatus === "string" ? event.availabilityStatus : null,
         };
