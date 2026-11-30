@@ -37,6 +37,7 @@ test("active staging source does not import or invoke Staff authorization", asyn
     /staffActionPermissions/,
     /staffActionPermissionGrants/,
     /\/api\/staff\//,
+    /\/staff\//,
   ];
   const violations = [];
   for (const file of files) {
