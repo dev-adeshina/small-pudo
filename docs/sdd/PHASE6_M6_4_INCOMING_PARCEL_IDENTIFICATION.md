@@ -11,7 +11,7 @@
 - Only a shipment with status `Confirmed`, successful payment and a booking-confirmation timestamp is eligible.
 - The selected location must exactly match the shipment's PUDO origin. Destination PUDOs cannot identify an origin handover.
 - The partner account, location ownership, approval, activation, parcel-handover capability and worker status are rechecked inside the write transaction.
-- A replay-safe, append-only shipment event records the matched reference, parcel IDs, location, authenticated partner recorder and worker who performed the identification.
+- A replay-safe, append-only event is written separately to each matched parcel's timeline, with the matched reference, parcel ID, location, authenticated partner recorder and worker who performed the identification.
 
 ## Boundaries
 
