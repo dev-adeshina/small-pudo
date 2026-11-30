@@ -12,6 +12,7 @@ import { SurfaceCard } from "@/components/design-system/SurfaceCard";
 import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
+import { NIGERIAN_STATES } from "@/lib/geo/nigeria-location";
 
 type PartnerProfile = {
   businessName: string;
@@ -109,6 +110,8 @@ export default function PudoPartnerDashboard() {
   const [identityConsent, setIdentityConsent] = useState(false);
   const [locationName, setLocationName] = useState("");
   const [address, setAddress] = useState("");
+  const [locationState, setLocationState] = useState("");
+  const [locationCity, setLocationCity] = useState("");
   const [note, setNote] = useState("");
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
@@ -206,7 +209,7 @@ export default function PudoPartnerDashboard() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          locationName, address, registrationNote: note,
+          locationName, address, state: locationState, city: locationCity, registrationNote: note,
           latitude: Number(latitude), longitude: Number(longitude), captureMethod: "manual",
         }),
       });
@@ -409,6 +412,8 @@ export default function PudoPartnerDashboard() {
           <SurfaceCard>
             {profile.accountStatus !== "approved" ? <FeedbackState variant="empty" title="Admin approval required" description="Location registration becomes available after your partner account is approved." /> : <form className="vl-pudo-form" onSubmit={submitApplication}>
               <label className="vl-field"><span className="vl-field__label">Location name</span><input className="vl-field__input" required maxLength={160} value={locationName} onChange={e=>setLocationName(e.target.value)} disabled={busy}/></label>
+              <label className="vl-field"><span className="vl-field__label">State</span><select className="vl-field__input" required value={locationState} onChange={e=>setLocationState(e.target.value)} disabled={busy}><option value="">Select state</option>{NIGERIAN_STATES.map(state=><option key={state} value={state}>{state}</option>)}</select></label>
+              <label className="vl-field"><span className="vl-field__label">City / area</span><input className="vl-field__input" required maxLength={120} value={locationCity} onChange={e=>setLocationCity(e.target.value)} placeholder="e.g. Bariga, Ikeja, GRA" disabled={busy}/><small>Enter the actual city, town or neighbourhood where this station is located.</small></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Physical address</span><textarea className="vl-field__input" required maxLength={1000} rows={3} value={address} onChange={e=>setAddress(e.target.value)} disabled={busy}/></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Additional information (optional)</span><textarea className="vl-field__input" maxLength={1000} rows={2} value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></label>
               <label className="vl-field"><span className="vl-field__label">Latitude</span><input className="vl-field__input" type="number" step="any" required value={latitude} onChange={e=>setLatitude(e.target.value)} disabled={busy}/></label>
