@@ -75,7 +75,8 @@ export default function PudoPartnerDashboard() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
-  const [applications, setApplications] = useState<Application[]>([]);\n  const [dashboard, setDashboard] = useState<PartnerDashboardData | null>(null);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [dashboard, setDashboard] = useState<PartnerDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(false);
