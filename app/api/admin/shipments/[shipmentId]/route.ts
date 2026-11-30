@@ -159,7 +159,9 @@ export async function GET(request: Request, context: RouteContext) {
           const packages = parcelSnapshot.docs.map((document: { data(): RecordValue }) => {
             const parcel = document.data();
             const packageType = parcel.packageType;
-            if (!["document", "parcel", "box", "other"].includes(String(packageType))) {
+            const supportedPackageTypes = ["document", "parcel", "box", "other"] as const;
+            if (typeof packageType !== "string" ||
+                !supportedPackageTypes.includes(packageType as typeof supportedPackageTypes[number])) {
               throw new TypeError("Every parcel needs a supported package classification before transport pricing.");
             }
             const weight = Number(parcel.declaredWeight);
