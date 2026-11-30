@@ -151,15 +151,19 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
           ]);
           const originCapabilities = ocap.data()?.capabilities;
           const destinationCapabilities = dcap.data()?.capabilities;
+          const originPartnerApproved = Boolean(originPartner && originPartner.exists &&
+            originPartner.data()?.accountStatus === "approved");
+          const destinationPartnerApproved = Boolean(destinationPartner && destinationPartner.exists &&
+            destinationPartner.data()?.accountStatus === "approved");
           const originActive = oc.exists && oc.data()?.lifecycle === "active" &&
             oa.exists && oa.data()?.status === "active" &&
             oapproval.exists && oapproval.data()?.status === "approved" &&
-            originPartner?.exists === true && originPartner.data()?.accountStatus === "approved" &&
+            originPartnerApproved &&
             Array.isArray(originCapabilities) && originCapabilities.includes("parcel_handover");
           const destinationActive = dc.exists && dc.data()?.lifecycle === "active" &&
             da.exists && da.data()?.status === "active" &&
             dapproval.exists && dapproval.data()?.status === "approved" &&
-            destinationPartner?.exists === true && destinationPartner.data()?.accountStatus === "approved" &&
+            destinationPartnerApproved &&
             Array.isArray(destinationCapabilities) && destinationCapabilities.includes("custody_acceptance");
 
           const originOperation = oo.exists ? oo.data()! : null;
