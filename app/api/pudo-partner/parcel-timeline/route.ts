@@ -92,8 +92,17 @@ export async function GET(request: Request) {
     const originId = row(shipmentData.origin).pudoLocationId;
     const destinationId = row(shipmentData.destination).pudoLocationId;
     const locationIds = [originId, destinationId].filter((value): value is string => typeof value === "string");
-    const locations = await Promise.all(locationIds.map(id => db.collection("pudoLocations").doc(id).get()));
-    if (!locations.some(snapshot => snapshot.exists && snapshot.data()?.partnerUid === auth.uid)) {
+    const endpointAccess = await Promise.all(locationIds.map(async id => {
+      const [location, approval, activation] = await Promise.all([
+        db.collection("pudoLocations").doc(id).get(),
+        db.collection("pudoLocationApprovals").doc(id).get(),
+        db.collection("pudoLocationActivations").doc(id).get(),
+      ]);
+      return location.exists && location.data()?.partnerUid === auth.uid &&
+        location.data()?.lifecycle === "active" && approval.data()?.status === "approved" &&
+        activation.data()?.status === "active";
+    }));
+    if (!endpointAccess.some(Boolean)) {
       return response({ error: "This parcel timeline is not available to your partner account." }, 403);
     }
     const events = await root.collection("shipments").doc(shipmentId).collection("events")
