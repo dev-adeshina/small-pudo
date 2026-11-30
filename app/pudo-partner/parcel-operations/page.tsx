@@ -131,6 +131,17 @@ export default function ParcelOperationsPage() {
     setTimeline(data.timeline ?? []);
   }
 
+  async function viewEvidence(evidenceId: string) {
+    try {
+      const response = await fetch(`/api/pudo-partner/parcel-evidence?evidenceId=${encodeURIComponent(evidenceId)}`, { headers: await headers(), cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.error || "Unable to open this parcel photograph.");
+      window.open(data.url, "_blank", "noopener,noreferrer");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to open parcel photograph.");
+    }
+  }
+
   async function submitActivity() {
     if (!lookup || !parcelId || !workerId) { setError("Select the parcel and registered person responsible for this activity."); return; }
     setBusy(true); setError(""); setNotice("");
@@ -263,7 +274,7 @@ export default function ParcelOperationsPage() {
             {item.inspectionResult && <p className="text-sm">Inspection: {item.inspectionResult}</p>}
             {item.intakeOutcome && <p className="text-sm">Outcome: {item.intakeOutcome} — {item.reason}</p>}
             {item.assignment?.driverName && <p className="text-sm">Assigned driver: {item.assignment.driverName}</p>}
-            {item.photoEvidenceIds?.length ? <p className="text-xs text-slate-500">{item.photoEvidenceIds.length} private parcel photograph(s) attached</p> : null}
+            {item.photoEvidenceIds?.length ? <div className="mt-1 flex flex-wrap gap-2 text-xs">{item.photoEvidenceIds.map((id, index) => <button key={id} type="button" className="underline" onClick={() => void viewEvidence(id)}>View parcel photo {index + 1}</button>)}</div> : null}
             {item.receiverAcknowledged && <p className="text-xs text-slate-500">Receiving person acknowledged the transfer.</p>}
           </li>)}</ol>}
         </SurfaceCard>}
