@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { Activity, ClipboardList, Package, Camera, Bike, CalendarClock, MapPin, Plus, LogOut, LayoutDashboard } from "lucide-react";
+import { Activity, ClipboardList, Package, PackageSearch, Camera, Bike, CalendarClock, MapPin, Plus, LogOut, LayoutDashboard } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { WorkspaceShell, type WorkspaceNavigationItem } from "@/components/design-system/WorkspaceShell";
 import { PageHeader } from "@/components/design-system/PageHeader";
@@ -48,6 +48,7 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Parcel intake", href: "/pudo-partner#intake", section: "OPERATIONS", icon: Camera },
   { label: "Door pickup", href: "/pudo-partner#door-pickup", section: "OPERATIONS", icon: Bike },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
+  { label: "Incoming parcels", href: "/pudo-partner/incoming-parcels", section: "OPERATIONS", icon: PackageSearch },
   { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
@@ -367,9 +368,9 @@ export default function PudoPartnerDashboard() {
           )}
         </SurfaceCard>
 
-        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Operational queues will appear as shipment identification and custody workflows are implemented.</p></div></div>
+        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Identify confirmed incoming bookings, record physical intake and manage dispatch handovers.</p></div></div>
         <section className="vl-pudo-operations-grid">
-          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Incoming parcels</h3><p>Identify expected shipments addressed to your activated station.</p><span className="vl-pudo-coming">Parcel identification is scheduled for M6.4</span></div></article>
+          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Incoming parcels</h3><p>Match a confirmed shipment or parcel reference to a booking for this origin PUDO.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/incoming-parcels">Identify incoming parcel</Link></div></article>
           <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Record physical receipt, photographs, measured weight, dimensions and condition.</p><span className="vl-pudo-coming">Physical intake workflow is scheduled for M6.5</span></div></article>
           <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>See pickup requests, customer addresses, schedules and responsible personnel.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p>{profile.accountStatus === "approved" ? <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link> : <span className="vl-pudo-coming">Available after Admin approval</span>}</div></article>
