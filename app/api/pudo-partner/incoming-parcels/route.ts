@@ -208,7 +208,7 @@ export async function POST(request: Request) {
           });
         }
       });
-      return { alreadyRecorded: false, eventIds };
+      return { alreadyRecorded: false, eventIds, identifiedByWorker: { workerId, name: workerData.name ?? null, role: workerData.role ?? null } };
     });
 
     return response({
