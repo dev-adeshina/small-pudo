@@ -12,7 +12,7 @@ type Row = Record<string, unknown>;
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 const row = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
-const eventIdFor = (uid: string, key: string) => createHash("sha256").update(`parcel-activity:${uid}:${key}`).digest("hex");
+const eventIdFor = (uid: string, shipmentId: string, parcelId: string, locationId: string, key: string) => createHash("sha256").update(`parcel-activity:${uid}:${shipmentId}:${parcelId}:${locationId}:${key}`).digest("hex");
 
 function httpError(message: string, status: number): Error & { status: number } {
   return Object.assign(new Error(message), { status });
@@ -157,7 +157,7 @@ export async function POST(request: Request) {
     const partnerRef = db.collection("pudoPartnerAccounts").doc(auth.uid);
     const approvalRef = db.collection("pudoLocationApprovals").doc(locationId);
     const activationRef = db.collection("pudoLocationActivations").doc(locationId);
-    const eventId = eventIdFor(auth.uid, suppliedKey);
+    const eventId = eventIdFor(auth.uid, String(body.shipmentId), String(body.parcelId), locationId, suppliedKey);
     const eventRef = shipmentRef.collection("events").doc(eventId);
     const now = new Date().toISOString();
 
@@ -181,7 +181,12 @@ export async function POST(request: Request) {
       if (!worker.exists || worker.data()?.partnerUid !== auth.uid || worker.data()?.status !== "active") {
         throw httpError("Select an active worker registered at this PUDO location.", 409);
       }
-      if (existing.exists) return { alreadyRecorded: true, eventId };
+      if (existing.exists) {
+        if (existing.data()?.parcelId !== String(body.parcelId) || existing.data()?.eventType !== String(body.activityType)) {
+          throw httpError("This idempotency key was already used for a different parcel activity.", 409);
+        }
+        return { alreadyRecorded: true, eventId };
+      }
       if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== String(body.shipmentId)) {
         throw httpError("The selected parcel is not linked to this shipment.", 404);
       }
