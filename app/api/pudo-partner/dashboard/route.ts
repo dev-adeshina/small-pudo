@@ -35,6 +35,10 @@ export async function GET(request: Request) {
       adminDb.collection("pudoLocations").where("partnerUid", "==", auth.uid).limit(100).get(),
     ]);
     if (!partner.exists) return response({ error: "A registered PUDO partner account is required." }, 403);
+    const accountStatus = partner.data()?.accountStatus;
+    if (accountStatus === "suspended" || accountStatus === "revoked") {
+      return response({ error: "Your PUDO partner account is not authorised to access operational dashboard data." }, 403);
+    }
 
     const locations = await Promise.all(ownedLocations.docs.map(async (document) => {
       const [application, approval, activation, capability, operations] = await Promise.all([
