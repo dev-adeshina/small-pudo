@@ -9,8 +9,8 @@ Make the partner-managed availability and capacity configuration operationally m
 
 ## Implemented
 
-- PUDO network readiness and the staff Operations availability/capacity store now read `pudoLocationApprovals/{locationId}` and require `status === "approved"`; neither treats the legacy Operations verification collection as the location-approval authority.
-- Staff Operations lists, reads and writes also require the owning partner account to remain Admin-approved.
+- PUDO network readiness now reads `pudoLocationApprovals/{locationId}` and require `status === "approved"`; neither treats the legacy Operations verification collection as the location-approval authority.
+- The PUDO Partner's own availability/capacity API is the sole write authority and requires the owning partner account to remain Admin-approved.
 - Both endpoint partner accounts must remain Admin-approved (`accountStatus === "approved"`).
 - Both locations must remain active and activated, and the required base capabilities must still be present:
   - Origin: `parcel_handover`.
