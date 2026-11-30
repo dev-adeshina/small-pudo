@@ -56,7 +56,7 @@ Every partner save:
 - Creates an immutable version snapshot.
 - Adds a location audit event with actor UID, actor type, availability status, capacity count and required reason.
 
-Operations can continue to view and manage the same configuration through the existing staff workspace. Capability approval and location activation remain Operations-controlled.
+Capability approval and location activation remain Operations-controlled. Integration with the pre-existing `/staff/pudo-operations` workspace is outside this Phase 6 slice and is not a browser acceptance requirement; that route uses the separate legacy staff-workspace authorization flow.
 
 ## Explicit boundaries
 
