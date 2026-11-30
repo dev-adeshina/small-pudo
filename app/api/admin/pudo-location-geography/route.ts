@@ -12,9 +12,10 @@ export async function GET(request: Request) {
   if (!authorization.ok) return authorization.response;
   try {
     const { db } = createShipmentFirestoreRuntime();
-    const snapshot = await db.collection("pudoLocations").where("lifecycle", "==", "active").limit(200).get();
+    const snapshot = await db.collection("pudoLocations").limit(200).get();
     const locations = snapshot.docs.flatMap((doc) => {
       const data = doc.data();
+      if (!["active", "submitted"].includes(String(data.lifecycle))) return [];
       if (normalizeNigerianState(data.state) && normalizePudoCity(data.city)) return [];
       return [{ locationId: doc.id, name: String(data.name ?? "PUDO location"), address: String(data.address ?? ""), state: "", city: "" }];
     });
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
     const eventRef = locationRef.collection("auditEvents").doc();
     await db.runTransaction(async (transaction) => {
       const location = await transaction.get(locationRef);
-      if (!location.exists || location.data()?.lifecycle !== "active") throw new Error("Active PUDO location not found.");
+      if (!location.exists || !["active", "submitted"].includes(String(location.data()?.lifecycle))) throw new Error("Submitted or active PUDO location not found.");
       transaction.update(locationRef, { state, city, geographyUpdatedAt: FieldValue.serverTimestamp(), geographyUpdatedBy: authorization.uid, updatedAt: FieldValue.serverTimestamp() });
       transaction.create(eventRef, { action: "pudo_location_geography_updated", actorType: "admin", actorUid: authorization.uid, locationId, state, city, timestamp: FieldValue.serverTimestamp() });
     });
