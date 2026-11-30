@@ -149,7 +149,7 @@ export default function PudoPartnerOperationsPage() {
   }, [user, requestHeaders]);
 
   useEffect(() => {
-    if (!user || !locationId) { setData(null); return; }
+    if (!user || !locationId) return;
     let cancelled = false;
     setLoading(true); setError(""); setNotice("");
     void load(locationId).catch(cause => {
@@ -214,7 +214,7 @@ export default function PudoPartnerOperationsPage() {
       breadcrumbs={[{ label: "PUDO workspace", href: "/pudo-partner" }, { label: "Availability & capacity" }]}>
       <div className="vl-pudo-dashboard">
         <PageHeader eyebrow="Station management" title="Availability & capacity"
-          description="Maintain your station's local opening schedule, temporary closures and declared handling limits. VeriLyft Operations approval and location activation remain separate controls." />
+          description="Maintain your station&apos;s local opening schedule, temporary closures and declared handling limits. VeriLyft Operations approval and location activation remain separate controls." />
         {error && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Something needs attention" description={error} /></div>}
         {notice && <p className="vl-pudo-footnote" role="status">{notice}</p>}
         {loading && <FeedbackState variant="loading" title="Loading operational configuration" description="Retrieving the selected station's saved schedule and capacity." />}
