@@ -233,32 +233,27 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
         { locationId: originPudoLocationId, actions: originActions },
         { locationId: destinationPudoLocationId, actions: destinationActions },
       ]) {
-        const capabilityId = endpoint.locationId + "__" + serviceCode;
-        const capabilityPath = "pudoLocationServiceCapabilities/" + capabilityId;
-        if (!evidenceReferences.includes(capabilityPath)) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "The eligibility decision does not reference the exact PUDO service capability record." };
-        }
+        const capabilityId = endpoint.locationId;
+        const capabilityPath = "pudoLocationCapabilities/" + capabilityId;
+        const approvalPath = "pudoLocationApprovals/" + capabilityId;
         const capabilityRef = capabilities.doc(capabilityId);
-        const activationRef = activations.doc(endpoint.locationId!);
-        const verificationRef = verifications.doc(endpoint.locationId!);
-        const [capability, activation, verification] = transaction
+        const activationRef = activations.doc(capabilityId);
+        const approvalRef = approvals.doc(capabilityId);
+        const [capability, activation, approval] = transaction
           ? await Promise.all([
-            transaction.get(capabilityRef), transaction.get(activationRef), transaction.get(verificationRef),
+            transaction.get(capabilityRef), transaction.get(activationRef), transaction.get(approvalRef),
           ])
-          : await Promise.all([capabilityRef.get(), activationRef.get(), verificationRef.get()]);
+          : await Promise.all([capabilityRef.get(), activationRef.get(), approvalRef.get()]);
         const capabilityData = capability.data();
-        const capabilityExpiry = dateMillis(capabilityData?.validUntil);
-        if (!evidenceReferences.includes("pudoLocationActivations/" + endpoint.locationId) ||
-          !evidenceReferences.includes("pudoLocationVerifications/" + endpoint.locationId) ||
+        const enabledCapabilities = Array.isArray(capabilityData?.capabilities) ? capabilityData.capabilities : [];
+        if (!evidenceReferences.includes(capabilityPath) ||
+          !evidenceReferences.includes("pudoLocationActivations/" + capabilityId) ||
+          !evidenceReferences.includes(approvalPath) ||
           !activation.exists || activation.data()?.status !== "active" ||
-          !verification.exists || verification.data()?.status !== "approved_to_activate" ||
-          !capability.exists || !capabilityData || capabilityData.status !== "active" ||
-          capabilityData.locationId !== endpoint.locationId ||
-          capabilityData.serviceCode !== serviceCode ||
-          capabilityExpiry === null || capabilityExpiry <= now().getTime() ||
-          !Array.isArray(capabilityData.supportedActions) ||
-          endpoint.actions.some((action) => !capabilityData.supportedActions.includes(action))) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "A required PUDO activation, physical verification or service capability is missing, expired or does not support the required endpoint actions." };
+          !approval.exists || approval.data()?.status !== "approved" ||
+          !capability.exists || !capabilityData ||
+          endpoint.actions.some((action) => !enabledCapabilities.includes(action))) {
+          return { eligible: false as const, outcome: "pending_verification" as const, reason: "A required Admin-approved PUDO activation or standard capability is missing or does not support the required endpoint actions." };
         }
         capabilityEvidence.push({ capabilityId, ...capabilityData });
       }
