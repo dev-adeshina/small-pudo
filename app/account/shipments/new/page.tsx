@@ -189,10 +189,19 @@ export default function NewShipmentPage() {
       const recipientAddress = addresses.find(item => item.addressId === recipientAddressId);
       const origin = kinds.origin === "pudo"
         ? { type: "pudo", pudoLocationId: originPudoId }
-        : senderAddress ? { type: "address", country: senderAddress.country, state: senderAddress.state, city: senderAddress.city, addressDescription: senderAddress.addressDescription } : null;
+        : senderAddress ? {
+            type: "address", addressId: senderAddress.addressId,
+            ...(serviceType === "door_to_pudo" ? { operationalPudoLocationId: originOperationalPudoId } : {}),
+            country: senderAddress.country, state: senderAddress.state, city: senderAddress.city,
+            addressDescription: senderAddress.addressDescription,
+          } : null;
       const destination = kinds.destination === "pudo"
         ? { type: "pudo", pudoLocationId: destinationPudoId }
-        : recipientAddress ? { type: "address", country: recipientAddress.country, state: recipientAddress.state, city: recipientAddress.city, addressDescription: recipientAddress.addressDescription } : null;
+        : recipientAddress ? {
+            type: "address", addressId: recipientAddress.addressId,
+            country: recipientAddress.country, state: recipientAddress.state, city: recipientAddress.city,
+            addressDescription: recipientAddress.addressDescription,
+          } : null;
       if (!origin || !destination) throw new Error("Choose a saved address or a PUDO location for both shipment endpoints.");
       if (!serviceCode) throw new Error("Choose Standard, Express or Scheduled as your requested service level.");
       if (!itemType || !weightBand) throw new Error("Choose the item type and approximate weight range.");
