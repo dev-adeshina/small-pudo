@@ -36,12 +36,12 @@ function validateInput(input: PudoPersonnelInput) {
   }
   assertText(input.name, "Worker full name", 120);
   assertText(input.phone, "Worker phone number", 30);
-  if (!/^[+]?[0-9\s().-]{7,30}$/.test(input.phone.trim())) {
+  if (!/^[+]?[0-9\\s().-]{7,30}$/.test(input.phone.trim())) {
     throw new TypeError("Enter a valid worker phone number.");
   }
   if (input.email !== undefined && input.email !== "") {
     assertText(input.email, "Worker email", 254);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.email.trim())) {
       throw new TypeError("Enter a valid worker email address.");
     }
   }
@@ -60,7 +60,7 @@ function timestampMillis(value: unknown): number {
 function normalizedInput(input: PudoPersonnelInput) {
   return {
     name: input.name.trim(),
-  if (!/^[+]?[0-9\s().-]{7,30}$/.test(input.phone.trim())) {
+    phone: input.phone.trim(),
     email: input.email?.trim().toLowerCase() || null,
     role: input.role,
   };
