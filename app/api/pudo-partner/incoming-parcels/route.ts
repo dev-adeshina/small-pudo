@@ -172,6 +172,10 @@ export async function POST(request: Request) {
           (matchedBy === "parcel" && !parcelReferenceMatches(row(parcel.data()), reference, shipmentId)))) {
         throw Object.assign(new Error("One or more parcel records changed. Search again before continuing."), { status: 409 });
       }
+      if (eventSnapshots.every(snapshot => snapshot.exists)) return { alreadyRecorded: true };
+      if (eventSnapshots.some(snapshot => snapshot.exists)) {
+        throw Object.assign(new Error("A partial parcel-identification history exists. Ask Admin to review the shipment timeline."), { status: 409 });
+      }
       if (evidenceSnapshots.length !== allEvidenceIds.length ||
           evidenceSnapshots.some(snapshot => !snapshot.exists || row(snapshot.data()).partnerUid !== authorization.uid ||
             row(snapshot.data()).locationId !== locationId || row(snapshot.data()).workerId !== workerId ||
@@ -179,10 +183,6 @@ export async function POST(request: Request) {
             !expectedParcelIds.includes(String(row(snapshot.data()).parcelId)) ||
             row(snapshot.data()).attachedToEventId)) {
         throw Object.assign(new Error("Every identification photograph must belong to the selected parcel, worker, PUDO and partner and must not already be attached."), { status: 409 });
-      }
-      if (eventSnapshots.every(snapshot => snapshot.exists)) return { alreadyRecorded: true };
-      if (eventSnapshots.some(snapshot => snapshot.exists)) {
-        throw Object.assign(new Error("A partial parcel-identification history exists. Ask Admin to review the shipment timeline."), { status: 409 });
       }
 
       selectedParcelSnapshots.forEach((parcel, index) => {
