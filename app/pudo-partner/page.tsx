@@ -305,7 +305,6 @@ export default function PudoPartnerDashboard() {
                   <div className="vl-pudo-location-copy"><strong>{item.locationName || "PUDO location"}</strong><small>Location reference: {item.locationId}</small></div>
                   <StatusBadge label={statusLabel(item.status)} tone={statusTone(item.status)} />
                   <Link className="vl-button vl-button--secondary vl-button--sm" href={`/pudo-partner/applications/${item.locationId}`}>View details</Link>
-                  {item.lifecycle === "active" && item.operationalStatus === "active" && <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/operations">Manage availability &amp; capacity</Link>}
                 </article>
               ))}
             </div>
