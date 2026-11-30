@@ -224,7 +224,7 @@ export default function PudoPersonnelPage() {
             </SurfaceCard>
 
             {!canManagePersonnel ? (
-              <SurfaceCard><FeedbackState variant="empty" title="PUDO activation required" description="Personnel registration and management are locked until VeriLyft Operations activates this location. Approval alone does not activate it." /></SurfaceCard>
+              <SurfaceCard><FeedbackState variant="empty" title="PUDO activation required" description="Personnel registration and management are locked until Admin approval activates this location and enables its standard capabilities." /></SurfaceCard>
             ) : (
               <>
             <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">PERSONNEL REGISTER</span><h2>{editingId ? "Update personnel" : "Register personnel"}</h2><p>Register each worker with a reachable phone number and the operational role they perform at this location.</p></div></div>
