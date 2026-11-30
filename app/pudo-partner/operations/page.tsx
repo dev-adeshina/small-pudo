@@ -105,7 +105,8 @@ export default function PudoPartnerOperationsPage() {
     return { Authorization: `Bearer ${await user.getIdToken()}` };
   }, [user]);
 
-  const load = useCallback(async (selectedId: string) => {
+  const load = useCallback(async (selectedId: string, showLoading = false) => {
+    if (showLoading) { setLoading(true); setError(""); setNotice(""); }
     const response = await fetch(`/api/pudo-partner/operations/${encodeURIComponent(selectedId)}`, {
       headers: await requestHeaders(), cache: "no-store",
     });
@@ -151,8 +152,7 @@ export default function PudoPartnerOperationsPage() {
   useEffect(() => {
     if (!user || !locationId) return;
     let cancelled = false;
-    setLoading(true); setError(""); setNotice("");
-    void load(locationId).catch(cause => {
+    void load(locationId, true).catch(cause => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load operational configuration.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -234,7 +234,7 @@ export default function PudoPartnerOperationsPage() {
             {!loading && data && (
               <>
                 <SurfaceCard>
-                  <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">OPENING HOURS</span><h2>Availability schedule</h2><p>Set the station's IANA time zone, normal weekly hours and dated exceptions. A temporary unavailable status overrides the weekly schedule.</p></div></div>
+                  <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">OPENING HOURS</span><h2>Availability schedule</h2><p>Set the station&apos;s IANA time zone, normal weekly hours and dated exceptions. A temporary unavailable status overrides the weekly schedule.</p></div></div>
                   <div className="vl-pudo-form">
                     <label className="vl-field"><span className="vl-field__label">Location time zone</span><input className="vl-field__input" value={availability.timezone} onChange={event => setAvailability(current => ({ ...current, timezone: event.target.value }))} placeholder="Africa/Lagos" /></label>
                     <label className="vl-field"><span className="vl-field__label">Availability status</span><select className="vl-field__input" value={availability.status} onChange={event => setAvailability(current => ({ ...current, status: event.target.value as Availability["status"] }))}><option value="available">Available according to schedule</option><option value="unavailable">Temporarily unavailable</option></select></label>
