@@ -55,7 +55,7 @@ function createFirestore(seed = {}) {
     async runTransaction(callback) {
       const transaction = {
         async get(reference) {
-          if (typeof reference.get === "function" && !reference.path) return reference.get();
+          if (Array.isArray(reference.filters)) return reference.get();
           return snapshot(reference.path);
         },
         create(reference, value) {
