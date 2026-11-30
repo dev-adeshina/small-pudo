@@ -89,6 +89,7 @@ export function createPudoPartnerPortalStore({
   const applications = db.collection("pudoPartnerApplications");
   const locations = db.collection("pudoLocations");
   const verifications = db.collection("pudoLocationVerifications");
+  const approvals = db.collection("pudoLocationApprovals");
   const activations = db.collection("pudoLocationActivations");
 
   async function requirePartner(uid: string) {
@@ -262,11 +263,13 @@ export function createPudoPartnerPortalStore({
       const snapshot = await applications.where("partnerUid", "==", uid).limit(100).get();
       const rows = await Promise.all(snapshot.docs.map(async (doc) => {
         const data = doc.data();
-        const [verification, location, activation] = await Promise.all([
+        const [approval, verification, location, activation] = await Promise.all([
+          approvals.doc(doc.id).get(),
           verifications.doc(doc.id).get(),
           locations.doc(doc.id).get(),
           activations.doc(doc.id).get(),
         ]);
+        const approvalData = approval.exists ? approval.data()! : null;
         const verificationData = verification.exists ? verification.data()! : null;
         const locationData = location.exists ? location.data()! : null;
         const activationData = activation.exists ? activation.data()! : null;
@@ -274,14 +277,14 @@ export function createPudoPartnerPortalStore({
           locationId: doc.id,
           locationName: locationData?.name ?? "",
           businessName: data.businessName,
-          status: verificationData?.status ?? data.status ?? "submitted",
+          status: approvalData?.status ?? verificationData?.status ?? data.status ?? "submitted",
           lifecycle: locationData?.lifecycle ?? "submitted",
           operationalStatus: activationData?.status ?? "not_activated",
           decisionReason: verificationData?.status === "clarification_required"
             ? verificationData.decisionReason ?? ""
             : "",
           createdAt: data.createdAt,
-          updatedAt: verificationData?.updatedAt ?? activationData?.updatedAt ?? data.updatedAt,
+          updatedAt: approvalData?.updatedAt ?? verificationData?.updatedAt ?? activationData?.updatedAt ?? data.updatedAt,
         };
       }));
       const timestamp = (value: unknown): number => {
@@ -297,15 +300,17 @@ export function createPudoPartnerPortalStore({
     async getApplication(uid: string, locationId: string) {
       await requirePartner(uid);
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(locationId)) throw new TypeError("A valid application ID is required.");
-      const [application, location, verification] = await Promise.all([
+      const [application, location, approval, verification] = await Promise.all([
         applications.doc(locationId).get(),
         locations.doc(locationId).get(),
+        approvals.doc(locationId).get(),
         verifications.doc(locationId).get(),
       ]);
       if (!application.exists || application.data()?.partnerUid !== uid || !location.exists ||
           location.data()?.partnerUid !== uid) {
         return null;
       }
+      const approvalData = approval.exists ? approval.data()! : null;
       const verificationData = verification.exists ? verification.data()! : null;
       const responses = await applications.doc(locationId).collection("partnerResponses")
         .orderBy("createdAt", "asc").get();
@@ -318,7 +323,7 @@ export function createPudoPartnerPortalStore({
           registrationNote: location.data()?.registrationNote ?? "",
           geo: location.data()?.geo ?? null,
         },
-        status: verificationData?.status ?? application.data()?.status ?? "submitted",
+        status: approvalData?.status ?? verificationData?.status ?? application.data()?.status ?? "submitted",
         decisionReason: verificationData?.status === "clarification_required"
           ? verificationData.decisionReason ?? ""
           : "",
