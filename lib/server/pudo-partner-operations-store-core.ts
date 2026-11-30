@@ -12,6 +12,9 @@ type ServiceFees = { collectionFeeNgn: number; receivingFeeNgn: number };
 function validateServiceFees(value: unknown): ServiceFees {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Both PUDO service fees are required.");
   const row = value as Record<string, unknown>;
+  if (Object.keys(row).some(key => key !== "collectionFeeNgn" && key !== "receivingFeeNgn")) {
+    throw new TypeError("PUDO service fee configuration contains an unsupported field.");
+  }
   const validate = (amount: unknown, label: string) => {
     if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000) {
       throw new TypeError(`${label} must be a finite NGN amount of zero or more.`);
