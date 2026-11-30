@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { custodyTransition, validateParcelActivity } from "../lib/shipment/parcel-timeline.mjs";
+
+const base = {
+  shipmentId: "shipment-1",
+  parcelId: "parcel-1",
+  locationId: "pudo-1",
+  workerId: "worker-1",
+  photoEvidenceIds: ["evidence-1"],
+};
+
+test("inspection requires photos, actual dimensions, weight and condition", () => {
+  const result = validateParcelActivity({
+    ...base,
+    activityType: "inspection_recorded",
+    measurements: { weight: 2.4, weightUnit: "kg", length: 30, width: 20, height: 10, dimensionUnit: "cm" },
+    condition: "good",
+    packagingCondition: "intact",
+    inspectionResult: "passed",
+  });
+  assert.equal(result.valid, true);
+  assert.equal(validateParcelActivity({ ...base, activityType: "inspection_recorded", photoEvidenceIds: [] }).valid, false);
+});
+
+test("physical intake decisions require photographs and refusal/hold reasons", () => {
+  assert.equal(validateParcelActivity({ ...base, activityType: "intake_accepted" }).valid, true);
+  assert.equal(validateParcelActivity({ ...base, activityType: "intake_refused" }).valid, false);
+  assert.equal(validateParcelActivity({ ...base, activityType: "intake_held", reason: "Packaging discrepancy" }).valid, true);
+});
+
+test("dispatch assignment does not require photos or transfer custody", () => {
+  assert.equal(validateParcelActivity({ ...base, activityType: "driver_assigned", photoEvidenceIds: [] }).valid, true);
+  assert.equal(custodyTransition("driver_assigned", "origin_pudo"), "origin_pudo");
+});
+
+test("custody moves only on accepted intake, acknowledged driver handover and destination receipt", () => {
+  assert.equal(custodyTransition("intake_accepted", "none"), "origin_pudo");
+  assert.equal(custodyTransition("custody_transferred_to_driver", "origin_pudo"), "driver");
+  assert.equal(custodyTransition("destination_received", "driver"), "destination_pudo");
+  assert.throws(() => custodyTransition("destination_received", "origin_pudo"));
+  assert.equal(validateParcelActivity({
+    ...base, activityType: "custody_transferred_to_driver",
+    driverWorkerId: "driver-2", receiverAcknowledged: true,
+  }).valid, true);
+});
