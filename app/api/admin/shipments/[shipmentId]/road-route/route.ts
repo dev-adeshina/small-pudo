@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
@@ -44,7 +44,7 @@ function routeProvider(configuration: Row) {
   return configuration.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
 }
 
-async function loadApprovedPudoForRoute(db: FirebaseFirestore.Firestore, locationId: string, requiredActions: string[]) {
+async function loadApprovedPudoForRoute(db: Firestore, locationId: string, requiredActions: string[]) {
   const [location, activation, approval, capability] = await Promise.all([
     db.collection("pudoLocations").doc(locationId).get(),
     db.collection("pudoLocationActivations").doc(locationId).get(),
