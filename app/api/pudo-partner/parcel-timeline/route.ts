@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import type { DocumentSnapshot, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { custodyTransition, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
+import { custodyTransition, isAssignedParcelWorker, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -216,7 +216,7 @@ export async function POST(request: Request) {
 
       const parcelData = row(parcel.data());
       if (activityType !== "worker_assigned" &&
-          (parcelData.assignedWorkerId !== workerId || parcelData.assignedWorkerLocationId !== locationId)) {
+          !isAssignedParcelWorker(parcelData, workerId, locationId)) {
         throw httpError("Assign this registered worker to the parcel before recording their activity.", 409);
       }
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
