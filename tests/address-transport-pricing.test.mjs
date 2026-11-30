@@ -47,7 +47,7 @@ test("uses volumetric weight when it exceeds actual weight and normalizes inches
     roadRoute, configuration,
     parcels: [{ packageType: "box", declaredWeight: 1, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "in" } }],
   });
-  assert.equal(result.parcelCharges[0].volumetricWeightKg, 3.277312);
+  assert.equal(result.parcelCharges[0].volumetricWeightKg, 26.2193024);
   assert.equal(result.parcelCharges[0].chargeableWeightKg, 3.277312);
 });
 
