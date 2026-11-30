@@ -198,7 +198,7 @@ export default function ParcelOperationsPage() {
     : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
 
   return (
-    <WorkspaceShell title="PUDO Partner" subtitle="Parcel handling and custody timeline" navigation={nav}>
+    <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER" navigation={nav} breadcrumbs={[{ label: "PUDO workspace", href: "/pudo-partner" }, { label: "Parcel timeline" }]}>
       <div className="space-y-6">
         <PageHeader title="Parcel activity timeline" description="Record every parcel-handling step, the registered person responsible, measurements and private photographic evidence." />
         <SurfaceCard>
