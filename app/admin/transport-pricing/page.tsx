@@ -29,7 +29,7 @@ type Configuration = {
 type Profile = {
   profileId: string;
   name: string;
-  status: "active" | "published" | "draft";
+  status: "active" | "published" | "draft" | "legacy";
   hasDraftChanges?: boolean;
   versionId?: string | null;
   versionNumber?: number | null;
@@ -128,8 +128,8 @@ export default function TransportPricingPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Unable to create pricing profile.");
-      await reload(token);
-      const created = profiles.find((profile) => profile.profileId === data.profileId);
+      const latest = await reload(token);
+      const created = (latest.profiles ?? []).find((profile: Profile) => profile.profileId === data.profileId);
       setSelectedProfileId(data.profileId);
       setConfiguration({ ...EMPTY, ...(created?.configuration ?? {}) });
       setNewProfileName("");
@@ -232,7 +232,7 @@ export default function TransportPricingPage() {
               <div className="grid gap-3 md:grid-cols-2">
                 {profiles.map((profile) => <div key={profile.profileId} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{profile.name}</p><p className="mt-1 text-xs uppercase tracking-wide text-slate-500">{profile.status}{profile.hasDraftChanges ? " · unpublished edits" : ""}{profile.versionNumber ? " · v" + profile.versionNumber : " · not published"}</p></div>
-                    {profile.status === "active" ? <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Active</span> : <Button type="button" variant="secondary" size="sm" disabled={!profile.versionId || saving} onClick={() => void activate(profile.profileId)}>Activate</Button>}
+                    {profile.status === "active" ? <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Active</span> : profile.status === "legacy" ? <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Legacy additive · not used</span> : <Button type="button" variant="secondary" size="sm" disabled={!profile.versionId || saving} onClick={() => void activate(profile.profileId)}>Activate</Button>}
                   </div>
                   <Button type="button" variant="ghost" size="sm" className="mt-3" onClick={() => { setSelectedProfileId(profile.profileId); setConfiguration({ ...EMPTY, ...(profile.configuration ?? {}) }); }}>Edit this profile</Button>
                 </div>)}
