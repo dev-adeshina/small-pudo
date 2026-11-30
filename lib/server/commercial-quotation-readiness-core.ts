@@ -234,6 +234,9 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
         { locationId: destinationPudoLocationId, actions: destinationActions },
       ]) {
         const capabilityId = endpoint.locationId;
+        if (!capabilityId) {
+          return { eligible: false as const, outcome: "pending_verification" as const, reason: "Both exact PUDO endpoint identifiers are required for capability verification." };
+        }
         const capabilityPath = "pudoLocationCapabilities/" + capabilityId;
         const approvalPath = "pudoLocationApprovals/" + capabilityId;
         const capabilityRef = capabilities.doc(capabilityId);
