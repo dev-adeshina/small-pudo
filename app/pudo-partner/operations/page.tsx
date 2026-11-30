@@ -162,6 +162,7 @@ export default function PudoPartnerOperationsPage() {
           const operations = await load(active[0].locationId);
           if (!cancelled) applyOperationsData(operations);
         }
+        if (!cancelled) setLoading(false);
       } catch (cause) {
         if (!cancelled) {
           setError(cause instanceof Error ? cause.message : "Unable to load PUDO locations.");
