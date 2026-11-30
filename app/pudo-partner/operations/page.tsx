@@ -105,8 +105,7 @@ export default function PudoPartnerOperationsPage() {
     return { Authorization: `Bearer ${await user.getIdToken()}` };
   }, [user]);
 
-  const load = useCallback(async (selectedId: string, showLoading = false) => {
-    if (showLoading) { setLoading(true); setError(""); setNotice(""); }
+  const load = useCallback(async (selectedId: string) => {
     const response = await fetch(`/api/pudo-partner/operations/${encodeURIComponent(selectedId)}`, {
       headers: await requestHeaders(), cache: "no-store",
     });
@@ -141,10 +140,14 @@ export default function PudoPartnerOperationsPage() {
         if (!cancelled) {
           setLocations(active);
           setLocationId(active[0]?.locationId ?? "");
+          if (active.length === 0) setLoading(false);
         }
       } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load PUDO locations.");
-      } finally { if (!cancelled) setLoading(false); }
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : "Unable to load PUDO locations.");
+          setLoading(false);
+        }
+      }
     })();
     return () => { cancelled = true; };
   }, [user, requestHeaders]);
@@ -152,7 +155,7 @@ export default function PudoPartnerOperationsPage() {
   useEffect(() => {
     if (!user || !locationId) return;
     let cancelled = false;
-    void load(locationId, true).catch(cause => {
+    void load(locationId).catch(cause => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load operational configuration.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -225,7 +228,7 @@ export default function PudoPartnerOperationsPage() {
           <>
             <SurfaceCard>
               <label className="vl-field"><span className="vl-field__label">PUDO location</span>
-                <select className="vl-field__input" value={locationId} onChange={event => setLocationId(event.target.value)}>
+                <select className="vl-field__input" value={locationId} onChange={event => { setLoading(true); setError(""); setNotice(""); setLocationId(event.target.value); }}>
                   {locations.map(item => <option key={item.locationId} value={item.locationId}>{item.locationName}</option>)}
                 </select>
               </label>
