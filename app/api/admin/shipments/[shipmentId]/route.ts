@@ -7,7 +7,7 @@ import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
-import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
+import { calculateAddressTransportCharge } from "@/lib/shipment/address-transport-pricing.mjs";
 import { createStagingPayableMoney } from "@/lib/shipment/staging-money-policy.mjs";
 
 export const runtime = "nodejs";
@@ -122,88 +122,115 @@ export async function GET(request: Request, context: RouteContext) {
       ? await readinessStore.evaluateEligibility(eligibilityMapping.request)
       : null;
 
-    // Read-only pricing preflight: verify the saved provider route and charge
-    // against the currently active Admin pricing version. This does not issue
-    // a customer quotation or initialise payment.
+    // Read-only pricing preflight: final pricing requires physical measurements.
+    // An estimate snapshot can never be promoted to a customer-payable quote.
     let pricingPreview: RecordValue = {
       status: "blocked",
       authority: "non_authoritative",
-      blockers: ["Calculate a provider-generated road route for the exact PUDO endpoints using the active Admin pricing configuration."],
+      blockers: ["Calculate a provider-generated road route and a final parcel charge from physically inspected measurements."],
     };
     try {
       const configuration = await createTransportPricingStore(shipmentRuntime.db).getCurrent();
       const latestRouteDoc = roadRouteSnapshotQuery.docs[0];
-      const originId = pudoId(shipment.origin);
-      const destinationId = pudoId(shipment.destination);
-      if (!originId || !destinationId || shipment.serviceType !== "pudo_to_pudo") {
-        pricingPreview.blockers = ["Transport pricing preparation currently requires a PUDO-to-PUDO shipment. Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."];
+      const origin = shipment.origin as RecordValue | undefined;
+      const destination = shipment.destination as RecordValue | undefined;
+      const originPudoLocationId = origin?.type === "pudo"
+        ? pudoId(origin) : typeof origin?.operationalPudoLocationId === "string" ? origin.operationalPudoLocationId : null;
+      const destinationPudoLocationId = pudoId(destination);
+      const supportedService = shipment.serviceType === "pudo_to_pudo" || shipment.serviceType === "door_to_pudo";
+      const originEndpointRef = origin?.type === "address"
+        ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(origin.addressId)
+        : originPudoLocationId ? "pudoLocations/" + originPudoLocationId : null;
+      const destinationEndpointRef = destinationPudoLocationId ? "pudoLocations/" + destinationPudoLocationId : null;
+
+      if (!supportedService || !originPudoLocationId || !destinationPudoLocationId || !originEndpointRef || !destinationEndpointRef) {
+        pricingPreview.blockers = ["Final route pricing currently supports PUDO-to-PUDO and Address-to-PUDO collection with an explicit operational collection PUDO. Other address delivery workflows remain blocked."];
       } else if (!configuration) {
-        pricingPreview.blockers = ["The active Admin transport-pricing profile is unavailable. Publish a pricing profile before calculating the road route."];
+        pricingPreview.blockers = ["The new Admin parcel-pricing profile is unavailable. Create, publish and activate the new pricing rules before calculating a charge."];
       } else if (!latestRouteDoc) {
-        pricingPreview.blockers = ["Calculate a road route for the exact shipment endpoints before non-payable quotation preparation."];
+        pricingPreview.blockers = ["Calculate a provider-generated road route for the exact shipment and operational collection legs."];
       } else {
         const routeRecord = latestRouteDoc.data() as RecordValue;
         const route = routeRecord.route as RecordValue | undefined;
         const savedPricing = routeRecord.pricing as RecordValue | undefined;
         const expectedProvider = configuration.routingProvider === "google_maps"
           ? "google_maps_routes_v2" : "openrouteservice_directions";
+        const expectedLegCount = shipment.serviceType === "door_to_pudo" ? 3 : 1;
+        const routeLegs = Array.isArray(route?.legs) ? route.legs as RecordValue[] : [];
+        const collectionRef = "pudoLocations/" + originPudoLocationId;
+        const legsMatch = shipment.serviceType === "door_to_pudo"
+          ? routeLegs.length === 3 &&
+            routeLegs[0].originEndpointRef === collectionRef && routeLegs[0].destinationEndpointRef === originEndpointRef &&
+            routeLegs[1].originEndpointRef === originEndpointRef && routeLegs[1].destinationEndpointRef === collectionRef &&
+            routeLegs[2].originEndpointRef === collectionRef && routeLegs[2].destinationEndpointRef === destinationEndpointRef
+          : routeLegs.length === 1 &&
+            routeLegs[0].originEndpointRef === originEndpointRef && routeLegs[0].destinationEndpointRef === destinationEndpointRef;
         if (!route || !savedPricing || routeRecord.shipmentId !== shipmentId ||
             route.method !== "road_network" || route.provider !== expectedProvider ||
-            route.originEndpointRef !== "pudoLocations/" + originId ||
-            route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
+            route.originEndpointRef !== originEndpointRef ||
+            route.destinationEndpointRef !== destinationEndpointRef ||
+            routeLegs.length !== expectedLegCount || !legsMatch ||
             savedPricing.configurationVersionId !== configuration.versionId ||
-            (savedPricing.pricingProfileId && configuration.profileId &&
-              savedPricing.pricingProfileId !== configuration.profileId)) {
-          pricingPreview.blockers = ["The saved route or transport charge does not match the exact shipment endpoints and currently active Admin routing/pricing version. Recalculate the route."];
+            savedPricing.pricingProfileId !== configuration.profileId) {
+          pricingPreview.blockers = ["The saved route legs or pricing version do not match the exact shipment endpoints and current Admin configuration. Recalculate the route."];
+        } else if (savedPricing.pricingBasis !== "final") {
+          pricingPreview.blockers = ["The saved calculation is only an estimate. Complete physical inspection, lock the actual measurements, then calculate the final transport charge."];
         } else {
-          const packages = parcelSnapshot.docs.map((document: { data(): RecordValue }) => {
+          const parcels = parcelSnapshot.docs.map((document: { data(): RecordValue }) => {
             const parcel = document.data();
             const packageType = parcel.packageType;
-            const supportedPackageTypes = ["document", "parcel", "box", "other"] as const;
-            if (typeof packageType !== "string" ||
-                !supportedPackageTypes.some((supportedType) => supportedType === packageType)) {
-              throw new TypeError("Every parcel needs a supported package classification before transport pricing.");
+            if (!["document", "parcel", "box", "other"].includes(String(packageType))) {
+              throw new TypeError("Every parcel needs a supported package classification before final pricing.");
             }
-            const validatedPackageType = packageType as typeof supportedPackageTypes[number];
-            const weight = Number(parcel.declaredWeight);
+            const review = parcel.measurementReview as RecordValue | undefined;
+            const measured = parcel.intakeMeasurements as RecordValue | undefined;
             const quantity = Number(parcel.quantity ?? 1);
-            if (!Number.isFinite(weight) || weight <= 0 || !Number.isSafeInteger(quantity) || quantity < 1) {
-              throw new TypeError("Every parcel needs a positive declared weight and valid quantity before transport pricing.");
+            if (review?.status !== "closed" || !measured ||
+                !Number.isFinite(measured.measuredWeight) || Number(measured.measuredWeight) <= 0 ||
+                !Number.isSafeInteger(quantity) || quantity < 1) {
+              throw new TypeError("Every parcel must have completed physical inspection and locked measurements before final pricing.");
             }
-            return { packageType: validatedPackageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity };
+            return {
+              parcelId: document.id,
+              packageType,
+              actualWeight: measured.measuredWeight,
+              weightUnit: measured.weightUnit,
+              dimensions: measured.dimensions,
+              quantity,
+              measurementBasis: "measured",
+            };
           });
-          const charge = calculateTransportCharge({
+          const charge = calculateAddressTransportCharge({
             roadRoute: route,
-            packages,
+            parcels,
+            pricingBasis: "final",
             configuration: {
-              ratePerKm: configuration.ratePerKm,
-              documentRatePerKm: configuration.documentRatePerKm,
-              parcelRatePerKm: configuration.parcelRatePerKm,
-              boxRatePerKm: configuration.boxRatePerKm,
-              weightRatePerKgPerKm: configuration.weightRatePerKgPerKm,
-              collectionPudoFee: configuration.collectionPudoFee,
-              deliveryPudoFee: configuration.deliveryPudoFee,
+              routingProvider: configuration.routingProvider,
+              baseRatePerKm: configuration.baseRatePerKm,
+              packageRatesPerKgPerKm: configuration.packageRatesPerKgPerKm,
+              volumetricDivisorCm3PerKg: configuration.volumetricDivisorCm3PerKg,
             },
-            originIsPudo: true,
-            destinationIsPudo: true,
           });
-          const chargeFields = ["ratePerKm", "distanceCharge", "packageDistanceCharge", "totalWeightKg",
-            "weightRatePerKgPerKm", "weightCharge", "collectionPudoFee", "deliveryPudoFee",
-            "subtotal", "tenPercent", "total"];
-          if (chargeFields.some((field) => typeof savedPricing[field] !== "number" ||
-              savedPricing[field] !== charge[field as keyof typeof charge])) {
-            pricingPreview.blockers = ["The saved transport charge does not match the immutable route and active Admin pricing profile. Recalculate the route."];
+          const pricingMatches = savedPricing.baseRatePerKm === charge.baseRatePerKm &&
+            savedPricing.volumetricDivisorCm3PerKg === charge.volumetricDivisorCm3PerKg &&
+            savedPricing.total === charge.total &&
+            JSON.stringify(savedPricing.packageRatesPerKgPerKm) === JSON.stringify(configuration.packageRatesPerKgPerKm) &&
+            JSON.stringify(savedPricing.parcelCharges) === JSON.stringify(charge.parcelCharges);
+          if (!pricingMatches) {
+            pricingPreview.blockers = ["The saved parcel charges do not match the immutable route, physically inspected measurements and active Admin pricing version. Recalculate the final charge."];
           } else {
             const money = createStagingPayableMoney(charge.total);
             pricingPreview = {
               status: "ready_for_commercial_review",
               authority: "non_authoritative",
+              pricingBasis: "final",
               routeSnapshotId: latestRouteDoc.id,
               routeProvider: route.provider,
               routeDistanceKm: charge.roadDistanceKm,
-              pricingProfileId: configuration.profileId ?? "legacy-current",
-              pricingProfileName: configuration.profileName ?? "Transport Pricing 1",
+              pricingProfileId: configuration.profileId,
+              pricingProfileName: configuration.profileName,
               pricingConfigurationVersionId: configuration.versionId,
+              parcelCharges: charge.parcelCharges,
               transportTotal: charge.total,
               moneyPolicyId: money.policyId,
               moneyPolicyVersion: money.policyVersion,
@@ -220,7 +247,7 @@ export async function GET(request: Request, context: RouteContext) {
       pricingPreview = {
         status: "blocked",
         authority: "non_authoritative",
-        blockers: [pricingError instanceof Error ? pricingError.message : "The active Admin transport-pricing configuration could not be verified."],
+        blockers: [pricingError instanceof Error ? pricingError.message : "The active Admin parcel-pricing configuration could not be verified."],
       };
     }
 
