@@ -6,7 +6,7 @@ import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime
 import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes.mjs";
 import { computeOpenRouteServiceRoadRoute } from "@/lib/server/openrouteservice-routes.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
-import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
+
 import { calculateAddressTransportCharge } from "@/lib/shipment/address-transport-pricing.mjs";
 
 export const runtime = "nodejs";
@@ -42,6 +42,29 @@ function assertSameFirebaseProject(projectId: string) {
 
 function routeProvider(configuration: Row) {
   return configuration.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
+}
+
+async function loadApprovedPudoForRoute(db: FirebaseFirestore.Firestore, locationId: string, requiredActions: string[]) {
+  const [location, activation, approval, capability] = await Promise.all([
+    db.collection("pudoLocations").doc(locationId).get(),
+    db.collection("pudoLocationActivations").doc(locationId).get(),
+    db.collection("pudoLocationApprovals").doc(locationId).get(),
+    db.collection("pudoLocationCapabilities").doc(locationId).get(),
+  ]);
+  const data = location.data() ?? {};
+  const partnerUid = typeof data.partnerUid === "string" ? data.partnerUid : "";
+  const partner = partnerUid ? await db.collection("pudoPartnerAccounts").doc(partnerUid).get() : null;
+  const enabled = Array.isArray(capability.data()?.capabilities) ? capability.data()?.capabilities as string[] : [];
+  if (!location.exists || data.lifecycle !== "active" ||
+      !activation.exists || activation.data()?.status !== "active" ||
+      !approval.exists || approval.data()?.status !== "approved" ||
+      !partner?.exists || partner.data()?.accountStatus !== "approved") {
+    throw new TypeError("Every route PUDO must be Admin-approved, activated and linked to an approved partner account.");
+  }
+  if (!requiredActions.every((action) => enabled.includes(action))) {
+    throw new TypeError("A route PUDO is missing one or more required parcel-handling capabilities.");
+  }
+  return coordinate(data.geo, "PUDO " + locationId);
 }
 
 export async function POST(request: Request, context: Context) {
@@ -101,28 +124,11 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Admin must create, publish and activate a new parcel-based pricing profile before calculating transport charges. Legacy additive pricing profiles are not reused." }, { status: 409 });
     }
     const provider = routeProvider(configuration);
-    const readiness = createCommercialQuotationReadinessStore({ db });
-
-    const [collectionPudoSnapshot, destinationPudoSnapshot] = await Promise.all([
-      db.collection("pudoLocations").doc(collectionPudoId).get(),
-      db.collection("pudoLocations").doc(destinationId).get(),
-    ]);
-    if (!collectionPudoSnapshot.exists || !destinationPudoSnapshot.exists) {
-      return NextResponse.json({ error: "The selected operational PUDO location could not be found." }, { status: 404 });
-    }
-    const collectionPudoCoordinates = coordinate(collectionPudoSnapshot.data()?.geo, "Collection PUDO");
-    const destinationPudoCoordinates = coordinate(destinationPudoSnapshot.data()?.geo, "Destination PUDO");
     const collectionActions = addressOrigin ? ["parcel_handover", "custody_acceptance"] : ["parcel_handover"];
-    const collectionAssessments = await Promise.all(collectionActions.map((action) =>
-      readiness.evaluateEndpoint(collectionPudoId, action, "Collection")));
-    const destinationAssessment = await readiness.evaluateEndpoint(destinationId, "custody_acceptance", "Destination");
-    if (collectionAssessments.some((assessment) => !assessment.eligible) || !destinationAssessment.eligible) {
-      const reasons = [
-        ...collectionAssessments.filter((assessment) => !assessment.eligible).map((assessment) => assessment.reason),
-        ...(!destinationAssessment.eligible ? [destinationAssessment.reason] : []),
-      ];
-      return NextResponse.json({ error: reasons.join(" ") }, { status: 409 });
-    }
+    const [collectionPudoCoordinates, destinationPudoCoordinates] = await Promise.all([
+      loadApprovedPudoForRoute(db, collectionPudoId, collectionActions),
+      loadApprovedPudoForRoute(db, destinationId, ["custody_acceptance"]),
+    ]);
 
     const calculateRoute = provider === "google_maps" ? computeGoogleRoadRoute : computeOpenRouteServiceRoadRoute;
     const legs: Row[] = [];
