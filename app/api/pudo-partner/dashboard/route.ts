@@ -80,13 +80,11 @@ export async function GET(request: Request) {
       };
     }));
 
-    const recentLocations = [...locations]
-      .sort((a, b) => millis(b.createdAt) - millis(a.createdAt))
-      .slice(0, 20);
-
-    const activityGroups = await Promise.all(recentLocations.map(async (location) => {
+    // Read a small bounded slice from every owned location so older stations
+    // are not excluded from the partner-wide chronological activity feed.
+    const activityGroups = await Promise.all(locations.map(async (location) => {
       const snapshot = await adminDb.collection("pudoLocations").doc(location.locationId)
-        .collection("auditEvents").orderBy("timestamp", "desc").limit(10).get();
+        .collection("auditEvents").orderBy("timestamp", "desc").limit(5).get();
       return snapshot.docs.map((document) => {
         const event = document.data();
         const action = typeof event.action === "string" ? event.action : "station_activity";
