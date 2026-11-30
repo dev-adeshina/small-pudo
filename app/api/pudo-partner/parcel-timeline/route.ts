@@ -137,8 +137,9 @@ export async function POST(request: Request) {
   const validation = validateParcelActivity(body);
   if (!validation.valid) return response({ error: validation.reason }, 400);
   if (Array.isArray(body.photoEvidenceIds) && (body.photoEvidenceIds.length > 8 ||
-      body.photoEvidenceIds.some(id => typeof id !== "string" || !ID.test(id)))) {
-    return response({ error: "Attach between one and eight valid parcel photographs per physical activity." }, 400);
+      body.photoEvidenceIds.some(id => typeof id !== "string" || !ID.test(id)) ||
+      new Set(body.photoEvidenceIds).size !== body.photoEvidenceIds.length)) {
+    return response({ error: "Attach between one and eight unique parcel photographs per physical activity." }, 400);
   }
   if (["driver_assigned", "custody_transferred_to_driver"].includes(String(body.activityType)) &&
       (typeof body.driverWorkerId !== "string" || !ID.test(body.driverWorkerId))) {
@@ -255,7 +256,8 @@ export async function POST(request: Request) {
       if (evidenceSnapshots.length !== (Array.isArray(body.photoEvidenceIds) ? body.photoEvidenceIds.length : 0) ||
           evidenceSnapshots.some(snapshot => !snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
             snapshot.data()?.locationId !== locationId || snapshot.data()?.shipmentId !== String(body.shipmentId) ||
-            snapshot.data()?.parcelId !== String(body.parcelId) || snapshot.data()?.attachedToEventId)) {
+            snapshot.data()?.parcelId !== String(body.parcelId) || snapshot.data()?.workerId !== workerId ||
+            snapshot.data()?.attachedToEventId)) {
         throw httpError("Every photograph must be uploaded for this parcel by your partner at this PUDO.", 409);
       }
 
