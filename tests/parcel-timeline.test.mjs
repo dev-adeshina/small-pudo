@@ -30,7 +30,7 @@ test("physical intake decisions require photographs and refusal/hold reasons", (
 });
 
 test("dispatch assignment does not require photos or transfer custody", () => {
-  assert.equal(validateParcelActivity({ ...base, activityType: "driver_assigned", photoEvidenceIds: [] }).valid, true);
+  assert.equal(validateParcelActivity({ ...base, activityType: "driver_assigned", driverWorkerId: "driver-2", photoEvidenceIds: [] }).valid, true);
   assert.equal(custodyTransition("driver_assigned", "origin_pudo"), "origin_pudo");
 });
 
