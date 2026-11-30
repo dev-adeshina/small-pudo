@@ -474,6 +474,7 @@ export default function AdminShipmentDetailPage() {
               <p className="vl-admin-shipment-muted">
                 {shipment.quotationPreflight?.explanation ?? "The read-only quotation preflight is unavailable."}
               </p>
+              {shipment.quotationPreflight?.issuanceNotice ? <p className="vl-admin-shipment-muted">{shipment.quotationPreflight.issuanceNotice}</p> : null}
               <div className="vl-admin-shipment-two-col">
                 <div><span>SHIPMENT SERVICE</span><strong>{readable(shipment.quotationPreflight?.serviceType ?? shipment.serviceType)}</strong></div>
                 <div><span>REQUESTED SERVICE LEVEL</span><strong>{readable(shipment.serviceCode ?? shipment.quotationPreflight?.serviceLevel ?? "not recorded")}</strong></div>
