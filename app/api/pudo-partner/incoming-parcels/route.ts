@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { evaluateIncomingPudoShipment } from "@/lib/shipment/pudo-parcel-identification.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -88,14 +89,8 @@ export async function POST(request: Request) {
     if (!shipmentDocument?.exists) return response({ error: "The shipment for this reference no longer exists." }, 404);
     const shipmentId = shipmentDocument.id;
     const selectedShipment = row(shipmentDocument.data());
-    if (selectedShipment.status !== "Confirmed" || selectedShipment.paymentStatus !== "successful" ||
-        !selectedShipment.bookingConfirmedAt) {
-      return response({ error: "Only confirmed, successfully paid shipments can be identified for PUDO intake." }, 409);
-    }
-    const origin = row(selectedShipment.origin);
-    if (origin.type !== "pudo" || origin.pudoLocationId !== body.locationId) {
-      return response({ error: "This shipment is not booked for handover at the selected PUDO location." }, 403);
-    }
+    const initialEligibility = evaluateIncomingPudoShipment(selectedShipment, body.locationId);
+    if (!initialEligibility.eligible) return response({ error: initialEligibility.reason }, initialEligibility.status);
     if (!selectedParcelSnapshots.length) return response({ error: "No parcel records are linked to this shipment." }, 409);
 
     const locationId = body.locationId;
@@ -142,9 +137,9 @@ export async function POST(request: Request) {
       }
       if (!currentShipment.exists) throw Object.assign(new Error("The shipment no longer exists."), { status: 404 });
       const current = row(currentShipment.data());
-      if (current.status !== "Confirmed" || current.paymentStatus !== "successful" || !current.bookingConfirmedAt ||
-          row(current.origin).type !== "pudo" || row(current.origin).pudoLocationId !== locationId) {
-        throw Object.assign(new Error("The shipment is no longer eligible for identification at this PUDO location."), { status: 409 });
+      const currentEligibility = evaluateIncomingPudoShipment(current, locationId);
+      if (!currentEligibility.eligible) {
+        throw Object.assign(new Error(currentEligibility.reason ?? "The shipment is no longer eligible for identification."), { status: currentEligibility.status });
       }
       if (parcels.some(parcel => !parcel.exists || row(parcel.data()).shipmentId !== shipmentId)) {
         throw Object.assign(new Error("One or more parcel records changed. Search again before continuing."), { status: 409 });
