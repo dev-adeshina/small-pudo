@@ -131,7 +131,7 @@ export async function POST(request: Request) {
 
   try {
     const runtime = createShipmentFirestoreRuntime();
-    if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
       return response({ error: "Partner identity and shipment data must use the same configured Firebase project." }, 503);
     }
     const db = runtime.db;
@@ -214,7 +214,7 @@ export async function POST(request: Request) {
       if (evidenceSnapshots.length !== (Array.isArray(body.photoEvidenceIds) ? body.photoEvidenceIds.length : 0) ||
           evidenceSnapshots.some(snapshot => !snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
             snapshot.data()?.locationId !== locationId || snapshot.data()?.shipmentId !== String(body.shipmentId) ||
-            snapshot.data()?.parcelId !== String(body.parcelId))) {
+            snapshot.data()?.parcelId !== String(body.parcelId) || snapshot.data()?.attachedToEventId)) {
         throw httpError("Every photograph must be uploaded for this parcel by your partner at this PUDO.", 409);
       }
 
@@ -266,6 +266,13 @@ export async function POST(request: Request) {
         event.receiverAcknowledged = true;
       }
       tx.create(eventRef, event);
+      evidenceSnapshots.forEach((snapshot, index) => {
+        if (Array.isArray(body.photoEvidenceIds)) {
+          tx.update(root.collection("parcelEvidence").doc(String(body.photoEvidenceIds[index])), {
+            attachedToEventId: eventId, attachedAt: now,
+          });
+        }
+      });
       return { alreadyRecorded: false, eventId };
     });
     return response({ success: true, ...result });
