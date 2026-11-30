@@ -175,7 +175,10 @@ export async function POST(request: Request) {
     const input = body as Record<string, unknown>;
     const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "parcels"];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
-    if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose one of the four supported shipment endpoint arrangements.");
+    if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose a supported shipment endpoint arrangement.");
+    if (input.serviceType !== "pudo_to_pudo" && input.serviceType !== "door_to_pudo") {
+      throw new TypeError("Only PUDO-to-PUDO and Address-to-PUDO collection are currently available. Recipient-address delivery is planned for a later phase.");
+    }
     if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
     const originInput = validateEndpoint(input.origin, "Origin");
     const destinationInput = validateEndpoint(input.destination, "Destination");
