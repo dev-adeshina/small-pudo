@@ -264,9 +264,11 @@ export async function POST(request: Request, context: Context) {
       charge,
       currency: "NGN",
       quotationIssued: false,
-      note: pricingBasis === "final"
-        ? "This is an Admin final-measurement calculation preview. It does not issue a customer quotation or initialize payment."
-        : "This is an estimate based on customer-declared measurements. It is not a final charge and cannot support customer-payable quotation issuance.",
+      note: shipment.serviceType === "door_to_pudo"
+        ? "This is a route and measurement calculation preview across the three collection and onward legs. Address collection charge allocation is awaiting commercial confirmation; it cannot support customer-payable quotation issuance."
+        : pricingBasis === "final"
+          ? "This is an Admin final-measurement calculation preview. It does not issue a customer quotation or initialize payment."
+          : "This is an estimate based on customer-declared measurements. It is not a final charge and cannot support customer-payable quotation issuance.",
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error
