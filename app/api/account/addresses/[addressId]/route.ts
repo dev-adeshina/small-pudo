@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { resolveConfirmedCustomerAddressGeo } from "@/lib/server/customer-address-location";
 
 export const runtime = "nodejs";
 
 type Context = { params: Promise<{ addressId: string }> };
-const FIELDS = ["label", "fullName", "phone", "email", "country", "state", "city", "addressDescription"] as const;
+const FIELDS = ["label", "fullName", "phone", "email", "country", "state", "city", "addressDescription", "geocodeCandidateId"] as const;
 
 function parseAddress(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Enter a valid saved address.");
@@ -17,7 +18,7 @@ function parseAddress(value: unknown) {
   for (const field of FIELDS) {
     const raw = input[field];
     if ((raw === undefined || raw === null || raw === "") && field === "email") continue;
-    if (typeof raw !== "string" || !raw.trim() || raw.trim().length > (field === "addressDescription" ? 500 : field === "email" ? 254 : 160)) {
+    if (typeof raw !== "string" || !raw.trim() || raw.trim().length > (field === "addressDescription" ? 500 : field === "email" ? 254 : 300)) {
       throw new TypeError(`${field} is required or invalid.`);
     }
     result[field] = raw.trim();
@@ -39,16 +40,19 @@ export async function PATCH(request: Request, context: Context) {
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "A valid address is required." }, { status: 400 }); }
   try {
-    const address = parseAddress(body);
+    const parsed = parseAddress(body);
+    const { geocodeCandidateId, ...address } = parsed;
+    const geo = await resolveConfirmedCustomerAddressGeo(address, geocodeCandidateId, customer.uid);
     const runtime = createShipmentFirestoreRuntime();
     const ref = runtime.db.collection("users").doc(customer.uid).collection("shipmentAddressBook").doc(addressId);
     const updatedAt = new Date().toISOString();
-    // A single write avoids an extra Firestore round trip on every address edit.
-    await ref.update({ ...address, updatedAt });
-    return NextResponse.json({ success: true, address: { ...address, addressId, updatedAt } });
+    await ref.update({ ...address, geo, updatedAt });
+    return NextResponse.json({ success: true, address: { ...address, geo, addressId, updatedAt } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to update this address.";
-    return NextResponse.json({ error: message }, { status: error instanceof TypeError ? 400 : 500 });
+    const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code?: unknown }).code) : "";
+    const status = error instanceof TypeError ? 400 : code === "OPENROUTESERVICE_NOT_CONFIGURED" ? 503 : code === "OPENROUTESERVICE_RATE_LIMITED" ? 503 : 502;
+    return NextResponse.json({ error: message }, { status });
   }
 }
 
