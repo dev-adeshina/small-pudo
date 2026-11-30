@@ -77,6 +77,7 @@ export function createPudoPersonnelStore({
   const partners = db.collection("pudoPartnerAccounts");
   const locations = db.collection("pudoLocations");
   const activations = db.collection("pudoLocationActivations");
+  const approvals = db.collection("pudoLocationApprovals");
 
   function assertPartnerCanManage(partner: { accountStatus?: unknown } | undefined) {
     if (partner?.accountStatus !== "approved") {
@@ -87,12 +88,13 @@ export function createPudoPersonnelStore({
   function assertLocationActivated(
     location: { partnerUid?: unknown; lifecycle?: unknown } | undefined,
     activation: { status?: unknown } | undefined,
+    approval: { status?: unknown } | undefined,
     partnerUid: string,
   ) {
     if (location?.partnerUid !== partnerUid) {
       throw new Error("This PUDO location is not available to your partner account.");
     }
-    if (location.lifecycle !== "active" || activation?.status !== "active") {
+    if (location.lifecycle !== "active" || activation?.status !== "active" || approval?.status !== "approved") {
       throw new Error("Worker registration and management are available only after this PUDO location has been activated.");
     }
   }
@@ -100,14 +102,15 @@ export function createPudoPersonnelStore({
   async function requireOwnedLocation(partnerUid: string, locationId: string) {
     assertId(partnerUid, "partner identity");
     assertId(locationId, "PUDO location ID");
-    const [partner, location, activation] = await Promise.all([
+    const [partner, location, activation, approval] = await Promise.all([
       partners.doc(partnerUid).get(),
       locations.doc(locationId).get(),
       activations.doc(locationId).get(),
+      approvals.doc(locationId).get(),
     ]);
     assertPartnerCanManage(partner.data());
     if (!location.exists) throw new Error("This PUDO location is not available to your partner account.");
-    assertLocationActivated(location.data(), activation.data(), partnerUid);
+    assertLocationActivated(location.data(), activation.data(), approval.data(), partnerUid);
     return locations.doc(locationId);
   }
 
@@ -116,14 +119,15 @@ export function createPudoPersonnelStore({
     partnerUid: string,
     locationRef: DocumentReference,
   ) {
-    const [partner, location, activation] = await Promise.all([
+    const [partner, location, activation, approval] = await Promise.all([
       transaction.get(partners.doc(partnerUid)),
       transaction.get(locationRef),
       transaction.get(activations.doc(locationRef.id)),
+      transaction.get(approvals.doc(locationRef.id)),
     ]);
     assertPartnerCanManage(partner.data());
     if (!location.exists) throw new Error("This PUDO location is not available to your partner account.");
-    assertLocationActivated(location.data(), activation.data(), partnerUid);
+    assertLocationActivated(location.data(), activation.data(), approval.data(), partnerUid);
   }
 
   function mapPersonnel(id: string, data: DocumentData) {
@@ -198,6 +202,7 @@ export function createPudoPersonnelStore({
         }
         transaction.update(personnelRef, {
           ...profile,
+          locationId,
           updatedBy: partnerUid,
           updatedAt: now,
         });
