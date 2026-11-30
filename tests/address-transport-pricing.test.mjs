@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { assertAddressTransportPricingConfiguration, calculateAddressTransportCharge } from "../lib/shipment/address-transport-pricing.mjs";
+
+const configuration = {
+  baseRatePerKm: 50,
+  packageRatesPerKgPerKm: { box: 55 },
+  volumetricDivisorCm3PerKg: 5000,
+};
+const roadRoute = {
+  method: "road_network", provider: "openrouteservice_directions", distanceMeters: 127146,
+  originEndpointRef: "pudoLocations/origin-1", destinationEndpointRef: "pudoLocations/destination-1",
+  retrievedAt: "2026-11-30T21:26:22.999Z",
+};
+
+test("validates Admin-configurable base, package and volumetric rates", () => {
+  assert.deepEqual(assertAddressTransportPricingConfiguration(configuration), configuration);
+  assert.throws(() => assertAddressTransportPricingConfiguration({ ...configuration, unknown: 1 }), /unsupported field/);
+  assert.throws(() => assertAddressTransportPricingConfiguration({ ...configuration, baseRatePerKm: 0 }), /positive number/);
+  assert.throws(() => assertAddressTransportPricingConfiguration({ ...configuration, volumetricDivisorCm3PerKg: -1 }), /positive number/);
+});
+
+test("prices documents at default base rate per road kilometre without weight multiplication", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute, configuration,
+    parcels: [{ parcelId: "doc-1", packageType: "document", declaredWeight: 2, weightUnit: "kg", quantity: 1 }],
+  });
+  assert.equal(result.parcelCharges[0].amount, 6357.3);
+  assert.equal(result.parcelCharges[0].chargeableWeightKg, null);
+  assert.equal(result.total, 6357.3);
+});
+
+test("package-specific rate replaces the default and multiplies chargeable weight by road km", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute, configuration,
+    parcels: [{ parcelId: "box-1", packageType: "box", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "cm" } }],
+  });
+  assert.equal(result.parcelCharges[0].ratePerKgPerKm, 55);
+  assert.equal(result.parcelCharges[0].actualWeightKg, 2);
+  assert.equal(result.parcelCharges[0].volumetricWeightKg, 1.6);
+  assert.equal(result.parcelCharges[0].chargeableWeightKg, 2);
+  assert.equal(result.total, 13985.??);
+});
+
+test("uses volumetric weight when it exceeds actual weight and normalizes inches to centimetres", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute, configuration,
+    parcels: [{ packageType: "box", declaredWeight: 1, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "in" } }],
+  });
+  assert.equal(result.parcelCharges[0].volumetricWeightKg, 3.277312);
+  assert.equal(result.parcelCharges[0].chargeableWeightKg, 3.277312);
+});
+
+test("falls back to default base rate for packages without an override", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute, configuration,
+    parcels: [{ packageType: "parcel", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 10, width: 10, height: 10, unit: "cm" } }],
+  });
+  assert.equal(result.parcelCharges[0].ratePerKgPerKm, 50);
+  assert.equal(result.total, 12714.6);
+});
+
+test("calculates each parcel independently and sums all parcel charges", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute, configuration,
+    parcels: [
+      { parcelId: "doc", packageType: "document" },
+      { parcelId: "box", packageType: "box", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 10, width: 10, height: 10, unit: "cm" } },
+    ],
+  });
+  assert.equal(result.parcelCharges.length, 2);
+  assert.equal(result.total, 17400.51);
+});
+
+test("allows declared measurements for estimates but rejects them for final pricing", () => {
+  const parcels = [{ packageType: "box", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 10, width: 10, height: 10, unit: "cm" }, measurementBasis: "declared" }];
+  assert.equal(calculateAddressTransportCharge({ roadRoute, configuration, parcels, pricingBasis: "estimate" }).pricingBasis, "estimate");
+  assert.throws(() => calculateAddressTransportCharge({ roadRoute, configuration, parcels, pricingBasis: "final" }), /physically inspected measurements/);
+  assert.equal(calculateAddressTransportCharge({ roadRoute, configuration, parcels: [{ ...parcels[0], measurementBasis: "measured", actualWeight: 1.5 }], pricingBasis: "final" }).pricingBasis, "final");
+});
+
+test("rejects invalid road distance and missing package dimensions", () => {
+  assert.throws(() => calculateAddressTransportCharge({ roadRoute: { ...roadRoute, distanceMeters: 0 }, configuration, parcels: [{ packageType: "document" }] }), /positive finite road distance/);
+  assert.throws(() => calculateAddressTransportCharge({ roadRoute, configuration, parcels: [{ packageType: "box", declaredWeight: 1 }] }), /dimensions are required/);
+});
