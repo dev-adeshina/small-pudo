@@ -6,6 +6,8 @@ import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentCommands } from "@/lib/shipment/commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
+import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
+import { findNearestOperationalPudosForAddress } from "@/lib/server/address-operational-pudo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,9 +37,14 @@ function validateEndpoint(value: unknown, label: string) {
         throw new TypeError(`${label} ${field} is required.`);
       }
     }
+    if (endpoint.operationalPudoLocationId !== undefined &&
+        (!validText(endpoint.operationalPudoLocationId, 128) || !ID_PATTERN.test(endpoint.operationalPudoLocationId))) {
+      throw new TypeError(`${label} operational PUDO selection is invalid.`);
+    }
     return {
       type: "address" as const,
       addressId: endpoint.addressId.trim(),
+      ...(typeof endpoint.operationalPudoLocationId === "string" ? { operationalPudoLocationId: endpoint.operationalPudoLocationId.trim() } : {}),
       country: (endpoint.country as string).trim(),
       state: (endpoint.state as string).trim(),
       city: (endpoint.city as string).trim(),
@@ -204,7 +211,7 @@ export async function POST(request: Request) {
           typeof geo.provider !== "string" || !geo.provider.trim()) {
         throw new TypeError("This saved address has no confirmed map location. Edit it in your address book and confirm its exact location first.");
       }
-      return {
+      const hydrated = {
         ...endpoint,
         geo: {
           latitude: geo.latitude,
@@ -214,6 +221,42 @@ export async function POST(request: Request) {
           formattedAddress: typeof geo.formattedAddress === "string" ? geo.formattedAddress : "",
           confirmedAt: typeof geo.confirmedAt === "string" ? geo.confirmedAt : null,
           confirmedBy: typeof geo.confirmedBy === "string" ? geo.confirmedBy : null,
+        },
+      };
+      if (label !== "Origin" || input.serviceType !== "door_to_pudo") return hydrated;
+
+      const configuration = await createTransportPricingStore(runtime.db).getCurrent();
+      const provider = configuration?.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
+      const nearest = await findNearestOperationalPudosForAddress({
+        db: runtime.db,
+        addressCoordinates: { latitude: geo.latitude, longitude: geo.longitude },
+        provider,
+        requiredActions: ["parcel_handover", "custody_acceptance"],
+        resultLimit: 20,
+      });
+      const distinctOptions = nearest.filter((location) =>
+        destinationInput.type !== "pudo" || location.locationId !== destinationInput.pudoLocationId
+      );
+      if (distinctOptions.length === 0) {
+        throw new TypeError("No distinct, currently eligible collection PUDO with a valid road route was found for this address.");
+      }
+      const selected = endpoint.operationalPudoLocationId
+        ? distinctOptions.find((location) => location.locationId === endpoint.operationalPudoLocationId)
+        : distinctOptions[0];
+      if (!selected) {
+        throw new TypeError("The selected collection PUDO is no longer among the eligible road-reachable locations. Search again.");
+      }
+      return {
+        ...hydrated,
+        operationalPudoLocationId: selected.locationId,
+        operationalPudoSelection: {
+          locationId: selected.locationId,
+          provider,
+          outboundDistanceMeters: selected.outboundDistanceMeters,
+          returnDistanceMeters: selected.returnDistanceMeters,
+          roundTripDistanceMeters: selected.roundTripDistanceMeters,
+          selectedAt: new Date().toISOString(),
+          evidenceReferences: selected.evidenceReferences,
         },
       };
     };
