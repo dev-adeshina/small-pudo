@@ -1,4 +1,5 @@
 import type { FieldValue, Firestore } from "firebase-admin/firestore";
+import { normalizeNigerianState, normalizePudoCity } from "@/lib/geo/nigeria-location";
 
 export interface PudoPartnerProfileInput {
   businessName: string;
@@ -15,6 +16,8 @@ export interface PudoPartnerIdentityProfileInput {
 export interface PudoPartnerApplicationInput {
   locationName: string;
   address: string;
+  state: string;
+  city: string;
   registrationNote?: string;
   latitude: number;
   longitude: number;
@@ -51,13 +54,15 @@ function validateProfile(input: PudoPartnerProfileInput) {
 function validateApplication(input: PudoPartnerApplicationInput) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some((key) => ![
-        "locationName", "address", "registrationNote", "latitude",
+        "locationName", "address", "state", "city", "registrationNote", "latitude",
         "longitude", "captureMethod", "accuracyMeters",
       ].includes(key))) {
     throw new TypeError("A valid PUDO location application is required.");
   }
   assertText(input.locationName, "Location name", 160);
   assertText(input.address, "Physical address", 1000);
+  if (!normalizeNigerianState(input.state)) throw new TypeError("Select a valid Nigerian state.");
+  if (!normalizePudoCity(input.city)) throw new TypeError("Enter the city or area where this PUDO is located.");
   if (input.registrationNote !== undefined &&
       (typeof input.registrationNote !== "string" || input.registrationNote.length > 1000)) {
     throw new TypeError("Application notes must be at most 1000 characters.");
@@ -217,6 +222,8 @@ export function createPudoPartnerPortalStore({
           name: input.locationName.trim(),
           partnerBusinessName: profile.businessName,
           address: input.address.trim(),
+          state: normalizeNigerianState(input.state),
+          city: normalizePudoCity(input.city),
           registrationNote: input.registrationNote?.trim() ?? "",
           geo: {
             latitude: input.latitude,
@@ -320,6 +327,8 @@ export function createPudoPartnerPortalStore({
         location: {
           name: location.data()?.name ?? "",
           address: location.data()?.address ?? "",
+          state: location.data()?.state ?? "",
+          city: location.data()?.city ?? "",
           registrationNote: location.data()?.registrationNote ?? "",
           geo: location.data()?.geo ?? null,
         },
