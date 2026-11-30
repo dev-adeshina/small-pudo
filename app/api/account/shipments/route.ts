@@ -5,6 +5,7 @@ import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentCommands } from "@/lib/shipment/commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -197,11 +198,13 @@ export async function POST(request: Request) {
         : null;
       const requiredCapability = endpoint === origin ? "parcel_handover" : "custody_acceptance";
       const enabledCapabilities = capability.data()?.capabilities;
-      if (!location.exists || location.data()?.lifecycle !== "active" ||
-          !activation.exists || activation.data()?.status !== "active" ||
-          !approval.exists || approval.data()?.status !== "approved" ||
-          !partner?.exists || partner.data()?.accountStatus !== "approved" ||
-          !Array.isArray(enabledCapabilities) || !enabledCapabilities.includes(requiredCapability)) {
+      if (!hasPudoBookingAuthority({
+        lifecycle: location.data()?.lifecycle,
+        activationStatus: activation.data()?.status,
+        approvalStatus: approval.data()?.status,
+        partnerAccountStatus: partner?.data()?.accountStatus,
+        capabilities: enabledCapabilities,
+      }, [requiredCapability])) {
         return NextResponse.json({ error: "Each selected PUDO must have current Admin location approval, activation, an approved partner account, and the capability required for its shipment endpoint." }, { status: 409 });
       }
     }
