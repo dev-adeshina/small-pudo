@@ -41,7 +41,7 @@ function validateInput(input: PudoPersonnelInput) {
   }
   if (input.email !== undefined && input.email !== "") {
     assertText(input.email, "Worker email", 254);
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
       throw new TypeError("Enter a valid worker email address.");
     }
   }
