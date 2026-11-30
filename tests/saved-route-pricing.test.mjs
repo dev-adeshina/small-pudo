@@ -31,6 +31,9 @@ test("builds final pricing inputs only from locked, attributed and photographed 
   assert.throws(() => buildAddressPricingParcels([{
     parcelId: "parcel-1", data: { packageType: "parcel", intakeMeasurements: {}, measurementReview: {} },
   }], "final"), /locked physical parcel measurements/);
+  assert.throws(() => buildAddressPricingParcels([{
+    parcelId: "document-1", data: { packageType: "document", intakeMeasurements: {}, measurementReview: {} },
+  }], "final"), /locked physical parcel measurements/);
 });
 
 test("rejects stale or mismatched PUDO partner fee versions", () => {
