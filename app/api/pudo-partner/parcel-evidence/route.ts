@@ -126,9 +126,13 @@ export async function GET(request: Request) {
   try {
     configureCloudinary();
     const runtime = createShipmentFirestoreRuntime();
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) return response({ error: "Partner identity and shipment data must use the same configured Firebase project." }, 503);
     const root = runtime.db.collection("verilyftShipmentData").doc("v1");
-    const evidence = await root.collection("parcelEvidence").doc(evidenceId).get();
-    if (!evidence.exists || evidence.data()?.partnerUid !== auth.uid) return response({ error: "Photo evidence is not available to this partner account." }, 404);
+    const [partner, evidence] = await Promise.all([
+      runtime.db.collection("pudoPartnerAccounts").doc(auth.uid).get(),
+      root.collection("parcelEvidence").doc(evidenceId).get(),
+    ]);
+    if (partner.data()?.accountStatus !== "approved" || !evidence.exists || evidence.data()?.partnerUid !== auth.uid) return response({ error: "Photo evidence is not available to this partner account." }, 404);
     const record = evidence.data()!;
     const location = await runtime.db.collection("pudoLocations").doc(String(record.locationId)).get();
     if (!location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "Photo evidence is not available to this partner account." }, 404);
