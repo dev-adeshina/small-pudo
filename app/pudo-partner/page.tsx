@@ -26,6 +26,21 @@ type PartnerProfile = {
   accountStatus: "pending" | "approved" | "suspended" | "revoked";
 };
 type Application = { locationId: string; locationName: string; status: string; lifecycle?: string; operationalStatus?: string; createdAt?: unknown };
+type DashboardLocation = {
+  locationId: string; locationName: string; address: string; lifecycle: string;
+  approvalStatus: string; activationStatus: string; active: boolean;
+  currentAvailability: "not_active" | "not_configured" | "temporarily_unavailable" | "open_now" | "closed_now";
+  availabilityConfigured: boolean; capacityLimitCount: number; capacityConfigurationStale: boolean;
+};
+type DashboardActivity = {
+  id: string; locationId: string; locationName: string; action: string; label: string;
+  actorType: string; timestamp: unknown; version: number | null; availabilityStatus: string | null;
+};
+type PartnerDashboardData = {
+  locations: DashboardLocation[];
+  recentActivity: DashboardActivity[];
+  summary: { totalLocations: number; activeLocations: number; openNow: number; temporarilyUnavailable: number; capacityNeedsAttention: number };
+};
 
 const navigation: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner#overview", section: "WORKSPACE", icon: LayoutDashboard },
@@ -37,6 +52,23 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
 ];
+
+function formatActivityTimestamp(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Time unavailable";
+  let date: Date;
+  if (typeof value === "object" && value !== null) {
+    const timestamp = value as { seconds?: unknown; _seconds?: unknown; toDate?: () => Date };
+    if (typeof timestamp.toDate === "function") date = timestamp.toDate();
+    else {
+      const seconds = Number(timestamp.seconds ?? timestamp._seconds);
+      date = Number.isFinite(seconds) ? new Date(seconds * 1000) : new Date(Number.NaN);
+    }
+  } else {
+    date = new Date(value as string | number);
+  }
+  if (!Number.isFinite(date.getTime())) return "Time unavailable";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
 
 const statusLabel = (status: string) => ({
   submitted: "Submitted — awaiting Admin review",
@@ -61,6 +93,7 @@ export default function PudoPartnerDashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [dashboard, setDashboard] = useState<PartnerDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -91,15 +124,22 @@ export default function PudoPartnerDashboard() {
         const token = await user.getIdToken();
         setError("");
         const headers = { Authorization: `Bearer ${token}` };
-        const [accountResponse, applicationsResponse] = await Promise.all([
+        const [accountResponse, applicationsResponse, dashboardResponse] = await Promise.all([
           fetch("/api/pudo-partner/account", { headers, cache: "no-store" }),
           fetch("/api/pudo-partner/applications", { headers, cache: "no-store" }),
+          fetch("/api/pudo-partner/dashboard", { headers, cache: "no-store" }),
         ]);
         const accountData = await accountResponse.json();
         const applicationsData = await applicationsResponse.json();
+        const dashboardData = await dashboardResponse.json();
         if (!accountResponse.ok) throw new Error(accountData.error || "Unable to load partner account.");
         if (!applicationsResponse.ok) throw new Error(applicationsData.error || "Unable to load applications.");
-        if (!cancelled) { setProfile(accountData.profile); setApplications(applicationsData.applications ?? []); }
+        if (!dashboardResponse.ok) throw new Error(dashboardData.error || "Unable to load station activity.");
+        if (!cancelled) {
+          setProfile(accountData.profile);
+          setApplications(applicationsData.applications ?? []);
+          setDashboard(dashboardData);
+        }
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load partner workspace.");
       } finally { if (!cancelled) setLoading(false); }
@@ -110,7 +150,6 @@ export default function PudoPartnerDashboard() {
   const awaitingReview = useMemo(() => applications.filter(item =>
     ["submitted", "pending_inspection", "inspection_recorded", "clarification_required"].includes(item.status)
   ).length, [applications]);
-  const approved = useMemo(() => applications.filter(item => item.status === "approved" || item.status === "approved_to_activate").length, [applications]);
 
   async function completePartnerProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -289,9 +328,11 @@ export default function PudoPartnerDashboard() {
         <section className="vl-pudo-metrics" aria-label="Partner account summary">
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Account status</span><strong>{profile.accountStatus.replace(/_/g, " ")}</strong><span className="vl-pudo-metric__hint">Admin approval controls PUDO onboarding eligibility</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Registered locations</span><strong>{applications.length}</strong><span className="vl-pudo-metric__hint">Location applications on this account</span></article>
-          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">In review</span><strong>{awaitingReview}</strong><span className="vl-pudo-metric__hint">Awaiting Operations review or follow-up</span></article>
-          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Approved to activate</span><strong>{approved}</strong><span className="vl-pudo-metric__hint">Ready for the activation process</span></article>
-          <article className="vl-pudo-metric vl-pudo-metric--quiet"><span className="vl-pudo-metric__label">Operational activity</span><strong>—</strong><span className="vl-pudo-metric__hint">Available when station operations are enabled</span></article>
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">In review</span><strong>{awaitingReview}</strong><span className="vl-pudo-metric__hint">Awaiting Admin review or follow-up</span></article>
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Temporarily unavailable</span><strong>{dashboard?.summary.temporarilyUnavailable ?? "—"}</strong><span className="vl-pudo-metric__hint">Stations temporarily closed by partner configuration</span></article>
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Active locations</span><strong>{dashboard?.summary.activeLocations ?? "—"}</strong><span className="vl-pudo-metric__hint">Approved and activated stations</span></article>
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Open now</span><strong>{dashboard?.summary.openNow ?? "—"}</strong><span className="vl-pudo-metric__hint">Based on each station&apos;s configured local schedule</span></article>
+          <article className="vl-pudo-metric vl-pudo-metric--quiet"><span className="vl-pudo-metric__label">Capacity needs attention</span><strong>{dashboard?.summary.capacityNeedsAttention ?? "—"}</strong><span className="vl-pudo-metric__hint">Stale after a capability change</span></article>
         </section>
 
         <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">YOUR STATION</span><h2>Location overview</h2></div><a href="#locations" className="vl-pudo-text-link">Manage locations</a></div>
@@ -303,8 +344,22 @@ export default function PudoPartnerDashboard() {
               {applications.map(item => (
                 <article className="vl-pudo-location-row" key={item.locationId}>
                   <span className="vl-pudo-location-icon"><MapPin size={19} /></span>
-                  <div className="vl-pudo-location-copy"><strong>{item.locationName || "PUDO location"}</strong><small>Location reference: {item.locationId}</small></div>
-                  <StatusBadge label={statusLabel(item.status)} tone={statusTone(item.status)} />
+                  <div className="vl-pudo-location-copy">
+                    <strong>{item.locationName || "PUDO location"}</strong>
+                    <small>Location reference: {item.locationId}</small>
+                    <small>{dashboard?.locations.find(location => location.locationId === item.locationId)?.address ?? ""}</small>
+                  </div>
+                  <div className="vl-pudo-location-status">
+                    <StatusBadge label={statusLabel(item.status)} tone={statusTone(item.status)} />
+                    {(() => {
+                      const location = dashboard?.locations.find(entry => entry.locationId === item.locationId);
+                      if (!location?.active) return <StatusBadge label="Not operational" tone="neutral" />;
+                      const labels = { open_now: "Open now", closed_now: "Closed now", temporarily_unavailable: "Temporarily unavailable", not_configured: "Hours not configured", not_active: "Not active" };
+                      const tone = location.currentAvailability === "open_now" ? "success" : location.currentAvailability === "temporarily_unavailable" ? "warning" : "neutral";
+                      return <StatusBadge label={labels[location.currentAvailability]} tone={tone} />;
+                    })()}
+                    {dashboard?.locations.find(location => location.locationId === item.locationId)?.capacityConfigurationStale && <StatusBadge label="Capacity reconfirmation needed" tone="warning" />}
+                  </div>
                   <Link className="vl-button vl-button--secondary vl-button--sm" href={`/pudo-partner/applications/${item.locationId}`}>View details</Link>
                 </article>
               ))}
@@ -312,16 +367,41 @@ export default function PudoPartnerDashboard() {
           )}
         </SurfaceCard>
 
-        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station activity</h2><p>These operational views will populate from the station&apos;s shipment and assignment records.</p></div></div>
+        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Operational queues will appear as shipment identification and custody workflows are implemented.</p></div></div>
         <section className="vl-pudo-operations-grid">
-          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Shipments</h3><p>View only shipments assigned to your authorised station.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
-          <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Receive and record parcels with mandatory photo evidence, condition and measurements.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
+          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Incoming parcels</h3><p>Identify expected shipments addressed to your activated station.</p><span className="vl-pudo-coming">Parcel identification is scheduled for M6.4</span></div></article>
+          <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Record physical receipt, photographs, measured weight, dimensions and condition.</p><span className="vl-pudo-coming">Physical intake workflow is scheduled for M6.5</span></div></article>
           <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>See pickup requests, customer addresses, schedules and responsible personnel.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p>{profile.accountStatus === "approved" ? <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link> : <span className="vl-pudo-coming">Available after Admin approval</span>}</div></article>
           <article className="vl-pudo-operation-card" id="assignments"><span className="vl-pudo-operation-icon"><CalendarClock size={19} /></span><div><h3>Assignments</h3><p>See who is assigned, the activity and the scheduled start and end times.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
-          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><ClipboardList size={19} /></span><div><h3>Recent activity</h3><p>Review station events and operational updates in chronological order.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
+          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><ClipboardList size={19} /></span><div><h3>Custody and dispatch</h3><p>Review assignments, confirmed handovers, dispatch and delivery events.</p><span className="vl-pudo-coming">Custody workflow is scheduled for M6.6</span></div></article>
         </section>
 
+
+        <section className="vl-pudo-activity-section" aria-labelledby="recent-station-activity">
+          <div className="vl-pudo-section-heading">
+            <div><span className="vl-page-header__eyebrow">AUDIT TRAIL</span><h2 id="recent-station-activity">Recent station activity</h2><p>Recorded location and operating-configuration changes for your stations.</p></div>
+          </div>
+          <SurfaceCard>
+            {!dashboard?.recentActivity.length ? (
+              <FeedbackState variant="empty" title="No station activity recorded yet" description="Location submissions, Admin activation and availability or capacity changes will appear here when recorded." />
+            ) : (
+              <div className="vl-pudo-location-list">
+                {dashboard.recentActivity.map(event => (
+                  <article className="vl-pudo-location-row" key={`${event.locationId}-${event.id}`}>
+                    <span className="vl-pudo-location-icon"><Activity size={18} /></span>
+                    <div className="vl-pudo-location-copy">
+                      <strong>{event.label}</strong>
+                      <small>{event.locationName} · {event.actorType.replaceAll("_", " ")}</small>
+                      <small>{formatActivityTimestamp(event.timestamp)}</small>
+                    </div>
+                    {event.version !== null && <StatusBadge label={`Version ${event.version}`} tone="info" />}
+                  </article>
+                ))}
+              </div>
+            )}
+          </SurfaceCard>
+        </section>
         <section id="locations" className="vl-pudo-register">
           <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">LOCATION MANAGEMENT</span><h2>Register a PUDO location</h2><p>Submit a physical station for VeriLyft Operations review. Submission alone does not verify, approve or activate it.</p></div></div>
           <SurfaceCard>
