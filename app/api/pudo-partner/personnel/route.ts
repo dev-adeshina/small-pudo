@@ -44,6 +44,8 @@ export async function POST(request: Request) {
   try {
     const personnel = await pudoPersonnelStore.create(auth.uid, String(record.locationId ?? ""), {
       name: record.name as string,
+      phone: record.phone as string,
+      email: typeof record.email === "string" ? record.email : "",
       role: record.role as PudoPersonnelRole,
     });
     return response({ personnel }, 201);
@@ -61,12 +63,18 @@ export async function PATCH(request: Request) {
   try {
     const locationId = String(record.locationId ?? "");
     const personnelId = String(record.personnelId ?? "");
-    if (record.action === "deactivate") {
-      const personnel = await pudoPersonnelStore.deactivate(auth.uid, locationId, personnelId);
+    if (record.action === "deactivate" || record.action === "set_status") {
+      const status = record.action === "deactivate" ? "inactive" : record.status;
+      if (status !== "active" && status !== "inactive") {
+        return response({ error: "Select a valid worker status." }, 400);
+      }
+      const personnel = await pudoPersonnelStore.setStatus(auth.uid, locationId, personnelId, status);
       return response({ personnel });
     }
     const personnel = await pudoPersonnelStore.update(auth.uid, locationId, personnelId, {
       name: record.name as string,
+      phone: record.phone as string,
+      email: typeof record.email === "string" ? record.email : "",
       role: record.role as PudoPersonnelRole,
     });
     return response({ personnel });
