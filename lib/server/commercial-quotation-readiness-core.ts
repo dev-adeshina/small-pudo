@@ -1,120 +1,116 @@
 import type { Firestore, Transaction } from "firebase-admin/firestore";
+import { resolveCurrentAvailability } from "@/lib/server/pudo-location-operations-store-core";
 
 export type CommercialServiceCode = "standard" | "express" | "scheduled";
 export type CommercialEndpointType = "address" | "pudo";
 export type CommercialEligibilityOutcome =
   | "pending_verification" | "eligible" | "conditionally_eligible" | "not_eligible" | "revoked";
-type OperationalEvidenceKind = "service_coverage" | "operating_availability" | "capacity";
+
 const SERVICES = new Set<CommercialServiceCode>(["standard", "express", "scheduled"]);
 const ENDPOINTS = new Set<CommercialEndpointType>(["address", "pudo"]);
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-function keyFor(
-  service: CommercialServiceCode,
-  origin: CommercialEndpointType,
-  destination: CommercialEndpointType,
-  originPudoLocationId?: string,
-  destinationPudoLocationId?: string,
-): string {
-  return [service, origin, destination, originPudoLocationId ?? "address", destinationPudoLocationId ?? "address"].join("__");
+
+type CapacityLimit = {
+  capabilityId: string;
+  maximum: number;
+  unit: string;
+  basis: "at_a_time" | "per_hour" | "per_day";
+};
+
+function configuredLimit(value: unknown, capabilityId: string): CapacityLimit | null {
+  if (!Array.isArray(value)) return null;
+  const item = value.find((entry) => entry && typeof entry === "object" &&
+    !Array.isArray(entry) && (entry as Record<string, unknown>).capabilityId === capabilityId) as
+    Record<string, unknown> | undefined;
+  if (!item || typeof item.maximum !== "number" || !Number.isFinite(item.maximum) ||
+      item.maximum <= 0 || typeof item.unit !== "string" || !item.unit.trim() ||
+      !["at_a_time", "per_hour", "per_day"].includes(String(item.basis))) return null;
+  return {
+    capabilityId,
+    maximum: item.maximum,
+    unit: item.unit.trim(),
+    basis: item.basis as CapacityLimit["basis"],
+  };
 }
 
-function dateMillis(value: unknown): number | null {
-  if (value instanceof Date) return value.getTime();
-  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
-    const date = value.toDate();
-    return date instanceof Date ? date.getTime() : null;
-  }
-  return null;
+async function read(ref: FirebaseFirestore.DocumentReference, transaction?: Transaction) {
+  return transaction ? transaction.get(ref) : ref.get();
 }
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right));
-    return "{" + entries.map(([key, item]) => JSON.stringify(key) + ":" + canonicalJson(item)).join(",") + "}";
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
-
 
 export function createCommercialQuotationReadinessStore({ db, now = () => new Date() }: {
   db: Firestore;
   now?: () => Date;
 }) {
-  const eligibility = db.collection("commercialServiceEndpointEligibility");
+  const locations = db.collection("pudoLocations");
   const activations = db.collection("pudoLocationActivations");
   const approvals = db.collection("pudoLocationApprovals");
   const partnerAccounts = db.collection("pudoPartnerAccounts");
   const capabilities = db.collection("pudoLocationCapabilities");
-  const locations = db.collection("pudoLocations");
-  const operationalEvidence = db.collection("commercialOperationalEvidence");
-  const operationalEvidenceReviews = db.collection("commercialOperationalEvidenceReviews");
+  const operations = db.collection("pudoLocationOperations");
 
-  async function isActivePudo(locationId: string, transaction?: Transaction): Promise<boolean> {
-    if (!ID.test(locationId)) return false;
-    const candidateRef = locations.doc(locationId);
-    const activationRef = activations.doc(locationId);
-    const approvalRef = approvals.doc(locationId);
-    const [candidate, activation, approval] = transaction
-      ? await Promise.all([transaction.get(candidateRef), transaction.get(activationRef), transaction.get(approvalRef)])
-      : await Promise.all([candidateRef.get(), activationRef.get(), approvalRef.get()]);
-    const partnerUid = candidate.data()?.partnerUid;
-    const partnerRef = typeof partnerUid === "string" ? partnerAccounts.doc(partnerUid) : null;
-    const partner = partnerRef ? (transaction ? await transaction.get(partnerRef) : await partnerRef.get()) : null;
-    return candidate.exists && candidate.data()?.lifecycle === "active" &&
-      activation.exists && activation.data()?.status === "active" &&
-      approval.exists && approval.data()?.status === "approved" &&
-      Boolean(partner?.exists && partner.data()?.accountStatus === "approved");
-  }
-
-  async function loadApprovedOperationalEvidence(reference: string, transaction?: Transaction) {
-    const segments = reference.split("/");
-    if (segments.length !== 2 || segments[0] !== "commercialOperationalEvidence" || !ID.test(segments[1])) return null;
-    const evidenceRef = operationalEvidence.doc(segments[1]);
-    const reviewRef = operationalEvidenceReviews.doc(segments[1]);
-    const [evidenceSnapshot, reviewSnapshot] = transaction
-      ? await Promise.all([transaction.get(evidenceRef), transaction.get(reviewRef)])
-      : await Promise.all([evidenceRef.get(), reviewRef.get()]);
-    if (!evidenceSnapshot.exists || !reviewSnapshot.exists) return null;
-    const evidence = evidenceSnapshot.data()!;
-    const review = reviewSnapshot.data()!;
-    const evidenceStart = dateMillis(evidence.validFrom);
-    const evidenceEnd = dateMillis(evidence.validUntil);
-    const reviewEnd = dateMillis(review.validUntil);
-    if (review.status !== "approved" || review.decision !== "approve" ||
-      review.evidenceId !== segments[1] || typeof review.reviewedBy !== "string" ||
-      !review.reviewedBy || review.reviewedBy === evidence.recordedBy ||
-      evidenceStart === null || evidenceEnd === null || reviewEnd === null ||
-      evidenceStart > now().getTime() || evidenceEnd <= now().getTime() ||
-      reviewEnd <= now().getTime() || reviewEnd > evidenceEnd ||
-      canonicalJson(review.evidenceSnapshot) !== canonicalJson(evidence)) return null;
-    return { evidenceId: segments[1], evidence, review };
-  }
-
-  function operationalEvidenceMatches(
-    item: { evidence: Record<string, unknown> },
-    kind: OperationalEvidenceKind,
-    serviceCode: CommercialServiceCode,
-    originId: string,
-    destinationId: string,
-  ): boolean {
-    const evidence = item.evidence;
-    if (evidence.kind !== kind || evidence.serviceCode !== serviceCode) return false;
-    const scope = evidence.scope as Record<string, unknown> | undefined;
-    if (!scope) return false;
-    if (kind === "service_coverage") {
-      if (scope.scopeType === "route") {
-        return scope.originOperationalPointRef === originId &&
-          scope.destinationOperationalPointRef === destinationId;
-      }
-      const points = scope.operationalPointRefs;
-      return scope.scopeType === "area" && Array.isArray(points) &&
-        points.includes(originId) && points.includes(destinationId);
+  async function evaluatePudoEndpoint(locationId: string, requiredAction: string, label: string, transaction?: Transaction) {
+    if (!ID.test(locationId)) {
+      return { eligible: false as const, reason: label + " PUDO location ID is invalid." };
     }
-    return scope.locationId === originId || scope.locationId === destinationId;
+    const [location, activation, approval, capability, operation] = await Promise.all([
+      read(locations.doc(locationId), transaction),
+      read(activations.doc(locationId), transaction),
+      read(approvals.doc(locationId), transaction),
+      read(capabilities.doc(locationId), transaction),
+      read(operations.doc(locationId), transaction),
+    ]);
+    const locationData = location.data();
+    const partnerUid = locationData?.partnerUid;
+    const partner = typeof partnerUid === "string" && ID.test(partnerUid)
+      ? await read(partnerAccounts.doc(partnerUid), transaction)
+      : null;
+
+    if (!location.exists || locationData?.lifecycle !== "active" ||
+        !activation.exists || activation.data()?.status !== "active" ||
+        !approval.exists || approval.data()?.status !== "approved") {
+      return { eligible: false as const, reason: label + " PUDO must be Admin-approved and active." };
+    }
+    if (!partner?.exists || partner.data()?.accountStatus !== "approved") {
+      return { eligible: false as const, reason: label + " PUDO partner account is not approved." };
+    }
+    const capabilityData = capability.data();
+    const enabled = Array.isArray(capabilityData?.capabilities) ? capabilityData.capabilities : [];
+    if (!capability.exists || !enabled.includes(requiredAction)) {
+      return { eligible: false as const, reason: label + " PUDO does not support the required " + requiredAction.replaceAll("_", " ") + " action." };
+    }
+    if (!operation.exists) {
+      return { eligible: false as const, reason: label + " PUDO availability and capacity have not been configured." };
+    }
+    const operationData = operation.data()!;
+    const capabilityVersion = Number(capabilityData?.version ?? 0);
+    if (Number(operationData.capabilityVersion ?? 0) !== capabilityVersion) {
+      return { eligible: false as const, reason: label + " PUDO capacity configuration is stale and must be reconfirmed." };
+    }
+    const availability = resolveCurrentAvailability(operationData.availability, now());
+    if (availability !== "open_now") {
+      return { eligible: false as const, reason: label + " PUDO is not currently open (" + availability.replaceAll("_", " ") + ")." };
+    }
+    const capacity = configuredLimit(operationData.capacity, requiredAction);
+    if (!capacity) {
+      return { eligible: false as const, reason: label + " PUDO has no valid configured capacity limit for " + requiredAction.replaceAll("_", " ") + "." };
+    }
+    return {
+      eligible: true as const,
+      locationId,
+      requiredAction,
+      locationName: typeof locationData.name === "string" ? locationData.name : "PUDO location",
+      availability,
+      capacity,
+      capabilityVersion,
+      evidenceReferences: [
+        "pudoLocations/" + locationId,
+        "pudoPartnerAccounts/" + partnerUid,
+        "pudoLocationApprovals/" + locationId,
+        "pudoLocationActivations/" + locationId,
+        "pudoLocationCapabilities/" + locationId,
+        "pudoLocationOperations/" + locationId,
+      ],
+    };
   }
 
   return {
@@ -130,172 +126,44 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
         return { eligible: false as const, outcome: "pending_verification" as const, reason: "The requested service or endpoint combination is unsupported." };
       }
       if (originType === "address" || destinationType === "address") {
-        const addressRef = eligibility.doc(keyFor(serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId));
-        const addressRecord = transaction ? await transaction.get(addressRef) : await addressRef.get();
-        const addressData = addressRecord.data();
-        if (addressRecord.exists && (
-          addressData?.serviceCode !== serviceCode ||
-          addressData?.originType !== originType ||
-          addressData?.destinationType !== destinationType ||
-          addressData?.originPudoLocationId !== originPudoLocationId ||
-          addressData?.destinationPudoLocationId !== destinationPudoLocationId
-        )) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "The stored address eligibility decision does not match the requested endpoints." };
-        }
-        if (addressRecord.exists && (addressData?.outcome === "not_eligible" || addressData?.outcome === "revoked")) {
-          return { eligible: false as const, outcome: addressData.outcome as CommercialEligibilityOutcome, reason: String(addressData.reason ?? "The service and endpoint combination is unavailable.") };
-        }
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "Address endpoint eligibility requires an authoritative address-to-operational-point mapping." };
+        return { eligible: false as const, outcome: "pending_verification" as const, reason: "Address endpoints require an authoritative address-to-operational-point mapping before eligibility can be evaluated." };
       }
-      if (originType === "pudo" && (!originPudoLocationId || !(await isActivePudo(originPudoLocationId, transaction)))) {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The origin PUDO is not active." };
+      if (!originPudoLocationId || !destinationPudoLocationId) {
+        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The exact origin and destination PUDO location IDs are required." };
       }
-      if (destinationType === "pudo" && (!destinationPudoLocationId || !(await isActivePudo(destinationPudoLocationId, transaction)))) {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The destination PUDO is not active." };
+      if (originPudoLocationId === destinationPudoLocationId) {
+        return { eligible: false as const, outcome: "not_eligible" as const, reason: "Origin and destination must be different PUDO locations." };
       }
-      const eligibilityRef = eligibility.doc(keyFor(serviceCode, originType, destinationType, originPudoLocationId, destinationPudoLocationId));
-      const record = transaction ? await transaction.get(eligibilityRef) : await eligibilityRef.get();
-      if (!record.exists) return { eligible: false as const, outcome: "pending_verification" as const, reason: "No DEC-047 eligibility decision has been recorded." };
-      const data = record.data()!;
-      if (data.serviceCode !== serviceCode ||
-        data.originType !== originType ||
-        data.destinationType !== destinationType ||
-        data.originPudoLocationId !== originPudoLocationId ||
-        data.destinationPudoLocationId !== destinationPudoLocationId) {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The stored eligibility decision does not match the requested service and exact endpoints." };
-      }
-      if (data.outcome === "pending_verification") {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: String(data.reason ?? "The service and endpoint combination remains pending verification.") };
-      }
-      if (data.outcome === "revoked" || data.outcome === "not_eligible") {
-        return { eligible: false as const, outcome: data.outcome as CommercialEligibilityOutcome, reason: String(data.reason ?? "The service and endpoint combination is unavailable.") };
-      }
-      if (!Array.isArray(data.evidenceReferences) || data.evidenceReferences.length === 0) {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The eligibility decision has no attributable evidence references." };
-      }
-      const evidenceReferences = data.evidenceReferences as string[];
-      for (const reference of evidenceReferences) {
-        if (typeof reference !== "string" || !(reference.split("/").length >= 2 && reference.split("/").length % 2 === 0 && reference.split("/").every((segment) => ID.test(segment)))) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "An eligibility evidence reference is malformed." };
-        }
-        const evidenceRef = db.doc(reference);
-        const evidenceDocument = transaction ? await transaction.get(evidenceRef) : await evidenceRef.get();
-        if (!evidenceDocument.exists) return { eligible: false as const, outcome: "pending_verification" as const, reason: "An eligibility evidence record is no longer available." };
-        const evidenceData = evidenceDocument.data()!;
-        if (["revoked", "inactive", "expired", "not_approved"].includes(String(evidenceData.status ?? ""))) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "An eligibility evidence record is no longer current." };
-        }
-        const evidenceExpiry = dateMillis(evidenceData.validUntil ?? evidenceData.expiresAt);
-        if (evidenceExpiry !== null && evidenceExpiry <= now().getTime()) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "An eligibility evidence record has expired." };
-        }
-      }
-      const serviceCoverageRefs = Array.isArray(data.serviceCoverageEvidenceReferences) ? data.serviceCoverageEvidenceReferences as string[] : [];
-      const availabilityRefs = Array.isArray(data.operatingAvailabilityEvidenceReferences) ? data.operatingAvailabilityEvidenceReferences as string[] : [];
-      const capacityRefs = Array.isArray(data.capacityEvidenceReferences) ? data.capacityEvidenceReferences as string[] : [];
-      const originActions = Array.isArray(data.originRequiredActions) ? data.originRequiredActions as string[] : [];
-      const destinationActions = Array.isArray(data.destinationRequiredActions) ? data.destinationRequiredActions as string[] : [];
-      const categorizedRefs = [...serviceCoverageRefs, ...availabilityRefs, ...capacityRefs];
-      if (serviceCoverageRefs.length === 0 || availabilityRefs.length === 0 || capacityRefs.length === 0 ||
-        categorizedRefs.some((reference) => !evidenceReferences.includes(reference)) ||
-        originActions.length === 0 || destinationActions.length === 0) {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The eligibility decision is missing current coverage, availability, capacity or endpoint-action evidence." };
-      }
-      const endpoints = [originPudoLocationId!, destinationPudoLocationId!];
-      const categoryDefinitions: Array<{ refs: string[]; kind: OperationalEvidenceKind }> = [
-        { refs: serviceCoverageRefs, kind: "service_coverage" },
-        { refs: availabilityRefs, kind: "operating_availability" },
-        { refs: capacityRefs, kind: "capacity" },
-      ];
-      const typedOperationalEvidence: Array<Record<string, unknown>> = [];
-      for (const category of categoryDefinitions) {
-        const loaded = await Promise.all(category.refs.map((reference) => loadApprovedOperationalEvidence(reference, transaction)));
-        if (loaded.some((item) => !item)) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "A required typed operational evidence record is missing, unapproved, expired, revoked or changed since review." };
-        }
-        const typed = loaded as Array<NonNullable<typeof loaded[number]>>;
-        if (typed.some((item) => !operationalEvidenceMatches(item, category.kind, serviceCode, endpoints[0], endpoints[1]))) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "A typed operational evidence record does not match the exact service and PUDO endpoint scope." };
-        }
-        if (category.kind !== "service_coverage" &&
-          endpoints.some((endpointId) => !typed.some((item) => item.evidence.scope.locationId === endpointId))) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "Current availability and capacity evidence is required for both exact PUDO endpoints." };
-        }
-        typedOperationalEvidence.push(...typed.map((item) => ({
-          evidenceId: item.evidenceId, kind: item.evidence.kind, serviceCode: item.evidence.serviceCode,
-          scope: item.evidence.scope, details: item.evidence.details,
-          recordedBy: item.evidence.recordedBy, reviewedBy: item.review.reviewedBy,
-          validUntil: item.evidence.validUntil,
-        })));
-      }
-      const capabilityEvidence: Array<Record<string, unknown>> = [];
-      for (const endpoint of [
-        { locationId: originPudoLocationId, actions: originActions },
-        { locationId: destinationPudoLocationId, actions: destinationActions },
-      ]) {
-        const capabilityId = endpoint.locationId;
-        if (!capabilityId) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "Both exact PUDO endpoint identifiers are required for capability verification." };
-        }
-        const capabilityPath = "pudoLocationCapabilities/" + capabilityId;
-        const approvalPath = "pudoLocationApprovals/" + capabilityId;
-        const capabilityRef = capabilities.doc(capabilityId);
-        const activationRef = activations.doc(capabilityId);
-        const approvalRef = approvals.doc(capabilityId);
-        const [capability, activation, approval] = transaction
-          ? await Promise.all([
-            transaction.get(capabilityRef), transaction.get(activationRef), transaction.get(approvalRef),
-          ])
-          : await Promise.all([capabilityRef.get(), activationRef.get(), approvalRef.get()]);
-        const capabilityData = capability.data();
-        const enabledCapabilities = Array.isArray(capabilityData?.capabilities) ? capabilityData.capabilities : [];
-        if (!evidenceReferences.includes(capabilityPath) ||
-          !evidenceReferences.includes("pudoLocationActivations/" + capabilityId) ||
-          !evidenceReferences.includes(approvalPath) ||
-          !activation.exists || activation.data()?.status !== "active" ||
-          !approval.exists || approval.data()?.status !== "approved" ||
-          !capability.exists || !capabilityData ||
-          endpoint.actions.some((action) => !enabledCapabilities.includes(action))) {
-          return { eligible: false as const, outcome: "pending_verification" as const, reason: "A required Admin-approved PUDO activation or standard capability is missing or does not support the required endpoint actions." };
-        }
-        capabilityEvidence.push({ capabilityId, ...capabilityData });
-      }
-      const expiry = dateMillis(data.validUntil);
-      if (expiry === null || expiry <= now().getTime()) {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The eligibility decision is missing a current validity end or has expired." };
-      }
-      if (data.outcome !== "eligible" && data.outcome !== "conditionally_eligible") {
-        return { eligible: false as const, outcome: "pending_verification" as const, reason: "The eligibility decision is not usable." };
-      }
-      const requiredConditions = Array.isArray(data.conditions) ? data.conditions as string[] : [];
-      if (data.outcome === "conditionally_eligible" &&
-        (requiredConditions.length === 0 ||
-          requiredConditions.some((condition) =>
-            typeof condition !== "string" ||
-            !evidenceReferences.includes(condition) ||
-            condition.split("/").length < 2 ||
-            condition.split("/").length % 2 !== 0 ||
-            !condition.split("/").every((segment) => ID.test(segment))
-          ))) {
-        return { eligible: false as const, outcome: "conditionally_eligible" as const, reason: "The conditional eligibility record has no valid current evidence references.", conditions: requiredConditions };
+
+      const [origin, destination] = await Promise.all([
+        evaluatePudoEndpoint(originPudoLocationId, "parcel_handover", "Origin", transaction),
+        evaluatePudoEndpoint(destinationPudoLocationId, "custody_acceptance", "Destination", transaction),
+      ]);
+      if (!origin.eligible || !destination.eligible) {
+        const reasons = [!origin.eligible ? origin.reason : null, !destination.eligible ? destination.reason : null].filter(Boolean);
+        return { eligible: false as const, outcome: "pending_verification" as const, reason: reasons.join(" ") };
       }
       return {
         eligible: true as const,
-        outcome: data.outcome as "eligible" | "conditionally_eligible",
-        recordId: record.id,
-        evidenceReferences,
-        serviceCoverageEvidenceReferences: serviceCoverageRefs,
-        operatingAvailabilityEvidenceReferences: availabilityRefs,
-        capacityEvidenceReferences: capacityRefs,
-        originRequiredActions: originActions,
-        destinationRequiredActions: destinationActions,
-        capabilityEvidence,
-        operationalEvidence: typedOperationalEvidence,
-        decidedBy: data.decidedBy,
-        decidedAt: data.decidedAt,
-        validUntil: data.validUntil,
-        conditions: requiredConditions,
+        outcome: "eligible" as const,
+        recordId: null,
+        evidenceReferences: [...origin.evidenceReferences, ...destination.evidenceReferences],
+        originRequiredActions: [origin.requiredAction],
+        destinationRequiredActions: [destination.requiredAction],
+        origin: {
+          locationId: origin.locationId, locationName: origin.locationName,
+          availability: origin.availability, capacity: origin.capacity,
+          capabilityVersion: origin.capabilityVersion,
+        },
+        destination: {
+          locationId: destination.locationId, locationName: destination.locationName,
+          availability: destination.availability, capacity: destination.capacity,
+          capabilityVersion: destination.capabilityVersion,
+        },
+        capacityAssessment: "configured_limits_only" as const,
+        confirmedAvailableCapacity: false as const,
+        reason: "Both exact PUDO locations are Admin-approved, active, currently open and have configured capacity for the required handover actions. Configured limits are not live remaining-capacity reservations.",
       };
-    }
+    },
   };
 }
