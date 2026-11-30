@@ -57,7 +57,7 @@ test("resolved flags and one explicit service level pass only their local checks
   assert.equal(result.checks.eligibility, "blocked");
 });
 
-test("each supported service levels service level is recognised without authorising quotation issuance", () => {
+test("each supported service level is recognised without authorising quotation issuance", () => {
   for (const serviceCode of ["standard", "express", "scheduled"]) {
     const result = evaluateShipmentQuotationPreflight({
       ...base,
@@ -149,7 +149,7 @@ test("PUDO operational eligibility mapping fails closed when the requested servi
   assert.match(missingPudoId.reason, /origin PUDO location ID/i);
 });
 
-test("quotation preflight requires a current PUDO operational eligibility checks for the exact requested service and endpoints", () => {
+test("quotation preflight requires current PUDO operational eligibility checks for the exact requested service and endpoints", () => {
   const shipment = {
     ...base.shipment,
     serviceCode: "standard",
@@ -180,7 +180,7 @@ test("quotation preflight requires a current PUDO operational eligibility checks
       eligible: true,
       outcome: "eligible",
       recordId: "standard__pudo__pudo__origin_1__destination_1",
-      evidenceReferences: ["commercialOperationalEvidence/coverage_1"],
+      evidenceReferences: ["pudoLocationOperations/origin_1"],
     },
   });
   assert.equal(passedEligibility.checks.eligibility, "passed");
@@ -189,7 +189,7 @@ test("quotation preflight requires a current PUDO operational eligibility checks
   assert.ok(passedEligibility.blockers.some((item) => item.includes("staging transport charge")));
 });
 
-test("conditional PUDO operational eligibility eligibility does not pass quotation preflight until conditions are satisfied", () => {
+test("conditional PUDO operational eligibility does not pass quotation preflight until conditions are satisfied", () => {
   const result = evaluateShipmentQuotationPreflight({
     ...base,
     shipment: { ...base.shipment, serviceCode: "express" },
@@ -226,7 +226,7 @@ test("approved pricing preview can pass preparation but never authorises quotati
       eligible: true,
       outcome: "eligible",
       recordId: "standard__pudo__pudo__origin_1__destination_1",
-      evidenceReferences: ["commercialOperationalEvidence/coverage_1"],
+      evidenceReferences: ["pudoLocationOperations/origin_1"],
     },
     pricingPreview: {
       status: "ready_for_commercial_review",
