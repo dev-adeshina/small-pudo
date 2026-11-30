@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     if (!detected || detected !== file.type) return response({ error: "Only valid JPG, PNG or WebP photographs are accepted." }, 400);
 
     const runtime = createShipmentFirestoreRuntime();
-    if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
       return response({ error: "Partner identity and shipment data must use the same configured Firebase project." }, 503);
     }
     const db = runtime.db;
