@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarClock, LayoutDashboard, LogOut, PackageSearch, Search } from "lucide-react";
+import { Activity, CalendarClock, ClipboardList, LayoutDashboard, LogOut, PackageSearch, Search } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { WorkspaceShell, type WorkspaceNavigationItem } from "@/components/design-system/WorkspaceShell";
 import { PageHeader } from "@/components/design-system/PageHeader";
@@ -32,6 +32,7 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner", section: "WORKSPACE", icon: LayoutDashboard },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
   { label: "Incoming parcels", href: "/pudo-partner/incoming-parcels", section: "STATION", icon: PackageSearch },
+  { label: "Parcel timeline", href: "/pudo-partner/parcel-operations", section: "STATION", icon: ClipboardList },
   { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
 ];
 
