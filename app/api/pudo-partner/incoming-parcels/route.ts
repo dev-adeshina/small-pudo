@@ -165,7 +165,14 @@ export async function POST(request: Request) {
       if (eventSnapshots.some(snapshot => snapshot.exists)) {
         throw Object.assign(new Error("A partial parcel-identification history exists. Ask Admin to review the shipment timeline."), { status: 409 });
       }
-      if (evidenceSnapshots.length !== allEvidenceIds.length ||
+      const evidenceMatchesParcel = expectedParcelIds.every(parcelId =>
+        (evidenceByParcel[parcelId] as string[]).every(evidenceId => {
+          const evidenceIndex = allEvidenceIds.indexOf(evidenceId);
+          return evidenceIndex >= 0 &&
+            row(evidenceSnapshots[evidenceIndex]?.data()).parcelId === parcelId;
+        })
+      );
+      if (evidenceSnapshots.length !== allEvidenceIds.length || !evidenceMatchesParcel ||
           evidenceSnapshots.some(snapshot => !snapshot.exists || row(snapshot.data()).partnerUid !== authorization.uid ||
             row(snapshot.data()).locationId !== locationId || row(snapshot.data()).workerId !== workerId ||
             row(snapshot.data()).shipmentId !== shipmentId ||
