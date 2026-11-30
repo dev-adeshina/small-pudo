@@ -152,8 +152,11 @@ export async function POST(request: Request) {
       if (activityType === "destination_received" && parcelData.custodyStatus !== "driver") {
         throw httpError("The parcel must be in the assigned driver's custody before destination receipt.", 409);
       }
-      if (activityType === "driver_assigned" && !["driver", "bike_rider"].includes(String(worker.data()?.role))) {
-        throw httpError("Only a registered driver or bike rider can be assigned for dispatch.", 409);
+      if (activityType === "driver_assigned") {
+        if (!driver || !driver.exists || driver.data()?.partnerUid !== auth.uid || driver.data()?.status !== "active" ||
+            !["driver", "bike_rider"].includes(String(driver.data()?.role))) {
+          throw httpError("Select an active registered driver or bike rider for dispatch.", 409);
+        }
       }
       if (evidenceSnapshots.length !== (Array.isArray(body.photoEvidenceIds) ? body.photoEvidenceIds.length : 0) ||
           evidenceSnapshots.some(snapshot => !snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
@@ -190,9 +193,8 @@ export async function POST(request: Request) {
         event.reason = String(body.reason).trim();
         event.intakeOutcome = activityType === "intake_refused" ? "refused" : "held";
       } else if (activityType === "driver_assigned") {
-        const selectedDriverId = workerId;
-        tx.update(parcelRef, { assignedDriverWorkerId: selectedDriverId, assignedDriverLocationId: locationId, driverAssignedAt: now });
-        event.assignment = { driverWorkerId: selectedDriverId, driverName: worker.data()?.name ?? null, driverRole: worker.data()?.role ?? null };
+        tx.update(parcelRef, { assignedDriverWorkerId: driverWorkerId, assignedDriverLocationId: locationId, driverAssignedAt: now });
+        event.assignment = { driverWorkerId, driverName: driver?.data()?.name ?? null, driverRole: driver?.data()?.role ?? null };
       } else if (activityType === "custody_transferred_to_driver") {
         custodyStatus = custodyTransition(activityType, custodyStatus);
         tx.update(parcelRef, { custodyStatus, currentCustodianType: "driver", currentCustodianLocationId: locationId, currentCustodianWorkerId: driverWorkerId, custodyTransferredAt: now });
