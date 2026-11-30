@@ -13,7 +13,18 @@ import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 
-type PartnerProfile = { businessName: string; contactName: string; email: string };
+type PartnerProfile = {
+  businessName: string;
+  contactName: string;
+  email: string;
+  legalName?: string;
+  ninMasked?: string;
+  selfieSubmitted?: boolean;
+  profileCompletionStatus?: "complete" | "incomplete";
+  identitySubmissionStatus?: "not_submitted" | "submitted";
+  identityVerificationStatus?: "not_started" | "pending" | "verified" | "rejected";
+  accountStatus: "pending" | "approved" | "suspended" | "revoked";
+};
 type Application = { locationId: string; locationName: string; status: string; createdAt?: unknown };
 
 const navigation: WorkspaceNavigationItem[] = [
@@ -53,6 +64,12 @@ export default function PudoPartnerDashboard() {
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
+  const [legalName, setLegalName] = useState("");
+  const [nin, setNin] = useState("");
+  const [selfieFile, setSelfieFile] = useState<File | null>(null);
+  const [identityConsent, setIdentityConsent] = useState(false);
   const [locationName, setLocationName] = useState("");
   const [address, setAddress] = useState("");
   const [note, setNote] = useState("");
@@ -92,6 +109,50 @@ export default function PudoPartnerDashboard() {
     ["submitted", "pending_inspection", "inspection_recorded", "clarification_required"].includes(item.status)
   ).length, [applications]);
   const approved = useMemo(() => applications.filter(item => item.status === "approved_to_activate").length, [applications]);
+
+  async function completePartnerProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileBusy(true);
+    setError("");
+    setProfileNotice("");
+    try {
+      if (!user) throw new Error("Please sign in again.");
+      if (!/^\d{11}$/.test(nin.trim())) throw new Error("Enter an 11-digit NIN.");
+      if (!selfieFile) throw new Error("Capture or select a selfie photograph.");
+      if (!identityConsent) throw new Error("Please confirm your consent to store these identity details.");
+
+      const token = await user.getIdToken();
+      const upload = new FormData();
+      upload.append("file", selfieFile);
+      const uploadResponse = await fetch("/api/pudo-partner/identity/selfie", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: upload,
+      });
+      const uploadData = await uploadResponse.json();
+      if (!uploadResponse.ok || typeof uploadData.assetId !== "string") {
+        throw new Error(uploadData.error || "Unable to securely upload your selfie.");
+      }
+
+      const response = await fetch("/api/pudo-partner/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ legalName, nin: nin.trim(), selfiePublicId: uploadData.assetId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to complete your partner profile.");
+
+      setNin("");
+      setSelfieFile(null);
+      setIdentityConsent(false);
+      setProfileNotice("Your partner profile is complete. Identity verification has not yet been performed.");
+      setReloadKey(key => key + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to complete your partner profile.");
+    } finally {
+      setProfileBusy(false);
+    }
+  }
 
   async function submitApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
@@ -155,7 +216,7 @@ export default function PudoPartnerDashboard() {
     <WorkspaceShell
       workspaceName="VeriLyft"
       workspaceLabel="PUDO PARTNER"
-      navigation={navigation}
+      navigation={profile.accountStatus === "approved" ? navigation : navigation.filter((item) => item.section === "WORKSPACE" || item.label === "Station profile")}
       topbarContent={<Button variant="outline" size="sm" leadingIcon={<LogOut size={15} />} onClick={handleSignOut} loading={signingOut}>Sign out</Button>}
       breadcrumbs={[{ label: "PUDO workspace" }, { label: "Overview" }]}
     >
@@ -164,12 +225,67 @@ export default function PudoPartnerDashboard() {
           eyebrow="PUDO station workspace"
           title={profile.businessName}
           description={`Welcome, ${profile.contactName}. Manage your station, shipment handling and operational activity from one place.`}
-          actions={<a className="vl-button vl-button--primary" href="#locations"><Plus size={16} /> Add location</a>}
+          actions={profile.accountStatus === "approved" ? <a className="vl-button vl-button--primary" href="#locations"><Plus size={16} /> Add location</a> : undefined}
         />
 
         {error && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Something needs attention" description={error} /></div>}
+        {profile.accountStatus === "pending" && <div className="vl-pudo-alert"><FeedbackState variant="empty" title="Awaiting Admin approval" description="You can complete your partner profile, but you cannot register PUDO locations or use partner operational functions until an Admin approves your account." /></div>}
+        {profile.accountStatus === "suspended" && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Partner account suspended" description="Partner operational access is disabled. Contact VeriLyft Admin for assistance." /></div>}
+        {profile.accountStatus === "revoked" && <div className="vl-pudo-alert"><FeedbackState variant="error" title="Partner approval revoked" description="Your partner account is no longer authorised to access PUDO onboarding or operational functions." /></div>}
+        {profileNotice && <p className="vl-pudo-footnote" role="status">{profileNotice}</p>}
+
+        <section className="vl-pudo-section-heading" id="partner-profile">
+          <div>
+            <span className="vl-page-header__eyebrow">ACCOUNT PROFILE</span>
+            <h2>Partner profile</h2>
+            <p>Complete your identity details so your partner account has the information required for future verification.</p>
+          </div>
+        </section>
+        <SurfaceCard>
+          {profile.profileCompletionStatus === "complete" ? (
+            <div className="vl-pudo-location-list">
+              <article className="vl-pudo-location-row">
+                <span className="vl-pudo-location-icon"><Camera size={19} /></span>
+                <div className="vl-pudo-location-copy">
+                  <strong>{profile.legalName || profile.contactName}</strong>
+                  <small>NIN: {profile.ninMasked || "Submitted"} · Selfie photograph submitted</small>
+                  <small>Identity verification has not been performed. Your information is stored for a future verification step.</small>
+                </div>
+                <StatusBadge label="Profile complete" tone="success" />
+              </article>
+            </div>
+          ) : (
+            <form className="vl-pudo-form" onSubmit={completePartnerProfile}>
+              <label className="vl-field vl-pudo-form-wide">
+                <span className="vl-field__label">Full legal name</span>
+                <input className="vl-field__input" value={legalName} onChange={event => setLegalName(event.target.value)} required maxLength={160} autoComplete="name" disabled={profileBusy} />
+              </label>
+              <label className="vl-field">
+                <span className="vl-field__label">National Identification Number (NIN)</span>
+                <input className="vl-field__input" type="text" inputMode="numeric" autoComplete="off" value={nin} onChange={event => setNin(event.target.value.replace(/\D/g, "").slice(0, 11))} required minLength={11} maxLength={11} pattern="[0-9]{11}" placeholder="11-digit NIN" disabled={profileBusy} />
+              </label>
+              <label className="vl-field">
+                <span className="vl-field__label">Selfie photograph</span>
+                <input className="vl-field__input" type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={event => setSelfieFile(event.target.files?.[0] ?? null)} required disabled={profileBusy} />
+                <small>Take a clear photo of your face. JPG, PNG or WebP; maximum 5MB.</small>
+              </label>
+              {selfieFile && <p className="vl-pudo-footnote vl-pudo-form-wide">Selected photograph: {selfieFile.name}</p>}
+              <label className="vl-field vl-pudo-form-wide">
+                <span className="vl-field__label">
+                  <input type="checkbox" checked={identityConsent} onChange={event => setIdentityConsent(event.target.checked)} required disabled={profileBusy} />
+                  {" "}I consent to VeriLyft securely storing the NIN and selfie I submit for future identity verification and related PUDO account administration.
+                </span>
+              </label>
+              <div className="vl-pudo-form-actions">
+                <Button type="submit" loading={profileBusy} leadingIcon={<Camera size={16} />}>Complete partner profile</Button>
+              </div>
+              <p className="vl-pudo-footnote vl-pudo-form-wide">Submitting these details only completes your profile. It does not verify your NIN or authenticate your identity. Your NIN is not shown again after submission, and the selfie is stored using private image delivery.</p>
+            </form>
+          )}
+        </SurfaceCard>
 
         <section className="vl-pudo-metrics" aria-label="Partner account summary">
+          <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Account status</span><strong>{profile.accountStatus.replace(/_/g, " ")}</strong><span className="vl-pudo-metric__hint">Admin approval controls PUDO onboarding eligibility</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Registered locations</span><strong>{applications.length}</strong><span className="vl-pudo-metric__hint">Location applications on this account</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">In review</span><strong>{awaitingReview}</strong><span className="vl-pudo-metric__hint">Awaiting Operations review or follow-up</span></article>
           <article className="vl-pudo-metric"><span className="vl-pudo-metric__label">Approved to activate</span><strong>{approved}</strong><span className="vl-pudo-metric__hint">Ready for the activation process</span></article>
@@ -199,7 +315,7 @@ export default function PudoPartnerDashboard() {
           <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Shipments</h3><p>View only shipments assigned to your authorised station.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Receive and record parcels with mandatory photo evidence, condition and measurements.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>See pickup requests, customer addresses, schedules and responsible personnel.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
-          <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link></div></article>
+          <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p>{profile.accountStatus === "approved" ? <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link> : <span className="vl-pudo-coming">Available after Admin approval</span>}</div></article>
           <article className="vl-pudo-operation-card" id="assignments"><span className="vl-pudo-operation-icon"><CalendarClock size={19} /></span><div><h3>Assignments</h3><p>See who is assigned, the activity and the scheduled start and end times.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><ClipboardList size={19} /></span><div><h3>Recent activity</h3><p>Review station events and operational updates in chronological order.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
         </section>
@@ -207,14 +323,14 @@ export default function PudoPartnerDashboard() {
         <section id="locations" className="vl-pudo-register">
           <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">LOCATION MANAGEMENT</span><h2>Register a PUDO location</h2><p>Submit a physical station for VeriLyft Operations review. Submission alone does not verify, approve or activate it.</p></div></div>
           <SurfaceCard>
-            <form className="vl-pudo-form" onSubmit={submitApplication}>
+            {profile.accountStatus !== "approved" ? <FeedbackState variant="empty" title="Admin approval required" description="Location registration becomes available after your partner account is approved." /> : <form className="vl-pudo-form" onSubmit={submitApplication}>
               <label className="vl-field"><span className="vl-field__label">Location name</span><input className="vl-field__input" required maxLength={160} value={locationName} onChange={e=>setLocationName(e.target.value)} disabled={busy}/></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Physical address</span><textarea className="vl-field__input" required maxLength={1000} rows={3} value={address} onChange={e=>setAddress(e.target.value)} disabled={busy}/></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Additional information (optional)</span><textarea className="vl-field__input" maxLength={1000} rows={2} value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></label>
               <label className="vl-field"><span className="vl-field__label">Latitude</span><input className="vl-field__input" type="number" step="any" required value={latitude} onChange={e=>setLatitude(e.target.value)} disabled={busy}/></label>
               <label className="vl-field"><span className="vl-field__label">Longitude</span><input className="vl-field__input" type="number" step="any" required value={longitude} onChange={e=>setLongitude(e.target.value)} disabled={busy}/></label>
               <div className="vl-pudo-form-actions"><Button type="submit" loading={busy} leadingIcon={<Plus size={16} />}>Submit location application</Button></div>
-            </form>
+            </form>}
           </SurfaceCard>
         </section>
         <p className="vl-pudo-footnote">Your partner account is separate from VeriLyft Admin. Approval, activation, default capabilities and commercial decisions remain under VeriLyft Admin authority.</p>

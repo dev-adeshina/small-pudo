@@ -6,6 +6,12 @@ export interface PudoPartnerProfileInput {
   phone: string;
 }
 
+export interface PudoPartnerIdentityProfileInput {
+  legalName: string;
+  nin: string;
+  selfiePublicId: string;
+}
+
 export interface PudoPartnerApplicationInput {
   locationName: string;
   address: string;
@@ -83,14 +89,22 @@ export function createPudoPartnerPortalStore({
   const applications = db.collection("pudoPartnerApplications");
   const locations = db.collection("pudoLocations");
   const verifications = db.collection("pudoLocationVerifications");
+  const activations = db.collection("pudoLocationActivations");
 
   async function requirePartner(uid: string) {
     assertUid(uid);
     const snapshot = await partners.doc(uid).get();
-    if (!snapshot.exists || snapshot.data()?.accountStatus !== "active") {
-      throw new Error("A registered PUDO partner account is required.");
-    }
-    return snapshot.data()!;
+    const account = snapshot.data();
+    if (!snapshot.exists || !account) throw new Error("A registered PUDO partner account is required.");
+    if (account.accountStatus === "suspended") throw new Error("Your PUDO partner account is suspended. Contact VeriLyft Admin.");
+    if (account.accountStatus === "revoked") throw new Error("Your PUDO partner account approval has been revoked.");
+    return account;
+  }
+
+  async function requireApprovedPartner(uid: string) {
+    const account = await requirePartner(uid);
+    if (account.accountStatus !== "approved") throw new Error("Your PUDO partner account is pending Admin approval. You cannot proceed with PUDO onboarding until it is approved.");
+    return account;
   }
 
   return {
@@ -111,12 +125,15 @@ export function createPudoPartnerPortalStore({
           businessName: input.businessName.trim(),
           contactName: input.contactName.trim(),
           phone: input.phone.trim(),
-          accountStatus: "active",
+          profileCompletionStatus: "incomplete",
+          identityVerificationStatus: "not_started",
+          accountStatus: "pending",
+          reportStatus: "clear",
           createdAt: now,
           updatedAt: now,
         });
       });
-      return { uid, businessName: input.businessName.trim(), accountStatus: "active" as const };
+      return { uid, businessName: input.businessName.trim(), accountStatus: "pending" as const };
     },
 
     async getPartner(uid: string) {
@@ -127,13 +144,64 @@ export function createPudoPartnerPortalStore({
         businessName: profile.businessName,
         contactName: profile.contactName,
         phone: profile.phone,
-        accountStatus: profile.accountStatus,
+        legalName: profile.legalName ?? "",
+        ninMasked: typeof profile.ninLast4 === "string" ? `•••••••${profile.ninLast4}` : "",
+        selfieSubmitted: typeof profile.selfiePublicId === "string" && profile.selfiePublicId.length > 0,
+        profileCompletionStatus: profile.profileCompletionStatus === "complete" ? "complete" : "incomplete",
+        identitySubmissionStatus: profile.identitySubmissionStatus ?? "not_submitted",
+        identityVerificationStatus: profile.identityVerificationStatus ?? "not_started",
+        accountStatus: ["approved", "suspended", "revoked"].includes(String(profile.accountStatus)) ? profile.accountStatus : "pending",
+        reportStatus: profile.reportStatus === "flagged" ? "flagged" : "clear",
+      };
+    },
+
+    async completePartnerProfile(uid: string, input: PudoPartnerIdentityProfileInput) {
+      assertUid(uid);
+      if (!input || typeof input !== "object" || Array.isArray(input) ||
+          Object.keys(input).some((key) => !["legalName", "nin", "selfiePublicId"].includes(key))) {
+        throw new TypeError("A valid identity profile is required.");
+      }
+      assertText(input.legalName, "Legal name", 160);
+      const nin = typeof input.nin === "string" ? input.nin.replace(/\s/g, "") : "";
+      if (!/^\d{11}$/.test(nin)) throw new TypeError("NIN must contain exactly 11 digits.");
+      const expectedPrefix = `pudo-partner-identity/${uid}/`;
+      if (typeof input.selfiePublicId !== "string" ||
+          !input.selfiePublicId.startsWith(expectedPrefix) ||
+          !/^[A-Za-z0-9_-]{36}$/.test(input.selfiePublicId.slice(expectedPrefix.length))) {
+        throw new TypeError("Upload a valid partner selfie before completing your profile.");
+      }
+
+      const ref = partners.doc(uid);
+      const now = serverTimestamp();
+      await db.runTransaction(async (tx) => {
+        const account = await tx.get(ref);
+        if (!account.exists || ["suspended", "revoked"].includes(String(account.data()?.accountStatus))) {
+          throw new Error("A registered PUDO partner account is required.");
+        }
+        tx.update(ref, {
+          legalName: input.legalName.trim(),
+          nin,
+          ninLast4: nin.slice(-4),
+          selfiePublicId: input.selfiePublicId,
+          profileCompletionStatus: "complete",
+          identitySubmissionStatus: "submitted",
+          identityVerificationStatus: "not_started",
+          profileCompletedAt: now,
+          updatedAt: now,
+        });
+      });
+      return {
+        profileCompletionStatus: "complete" as const,
+        identitySubmissionStatus: "submitted" as const,
+        identityVerificationStatus: "not_started" as const,
+        ninMasked: `•••••••${nin.slice(-4)}`,
+        selfieSubmitted: true,
       };
     },
 
     async createApplication(uid: string, input: PudoPartnerApplicationInput) {
       validateApplication(input);
-      const profile = await requirePartner(uid);
+      const profile = await requireApprovedPartner(uid);
       const locationRef = locations.doc();
       const applicationRef = applications.doc(locationRef.id);
       const auditRef = locationRef.collection("auditEvents").doc();
@@ -141,8 +209,8 @@ export function createPudoPartnerPortalStore({
 
       await db.runTransaction(async (tx) => {
         const account = await tx.get(partners.doc(uid));
-        if (!account.exists || account.data()?.accountStatus !== "active") {
-          throw new Error("Your PUDO partner account is not active.");
+        if (!account.exists || account.data()?.accountStatus !== "approved") {
+          throw new Error("Your PUDO partner account must be approved by Admin before registering a PUDO location.");
         }
         tx.create(locationRef, {
           name: input.locationName.trim(),
@@ -194,18 +262,26 @@ export function createPudoPartnerPortalStore({
       const snapshot = await applications.where("partnerUid", "==", uid).limit(100).get();
       const rows = await Promise.all(snapshot.docs.map(async (doc) => {
         const data = doc.data();
-        const verification = await verifications.doc(doc.id).get();
+        const [verification, location, activation] = await Promise.all([
+          verifications.doc(doc.id).get(),
+          locations.doc(doc.id).get(),
+          activations.doc(doc.id).get(),
+        ]);
         const verificationData = verification.exists ? verification.data()! : null;
+        const locationData = location.exists ? location.data()! : null;
+        const activationData = activation.exists ? activation.data()! : null;
         return {
           locationId: doc.id,
-          locationName: (await locations.doc(doc.id).get()).data()?.name ?? "",
+          locationName: locationData?.name ?? "",
           businessName: data.businessName,
           status: verificationData?.status ?? data.status ?? "submitted",
+          lifecycle: locationData?.lifecycle ?? "submitted",
+          operationalStatus: activationData?.status ?? "not_activated",
           decisionReason: verificationData?.status === "clarification_required"
             ? verificationData.decisionReason ?? ""
             : "",
           createdAt: data.createdAt,
-          updatedAt: verificationData?.updatedAt ?? data.updatedAt,
+          updatedAt: verificationData?.updatedAt ?? activationData?.updatedAt ?? data.updatedAt,
         };
       }));
       const timestamp = (value: unknown): number => {

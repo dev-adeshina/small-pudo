@@ -13,8 +13,26 @@ import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 
-type Application = { locationId: string; locationName: string; status: string };
+type Application = {
+  locationId: string;
+  locationName: string;
+  status: string;
+  lifecycle?: string;
+  operationalStatus?: string;
+};
 type Personnel = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
+
+const roleOptions = [
+  { value: "bike_rider", label: "Bike rider" },
+  { value: "driver", label: "Driver" },
+  { value: "parcel_handler", label: "Parcel handler" },
+  { value: "collection_personnel", label: "Collection personnel" },
+  { value: "delivery_personnel", label: "Delivery personnel" },
+];
+
+function isActivatedLocation(item: Application | undefined) {
+  return item?.lifecycle === "active" && item.operationalStatus === "active";
+}
 
 const navigation: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner", section: "WORKSPACE", icon: LayoutDashboard },
@@ -70,9 +88,11 @@ export default function PudoPersonnelPage() {
         const rows: Application[] = data.applications ?? [];
         if (cancelled) return;
         setApplications(rows);
-        const first = rows[0]?.locationId ?? "";
+        const initialLocation = rows.find(isActivatedLocation) ?? rows[0];
+        const first = initialLocation?.locationId ?? "";
         setLocationId(first);
-        if (first) await loadPersonnel(first);
+        if (first && isActivatedLocation(initialLocation)) await loadPersonnel(first);
+        else setPersonnel([]);
       } catch (cause) {
         if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load personnel.");
       } finally { if (!cancelled) setLoading(false); }
@@ -81,9 +101,18 @@ export default function PudoPersonnelPage() {
   }, [user, requestHeaders, loadPersonnel]);
 
   const activeCount = useMemo(() => personnel.filter(item => item.status === "active").length, [personnel]);
+  const selectedLocation = applications.find(item => item.locationId === locationId);
+  const canManagePersonnel = isActivatedLocation(selectedLocation);
 
   async function changeLocation(nextId: string) {
     setLocationId(nextId); setError(""); setNotice("");
+    resetForm();
+    const selected = applications.find(item => item.locationId === nextId);
+    if (!isActivatedLocation(selected)) {
+      setPersonnel([]);
+      setNotice("Personnel registration and management become available after this PUDO location is activated.");
+      return;
+    }
     try { await loadPersonnel(nextId); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to load personnel."); }
   }
@@ -95,7 +124,9 @@ export default function PudoPersonnelPage() {
   function resetForm() { setEditingId(""); setName(""); setRole(""); }
 
   async function savePersonnel(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    event.preventDefault();
+    const wasEditing = Boolean(editingId);
+    setBusy(true); setError(""); setNotice("");
     try {
       const headers = { ...(await requestHeaders()), "Content-Type": "application/json" };
       const response = await fetch("/api/pudo-partner/personnel", {
@@ -107,7 +138,7 @@ export default function PudoPersonnelPage() {
       if (!response.ok) throw new Error(data.error || "Unable to save personnel.");
       resetForm();
       await loadPersonnel(locationId);
-      setNotice(editingId ? "Personnel record updated." : "Personnel member registered.");
+      setNotice(wasEditing ? "Personnel record updated." : "Personnel member registered.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save personnel.");
     } finally { setBusy(false); }
@@ -165,18 +196,25 @@ export default function PudoPersonnelPage() {
                 <label className="vl-field">
                   <span className="vl-field__label">PUDO location</span>
                   <select className="vl-field__input" value={locationId} onChange={event => void changeLocation(event.target.value)}>
-                    {applications.map(item => <option key={item.locationId} value={item.locationId}>{item.locationName || "PUDO location"} — {item.status.replaceAll("_", " ")}</option>)}
+                    {applications.map(item => <option key={item.locationId} value={item.locationId}>{item.locationName || "PUDO location"} — {isActivatedLocation(item) ? "Activated" : item.operationalStatus === "suspended" ? "Suspended" : "Not activated"}</option>)}
                   </select>
                 </label>
-                <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Active personnel</span><strong>{activeCount}</strong><span className="vl-pudo-metric__hint">Roster entries for this location</span></div>
+                {canManagePersonnel && <div className="vl-pudo-metric"><span className="vl-pudo-metric__label">Active personnel</span><strong>{activeCount}</strong><span className="vl-pudo-metric__hint">Roster entries for this location</span></div>}
               </div>
             </SurfaceCard>
 
+            {!canManagePersonnel ? (
+              <SurfaceCard><FeedbackState variant="empty" title="PUDO activation required" description="Personnel registration and management are locked until VeriLyft Operations activates this location. Approval alone does not activate it." /></SurfaceCard>
+            ) : (
+              <>
             <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">PERSONNEL REGISTER</span><h2>{editingId ? "Update personnel" : "Register personnel"}</h2><p>Use the person&apos;s name and the role they perform at this station, such as Station staff or Bike man.</p></div></div>
             <SurfaceCard>
               <form className="vl-pudo-form" onSubmit={savePersonnel}>
                 <label className="vl-field"><span className="vl-field__label">Full name</span><input className="vl-field__input" value={name} onChange={event => setName(event.target.value)} required maxLength={120} disabled={busy} /></label>
-                <label className="vl-field"><span className="vl-field__label">Operational role</span><input className="vl-field__input" value={role} onChange={event => setRole(event.target.value)} required maxLength={80} placeholder="e.g. Station staff, Bike man" disabled={busy} /></label>
+                <label className="vl-field"><span className="vl-field__label">Operational role</span><select className="vl-field__input" value={role} onChange={event => setRole(event.target.value)} required disabled={busy}>
+                  <option value="">Select a role</option>
+                  {roleOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select></label>
                 <div className="vl-pudo-form-actions">
                   <Button type="submit" loading={busy} leadingIcon={editingId ? <Pencil size={16} /> : <Plus size={16} />}>{editingId ? "Save changes" : "Register person"}</Button>
                   {editingId && <Button type="button" variant="secondary" onClick={resetForm} disabled={busy}>Cancel edit</Button>}
@@ -193,7 +231,7 @@ export default function PudoPersonnelPage() {
                   {personnel.map(item => (
                     <article className="vl-pudo-location-row" key={item.personnelId}>
                       <span className="vl-pudo-location-icon"><UserRound size={19} /></span>
-                      <div className="vl-pudo-location-copy"><strong>{item.name}</strong><small>{item.role}</small></div>
+                      <div className="vl-pudo-location-copy"><strong>{item.name}</strong><small>{roleOptions.find(option => option.value === item.role)?.label ?? item.role}</small></div>
                       <StatusBadge label={item.status === "active" ? "Active" : "Inactive"} tone={item.status === "active" ? "success" : "neutral"} />
                       {item.status === "active" && <Button size="sm" variant="secondary" leadingIcon={<Pencil size={14} />} onClick={() => beginEdit(item)} disabled={busy}>Edit</Button>}
                       {item.status === "active" && <Button size="sm" variant="outline" leadingIcon={<UserX size={14} />} onClick={() => void deactivate(item)} disabled={busy}>Deactivate</Button>}
@@ -202,6 +240,8 @@ export default function PudoPersonnelPage() {
                 </div>
               )}
             </SurfaceCard>
+              </>
+            )}
           </>
         )}
         <p className="vl-pudo-footnote">Personnel records are roster entries only. They do not create login accounts or Admin permissions. The PUDO partner account remains the authenticated actor for actions performed through this portal.</p>

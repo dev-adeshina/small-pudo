@@ -5,6 +5,7 @@ import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const customer = await authenticateVerifiedCustomer(
@@ -19,21 +20,28 @@ export async function GET(request: NextRequest) {
     const runtime = createShipmentFirestoreRuntime();
     const candidates = await runtime.db.collection("pudoLocations")
       .where("lifecycle", "==", "active")
-      .limit(100)
+      .limit(200)
       .get();
 
     const locations = await Promise.all(candidates.docs.map(async (document) => {
-      const activation = await runtime.db.collection("pudoLocationActivations")
-        .doc(document.id).get();
-      if (!activation.exists || activation.data()?.status !== "active") return null;
+      const [activation, verification, capability] = await Promise.all([
+        runtime.db.collection("pudoLocationActivations").doc(document.id).get(),
+        runtime.db.collection("pudoLocationVerifications").doc(document.id).get(),
+        runtime.db.collection("pudoLocationCapabilities").doc(document.id).get(),
+      ]);
+      const enabledCapabilities = capability.data()?.capabilities;
+      if (!activation.exists || activation.data()?.status !== "active" ||
+          verification.data()?.status !== "approved_to_activate" ||
+          !Array.isArray(enabledCapabilities) || enabledCapabilities.length === 0) {
+        return null;
+      }
+
       const data = document.data();
       return {
         locationId: document.id,
         name: typeof data.name === "string" ? data.name : "PUDO location",
+        partnerBusinessName: typeof data.partnerBusinessName === "string" ? data.partnerBusinessName : "",
         address: typeof data.address === "string" ? data.address : "",
-        city: typeof data.city === "string" ? data.city : "",
-        state: typeof data.state === "string" ? data.state : "",
-        country: typeof data.country === "string" ? data.country : "Nigeria",
       };
     }));
 
@@ -43,7 +51,7 @@ export async function GET(request: NextRequest) {
         .sort((left, right) => left.name.localeCompare(right.name)),
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    console.error("Failed to retrieve active PUDO locations for shipment draft:", error);
-    return Response.json({ error: "Unable to retrieve active PUDO locations right now." }, { status: 500 });
+    console.error("Failed to retrieve operational PUDO locations for shipment draft:", error);
+    return Response.json({ error: "Unable to retrieve operational PUDO locations right now." }, { status: 500 });
   }
 }

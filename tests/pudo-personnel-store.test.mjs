@@ -49,9 +49,10 @@ function createFirestore(seed = {}) {
 
 function setup() {
   const db = createFirestore({
-    "pudoPartnerAccounts/partner-1": { accountStatus: "active" },
-    "pudoPartnerAccounts/partner-2": { accountStatus: "active" },
-    "pudoLocations/location-1": { partnerUid: "partner-1" },
+    "pudoPartnerAccounts/partner-1": { accountStatus: "approved" },
+    "pudoPartnerAccounts/partner-2": { accountStatus: "approved" },
+    "pudoLocations/location-1": { partnerUid: "partner-1", lifecycle: "active" },
+    "pudoLocationActivations/location-1": { status: "active" },
   });
   const store = createPudoPersonnelStore({ db, serverTimestamp: () => new Date("2026-11-27T12:00:00Z") });
   return { db, store };
@@ -60,7 +61,7 @@ function setup() {
 describe("PUDO personnel roster", () => {
   it("creates roster entries beneath a location owned by the authenticated partner", async () => {
     const { db, store } = setup();
-    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "Station staff" });
+    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "bike_rider" });
     assert.equal(created.status, "active");
     assert.equal(db.records.get(`pudoLocations/location-1/personnel/${created.personnelId}`).createdBy, "partner-1");
     assert.equal((await store.list("partner-1", "location-1")).length, 1);
@@ -70,18 +71,18 @@ describe("PUDO personnel roster", () => {
     const { store } = setup();
     await assert.rejects(
       store.list("partner-2", "location-1"),
-      /not available to your partner account/,
+      /not available to your partner account|Admin-approved PUDO partner account/,
     );
     await assert.rejects(
-      store.create("partner-2", "location-1", { name: "Ada Worker", role: "Station staff" }),
+      store.create("partner-2", "location-1", { name: "Ada Worker", role: "parcel_handler" }),
       /not available to your partner account/,
     );
   });
 
   it("updates records and deactivates without deleting the audit trail or roster entry", async () => {
     const { db, store } = setup();
-    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "Station staff" });
-    await store.update("partner-1", "location-1", created.personnelId, { name: "Ada A.", role: "Bike man" });
+    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "parcel_handler" });
+    await store.update("partner-1", "location-1", created.personnelId, { name: "Ada A.", role: "driver" });
     await store.deactivate("partner-1", "location-1", created.personnelId);
     const path = `pudoLocations/location-1/personnel/${created.personnelId}`;
     assert.equal(db.records.get(path).name, "Ada A.");
