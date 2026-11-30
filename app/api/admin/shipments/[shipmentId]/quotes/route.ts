@@ -199,7 +199,7 @@ export async function POST(request: Request, context: Context) {
 
         const feeSnapshot = asRow(routePricing.pudoServiceFeeSnapshot);
         const currentOriginFee = validatePudoServiceFeeSnapshot(
-          originOperationsSnapshot.data()?.serviceFees, feeSnapshot.origin, originId, "collection",
+          originOperationsSnapshot.data()?.serviceFees, feeSnapshot.origin, originId, "collection", String(originPudoSnapshot.data()?.partnerUid ?? ""),
         );
         const currentDestinationFee = validatePudoServiceFeeSnapshot(
           destinationOperationsSnapshot.data()?.serviceFees, feeSnapshot.destination, destinationId, "receiving",
