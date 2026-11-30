@@ -87,12 +87,16 @@ function endpointDescription(value: unknown) {
   if (!value || typeof value !== "object") return "—";
   const endpoint = value as RecordValue;
   if (endpoint.type === "pudo") return [text(endpoint.locationName, "PUDO location"), text(endpoint.address, ""), text(endpoint.city, ""), text(endpoint.state, "")].filter(Boolean).join(" · ");
+  const operational = typeof endpoint.operationalPudoLocationId === "string"
+    ? `Collection PUDO: ${endpoint.operationalPudoLocationId}${typeof (endpoint.operationalPudoSelection as RecordValue | undefined)?.roundTripDistanceMeters === "number" ? ` · ${(((endpoint.operationalPudoSelection as RecordValue).roundTripDistanceMeters as number) / 1000).toFixed(2)} km return route` : ""}`
+    : "";
   return [
     text(endpoint.addressDescription, ""),
     text(endpoint.city, ""),
     text(endpoint.state, ""),
     text(endpoint.country, ""),
-  ].filter(Boolean).join(", ") || "Address endpoint";
+    operational,
+  ].filter(Boolean).join(" · ") || "Address endpoint";
 }
 
 function money(amountMinor: unknown, currency: unknown, decimalPlaces: unknown) {
@@ -224,7 +228,7 @@ export default function AdminShipmentDetailPage() {
     };
   }, [loadShipment, router]);
 
-  async function calculateRoadRoute() {
+  async function calculateRoadRoute(pricingBasis: "estimate" | "final" = "estimate") {
     if (!admin) return;
     setCalculatingRoadRoute(true);
     setRoadRouteError("");
@@ -233,7 +237,8 @@ export default function AdminShipmentDetailPage() {
       const token = await admin.getIdToken();
       const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/road-route`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ pricingBasis }),
         cache: "no-store",
       });
       const data = await response.json().catch(() => null);
@@ -484,18 +489,20 @@ export default function AdminShipmentDetailPage() {
               </div>
               <div className="vl-admin-shipment-parcel">
                 <strong>Road distance and transport charge</strong>
-                <p>Uses the exact registered coordinates of activated PUDO endpoints. Address endpoints are not geocoded or guessed.</p>
-                <Button type="button" variant="secondary" size="sm" onClick={() => void calculateRoadRoute()} loading={calculatingRoadRoute} disabled={shipment.origin?.type !== "pudo" || shipment.destination?.type !== "pudo"}>Calculate road distance and charge</Button>
+                <p>Uses confirmed customer-address coordinates and provider-generated driving routes. Address-to-PUDO collection includes PUDO → customer address → same PUDO, followed by onward transport to the destination PUDO.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void calculateRoadRoute("estimate")} loading={calculatingRoadRoute} disabled={!((shipment.serviceType === "pudo_to_pudo") || (shipment.serviceType === "door_to_pudo" && shipment.origin?.operationalPudoLocationId)) || shipment.destination?.type !== "pudo"}>Calculate estimate</Button>
+                  <Button type="button" size="sm" onClick={() => void calculateRoadRoute("final")} loading={calculatingRoadRoute} disabled={!shipment.parcels?.length || !shipment.parcels.every(parcel => (parcel.measurementReview as RecordValue | undefined)?.status === "closed" && Boolean(parcel.intakeMeasurements)) || !((shipment.serviceType === "pudo_to_pudo") || (shipment.serviceType === "door_to_pudo" && shipment.origin?.operationalPudoLocationId)) || shipment.destination?.type !== "pudo"}>Calculate final charge from inspected measurements</Button>
+                </div>
                 {roadRouteError ? <p role="alert">{roadRouteError}</p> : null}
                 {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
                   <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
-                  <p>Rate per km: {text((roadRouteCalculation.charge as RecordValue).ratePerKm)}</p>
-                  <p>Base distance charge: {text((roadRouteCalculation.charge as RecordValue).distanceCharge)}</p>
-                  <p>Package-type additional charge: {text((roadRouteCalculation.charge as RecordValue).packageDistanceCharge)} · Weight additional charge: {text((roadRouteCalculation.charge as RecordValue).weightCharge)}</p>
-                  <p>Total measured weight: {text((roadRouteCalculation.charge as RecordValue).totalWeightKg)} kg · Weight rate/kg/km: {text((roadRouteCalculation.charge as RecordValue).weightRatePerKgPerKm)}</p>
-                  <p>Collection PUDO fee: {text((roadRouteCalculation.charge as RecordValue).collectionPudoFee)} · Delivery PUDO fee: {text((roadRouteCalculation.charge as RecordValue).deliveryPudoFee)}</p>
-                  <p>Subtotal: {text((roadRouteCalculation.charge as RecordValue).subtotal)} · 10%: {text((roadRouteCalculation.charge as RecordValue).tenPercent)}</p>
-                  <strong>Calculated transport charge: {text((roadRouteCalculation.charge as RecordValue).total)}</strong>
+                  <p>Pricing basis: {readable((roadRouteCalculation.charge as RecordValue).pricingBasis)}</p>
+                  <p>Default rate: ₦{text((roadRouteCalculation.charge as RecordValue).baseRatePerKm)} per km</p>
+                  {Array.isArray((roadRouteCalculation.charge as RecordValue).parcelCharges) && ((roadRouteCalculation.charge as RecordValue).parcelCharges as RecordValue[]).map((parcelCharge, index) => <p key={String(parcelCharge.parcelId ?? index)}>
+                    Parcel {index + 1} · {readable(parcelCharge.packageType)} · Rate: ₦{text(parcelCharge.ratePerKm, text(parcelCharge.ratePerKgPerKm))} · Chargeable weight: {text(parcelCharge.chargeableWeightKg, "not applicable")} kg · Amount: ₦{text(parcelCharge.amount)} · {readable(parcelCharge.measurementBasis)}
+                  </p>)}
+                  <strong>Calculated transport charge: ₦{text((roadRouteCalculation.charge as RecordValue).total)}</strong>
                   <small>Route snapshot: {text(roadRouteCalculation.snapshotId)} · Pricing version: {text(((roadRouteCalculation.snapshot as RecordValue | undefined)?.pricing as RecordValue | undefined)?.configurationVersionId)}</small>
                   <p className="vl-admin-shipment-muted">{text(roadRouteCalculation.note)}</p>
                 </> : null}
