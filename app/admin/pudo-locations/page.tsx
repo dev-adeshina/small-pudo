@@ -22,6 +22,8 @@ type PendingLocation = {
   locationId: string;
   name: string;
   address: string;
+  state: string;
+  city: string;
   registrationNote: string;
   partnerUid: string;
   partnerBusinessName: string;
@@ -254,6 +256,7 @@ export default function AdminPudoLocationsPage() {
                     <div>
                       <h3 style={{ margin: 0 }}>{location.name}</h3>
                       <p style={{ margin: "6px 0" }}>{location.address}</p>
+                      <p style={{ margin: "4px 0" }}><strong>Area:</strong> {location.city || "Not classified"}{location.state ? `, ${location.state}` : ""}</p>
                       <small>Location ID: {location.locationId}</small>
                     </div>
                     <StatusBadge label="Awaiting Admin approval" tone="warning" />
