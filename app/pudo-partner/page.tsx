@@ -25,7 +25,7 @@ type PartnerProfile = {
   identityVerificationStatus?: "not_started" | "pending" | "verified" | "rejected";
   accountStatus: "pending" | "approved" | "suspended" | "revoked";
 };
-type Application = { locationId: string; locationName: string; status: string; createdAt?: unknown };
+type Application = { locationId: string; locationName: string; status: string; lifecycle?: string; operationalStatus?: string; createdAt?: unknown };
 
 const navigation: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner#overview", section: "WORKSPACE", icon: LayoutDashboard },
@@ -33,6 +33,7 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Parcel intake", href: "/pudo-partner#intake", section: "OPERATIONS", icon: Camera },
   { label: "Door pickup", href: "/pudo-partner#door-pickup", section: "OPERATIONS", icon: Bike },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
+  { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
 ];
