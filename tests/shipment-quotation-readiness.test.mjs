@@ -241,8 +241,11 @@ test("approved pricing preview can pass preparation but never authorises quotati
   assert.equal(result.checks.commercialAuthority, "preview_ready");
   assert.equal(result.pricing.status, "ready_for_commercial_review");
   assert.equal(result.issuanceAllowed, false);
-  assert.ok(result.blockers.some((item) => item.includes("issuance")));
-  assert.ok(result.blockers.some((item) => item.includes("Authoritative quotation issuance")));
+  assert.equal(result.preparationAllowed, true);
+  assert.equal(result.status, "preparation_ready");
+  assert.equal(result.blockers.length, 0);
+  assert.match(result.issuanceNotice, /does not initialise payment/i);
+  assert.equal(result.issuanceAllowed, false);
   assert.ok(result.blockers.every((item) => !item.includes("minor-unit allocation policy")));
 });
 
