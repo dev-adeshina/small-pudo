@@ -270,7 +270,8 @@ export default function TransportPricingPage() {
                   <p className="mt-2">Document: default rate × road km.</p>
                   <p>Package: selected package rate (or default rate) × chargeable weight × road km.</p>
                   <p>Chargeable weight = greater of physically measured actual weight and volumetric weight.</p>
-                  <p>Each parcel is calculated independently, then parcel charges are summed. No additive package surcharge, separate weight surcharge, PUDO fee or automatic 10% uplift is applied by this formula.</p>
+                  <p>Each parcel is calculated independently, then parcel charges are summed. The origin PUDO configures its collection service fee and the destination PUDO configures its receiving service fee in the partner workspace.</p>
+                  <p>The final customer total is (central transport + origin collection fee + destination receiving fee) × 1.10. The 10% uplift is applied once to the combined subtotal.</p>
                   <p className="mt-2 text-slate-600">Declared customer measurements may be used for estimates only. Final customer-payable pricing requires physically inspected measurements.</p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-5">
