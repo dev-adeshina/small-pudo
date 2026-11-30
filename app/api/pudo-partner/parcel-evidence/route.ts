@@ -137,10 +137,26 @@ export async function GET(request: Request) {
       runtime.db.collection("pudoPartnerAccounts").doc(auth.uid).get(),
       root.collection("parcelEvidence").doc(evidenceId).get(),
     ]);
-    if (partner.data()?.accountStatus !== "approved" || !evidence.exists || evidence.data()?.partnerUid !== auth.uid) return response({ error: "Photo evidence is not available to this partner account." }, 404);
+    if (partner.data()?.accountStatus !== "approved" || !evidence.exists) return response({ error: "Photo evidence is not available to this partner account." }, 404);
     const record = evidence.data()!;
-    const location = await runtime.db.collection("pudoLocations").doc(String(record.locationId)).get();
-    if (!location.exists || location.data()?.partnerUid !== auth.uid) return response({ error: "Photo evidence is not available to this partner account." }, 404);
+    const shipment = await root.collection("shipments").doc(String(record.shipmentId)).get();
+    if (!shipment.exists) return response({ error: "Photo evidence is not available to this partner account." }, 404);
+    const shipmentData = shipment.data() ?? {};
+    const endpointIds = [
+      (shipmentData.origin as Record<string, unknown> | undefined)?.pudoLocationId,
+      (shipmentData.destination as Record<string, unknown> | undefined)?.pudoLocationId,
+    ].filter((value): value is string => typeof value === "string");
+    const endpointAccess = await Promise.all(endpointIds.map(async id => {
+      const [location, approval, activation] = await Promise.all([
+        runtime.db.collection("pudoLocations").doc(id).get(),
+        runtime.db.collection("pudoLocationApprovals").doc(id).get(),
+        runtime.db.collection("pudoLocationActivations").doc(id).get(),
+      ]);
+      return location.exists && location.data()?.partnerUid === auth.uid &&
+        location.data()?.lifecycle === "active" && approval.data()?.status === "approved" &&
+        activation.data()?.status === "active";
+    }));
+    if (!endpointAccess.some(Boolean)) return response({ error: "Photo evidence is not available to this partner account." }, 404);
     const format = record.mimeType === "image/png" ? "png" : record.mimeType === "image/webp" ? "webp" : "jpg";
     const url = cloudinary.utils.private_download_url(String(record.publicId), format, {
       type: "authenticated",
