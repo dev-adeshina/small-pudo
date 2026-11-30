@@ -124,9 +124,6 @@ export function createAdminPudoLocationApprovalStore({
         const partnerRef = partners.doc(partnerUid);
         const partner = await transaction.get(partnerRef);
         if (!partner.exists) throw new Error("The owning PUDO partner account was not found.");
-        if (partner.data()?.accountStatus !== "approved") {
-          throw new Error("The partner account must be Admin-approved before its location can be approved and activated.");
-        }
         if (!application.exists || application.data()?.partnerUid !== partnerUid) {
           throw new Error("The matching PUDO partner application could not be verified.");
         }
