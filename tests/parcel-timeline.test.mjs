@@ -37,7 +37,14 @@ test("dispatch assignment does not require photos or transfer custody", () => {
 test("custody moves only on accepted intake, acknowledged driver handover and destination receipt", () => {
   assert.equal(custodyTransition("intake_accepted", "none"), "origin_pudo");
   assert.equal(custodyTransition("custody_transferred_to_driver", "origin_pudo"), "driver");
-  assert.equal(custodyTransition("destination_received", "driver"), "destination_pudo");
+  assert.equal(custodyTransition("destination_received", "driver", {
+    assignedDriverWorkerId: "driver-2",
+    currentCustodianWorkerId: "driver-2",
+  }), "destination_pudo");
+  assert.throws(() => custodyTransition("destination_received", "driver", {
+    assignedDriverWorkerId: "driver-2",
+    currentCustodianWorkerId: "driver-3",
+  }));
   assert.throws(() => custodyTransition("destination_received", "origin_pudo"));
   assert.equal(validateParcelActivity({
     ...base, activityType: "custody_transferred_to_driver",
