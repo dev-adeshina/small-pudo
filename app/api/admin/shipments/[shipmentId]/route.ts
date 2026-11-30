@@ -222,6 +222,8 @@ export async function GET(request: Request, context: RouteContext) {
             JSON.stringify(savedPricing.parcelCharges) === JSON.stringify(charge.parcelCharges);
           if (!pricingMatches) {
             pricingPreview.blockers = ["The saved parcel charges do not match the immutable route, physically inspected measurements and active Admin pricing version. Recalculate the final charge."];
+          } else if (shipment.serviceType === "door_to_pudo") {
+            pricingPreview.blockers = ["Address collection pricing allocation needs commercial confirmation: should the parcel rate apply to the empty PUDO-to-customer leg as well as the loaded return and onward legs, or should collection travel be priced separately? Customer-payable quotation remains blocked until this is decided."];
           } else {
             const money = createStagingPayableMoney(charge.total);
             pricingPreview = {
