@@ -105,13 +105,16 @@ export default function PudoPartnerOperationsPage() {
     return { Authorization: `Bearer ${await user.getIdToken()}` };
   }, [user]);
 
-  const load = useCallback(async (selectedId: string) => {
+  const load = useCallback(async (selectedId: string): Promise<OperationsData> => {
     const response = await fetch(`/api/pudo-partner/operations/${encodeURIComponent(selectedId)}`, {
       headers: await requestHeaders(), cache: "no-store",
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Unable to load availability and capacity.");
-    const next = result as OperationsData;
+    return result as OperationsData;
+  }, [requestHeaders]);
+
+  const applyOperationsData = useCallback((next: OperationsData) => {
     setData(next);
     const nextAvailability = next.availability ?? defaultAvailability();
     setAvailability(nextAvailability);
@@ -123,7 +126,22 @@ export default function PudoPartnerOperationsPage() {
       maximum: String(item.maximum), unit: item.unit, basis: item.basis,
     };
     setCapacity(mapped);
-  }, [requestHeaders]);
+  }, []);
+
+  const handleLocationChange = useCallback(async (selectedId: string) => {
+    setLocationId(selectedId);
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const next = await load(selectedId);
+      applyOperationsData(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load operational configuration.");
+    } finally {
+      setLoading(false);
+    }
+  }, [applyOperationsData, load]);
 
   useEffect(() => {
     if (!user) return;
@@ -137,10 +155,12 @@ export default function PudoPartnerOperationsPage() {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Unable to load your PUDO locations.");
         const active = (result.applications ?? []).filter(isActivated) as Application[];
-        if (!cancelled) {
-          setLocations(active);
-          setLocationId(active[0]?.locationId ?? "");
-          if (active.length === 0) setLoading(false);
+        if (cancelled) return;
+        setLocations(active);
+        setLocationId(active[0]?.locationId ?? "");
+        if (active.length > 0) {
+          const operations = await load(active[0].locationId);
+          if (!cancelled) applyOperationsData(operations);
         }
       } catch (cause) {
         if (!cancelled) {
@@ -150,16 +170,7 @@ export default function PudoPartnerOperationsPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [user, requestHeaders]);
-
-  useEffect(() => {
-    if (!user || !locationId) return;
-    let cancelled = false;
-    void load(locationId).catch(cause => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : "Unable to load operational configuration.");
-    }).finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [user, locationId, load]);
+  }, [user, requestHeaders, load, applyOperationsData]);
 
   const enabledOptions = useMemo(() => OPTIONS.filter(item => data?.capabilities.includes(item.id)), [data]);
 
@@ -195,7 +206,8 @@ export default function PudoPartnerOperationsPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to save availability and capacity.");
-      await load(locationId);
+      const refreshed = await load(locationId);
+      applyOperationsData(refreshed);
       setReason("");
       setNotice(`Availability and capacity saved as version ${result.version}.`);
     } catch (cause) {
@@ -228,7 +240,7 @@ export default function PudoPartnerOperationsPage() {
           <>
             <SurfaceCard>
               <label className="vl-field"><span className="vl-field__label">PUDO location</span>
-                <select className="vl-field__input" value={locationId} onChange={event => { setLoading(true); setError(""); setNotice(""); setLocationId(event.target.value); }}>
+                <select className="vl-field__input" value={locationId} onChange={event => { void handleLocationChange(event.target.value); }}>
                   {locations.map(item => <option key={item.locationId} value={item.locationId}>{item.locationName}</option>)}
                 </select>
               </label>
