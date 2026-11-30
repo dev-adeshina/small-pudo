@@ -53,6 +53,7 @@ function setup() {
     "pudoPartnerAccounts/partner-2": { accountStatus: "approved" },
     "pudoLocations/location-1": { partnerUid: "partner-1", lifecycle: "active" },
     "pudoLocationActivations/location-1": { status: "active" },
+    "pudoLocationApprovals/location-1": { status: "approved" },
   });
   const store = createPudoPersonnelStore({ db, serverTimestamp: () => new Date("2026-11-27T12:00:00Z") });
   return { db, store };
