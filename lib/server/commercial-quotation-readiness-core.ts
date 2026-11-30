@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
-import { resolveCurrentAvailability } from "@/lib/server/pudo-location-operations-store-core";
+import { resolveCurrentAvailability } from "./pudo-location-operations-store-core";
 
 export type CommercialServiceCode = "standard" | "express" | "scheduled";
 export type CommercialEndpointType = "address" | "pudo";
@@ -48,7 +49,7 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
   const capabilities = db.collection("pudoLocationCapabilities");
   const operations = db.collection("pudoLocationOperations");
 
-  async function evaluatePudoEndpoint(locationId: string, requiredAction: string, label: string, transaction?: Transaction) {
+  async function evaluatePudoEndpoint(locationId: string, requiredAction: string, label: string, evaluatedAt: Date, transaction?: Transaction) {
     if (!ID.test(locationId)) {
       return { eligible: false as const, reason: label + " PUDO location ID is invalid." };
     }
@@ -86,7 +87,7 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
     if (Number(operationData.capabilityVersion ?? 0) !== capabilityVersion) {
       return { eligible: false as const, reason: label + " PUDO capacity configuration is stale and must be reconfirmed." };
     }
-    const availability = resolveCurrentAvailability(operationData.availability, now());
+    const availability = resolveCurrentAvailability(operationData.availability, evaluatedAt);
     if (availability !== "open_now") {
       return { eligible: false as const, reason: label + " PUDO is not currently open (" + availability.replaceAll("_", " ") + ")." };
     }
@@ -135,19 +136,48 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
         return { eligible: false as const, outcome: "not_eligible" as const, reason: "Origin and destination must be different PUDO locations." };
       }
 
+      const evaluatedAt = now();
       const [origin, destination] = await Promise.all([
-        evaluatePudoEndpoint(originPudoLocationId, "parcel_handover", "Origin", transaction),
-        evaluatePudoEndpoint(destinationPudoLocationId, "custody_acceptance", "Destination", transaction),
+        evaluatePudoEndpoint(originPudoLocationId, "parcel_handover", "Origin", evaluatedAt, transaction),
+        evaluatePudoEndpoint(destinationPudoLocationId, "custody_acceptance", "Destination", evaluatedAt, transaction),
       ]);
       if (!origin.eligible || !destination.eligible) {
         const reasons = [!origin.eligible ? origin.reason : null, !destination.eligible ? destination.reason : null].filter(Boolean);
         return { eligible: false as const, outcome: "pending_verification" as const, reason: reasons.join(" ") };
       }
+      const evidenceReferences = [...origin.evidenceReferences, ...destination.evidenceReferences];
+      const evaluatedAtIso = evaluatedAt.toISOString();
+      const validUntil = new Date(evaluatedAt.getTime() + 5 * 60_000).toISOString();
+      const recordId = createHash("sha256").update(JSON.stringify({
+        serviceCode, origin, destination, evidenceReferences,
+      })).digest("hex");
+      const capabilityEvidence = [
+        { endpoint: "origin", locationId: origin.locationId, capabilityVersion: origin.capabilityVersion, action: origin.requiredAction },
+        { endpoint: "destination", locationId: destination.locationId, capabilityVersion: destination.capabilityVersion, action: destination.requiredAction },
+      ];
+      const operationalEvidence = [
+        { endpoint: "origin", locationId: origin.locationId, availability: origin.availability, capacity: origin.capacity },
+        { endpoint: "destination", locationId: destination.locationId, availability: destination.availability, capacity: destination.capacity },
+      ];
       return {
         eligible: true as const,
         outcome: "eligible" as const,
-        recordId: null,
-        evidenceReferences: [...origin.evidenceReferences, ...destination.evidenceReferences],
+        recordId,
+        evaluatedBy: "pudo-availability-evaluator",
+        evaluatedAt: evaluatedAtIso,
+        validUntil,
+        evidenceReferences,
+        serviceCoverageEvidenceReferences: [],
+        operatingAvailabilityEvidenceReferences: [
+          "pudoLocationOperations/" + origin.locationId,
+          "pudoLocationOperations/" + destination.locationId,
+        ],
+        capacityEvidenceReferences: [
+          "pudoLocationOperations/" + origin.locationId,
+          "pudoLocationOperations/" + destination.locationId,
+        ],
+        capabilityEvidence,
+        operationalEvidence,
         originRequiredActions: [origin.requiredAction],
         destinationRequiredActions: [destination.requiredAction],
         origin: {
