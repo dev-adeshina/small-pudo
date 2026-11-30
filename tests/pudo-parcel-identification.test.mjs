@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   evaluateIncomingPudoShipment,
   parcelReferenceMatches,
+  validateIdentificationPhotoMap,
 } from "../lib/shipment/pudo-parcel-identification.mjs";
 
 const confirmed = {
