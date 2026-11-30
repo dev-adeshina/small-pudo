@@ -98,12 +98,17 @@ export async function POST(request: Request) {
         tx.get(db.collection("pudoLocationActivations").doc(locationId)),
         tx.get(workerRef), tx.get(shipmentRef), tx.get(parcelRef),
       ]);
+      const currentShipmentData = currentShipment.data() ?? {};
+      const currentOriginId = (currentShipmentData.origin as Record<string, unknown> | undefined)?.pudoLocationId;
+      const currentDestinationId = (currentShipmentData.destination as Record<string, unknown> | undefined)?.pudoLocationId;
       if (currentPartner.data()?.accountStatus !== "approved" || currentLocation.data()?.partnerUid !== auth.uid ||
           currentLocation.data()?.lifecycle !== "active" || currentApproval.data()?.status !== "approved" ||
           currentActivation.data()?.status !== "active" || currentWorker.data()?.partnerUid !== auth.uid ||
           currentWorker.data()?.status !== "active" || !currentShipment.exists ||
+          currentShipmentData.status !== "Confirmed" || currentShipmentData.paymentStatus !== "successful" ||
+          !currentShipmentData.bookingConfirmedAt || ![currentOriginId, currentDestinationId].includes(locationId) ||
           !currentParcel.exists || currentParcel.data()?.shipmentId !== shipmentId) {
-        throw new Error("PUDO access changed while the photograph was uploading. Please retry.");
+        throw new Error("PUDO access or shipment eligibility changed while the photograph was uploading. Please retry.");
       }
       tx.create(evidenceRef, {
         evidenceId, partnerUid: auth.uid, locationId, workerId, shipmentId, parcelId,
