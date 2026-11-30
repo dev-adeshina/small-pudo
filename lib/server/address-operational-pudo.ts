@@ -36,7 +36,7 @@ export async function findNearestOperationalPudosForAddress({
     throw new TypeError("PUDO discovery result limit must be between 1 and 20.");
   }
   const candidatesSnapshot = await db.collection("pudoLocations")
-    .where("lifecycle", "==", "active").limit(100).get();
+    .where("lifecycle", "==", "active").limit(500).get();
   const readiness = createCommercialQuotationReadinessStore({ db });
   const candidates = await Promise.all(candidatesSnapshot.docs.map(async (document) => {
     const data = document.data();
