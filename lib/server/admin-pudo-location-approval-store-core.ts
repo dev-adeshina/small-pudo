@@ -94,7 +94,6 @@ export function createAdminPudoLocationApprovalStore({
 
       const locationRef = locations.doc(locationId);
       const applicationRef = applications.doc(locationId);
-      const partnerRefHolder = { current: null as ReturnType<typeof partners.doc> | null };
       const verificationRef = verifications.doc(locationId);
       const activationRef = activations.doc(locationId);
       const capabilityRef = capabilities.doc(locationId);
@@ -123,7 +122,6 @@ export function createAdminPudoLocationApprovalStore({
           throw new Error("This PUDO location has no valid partner owner.");
         }
         const partnerRef = partners.doc(partnerUid);
-        partnerRefHolder.current = partnerRef;
         const partner = await transaction.get(partnerRef);
         if (!partner.exists) throw new Error("The owning PUDO partner account was not found.");
         if (!application.exists || application.data()?.partnerUid !== partnerUid) {
