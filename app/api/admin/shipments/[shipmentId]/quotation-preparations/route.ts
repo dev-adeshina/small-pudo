@@ -96,10 +96,10 @@ export async function POST(request: Request, context: Context) {
       if (openFlags.length) throw Object.assign(new Error("Resolve all shipment review flags before preparing a quotation."), { status: 409 });
 
       const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
-      if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The exact shipment service and endpoints cannot be evaluated for DEC-047."), { status: 409 });
+      if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The exact shipment service and endpoints cannot be evaluated against current PUDO operations."), { status: 409 });
       const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, transaction);
       if (eligibility.eligible !== true || eligibility.outcome !== "eligible") {
-        throw Object.assign(new Error("DEC-047 is not positively eligible for this exact service and endpoint combination: " + String(eligibility.reason ?? eligibility.outcome)), { status: 409 });
+        throw Object.assign(new Error("PUDO operational eligibility failed for this exact service and endpoint combination: " + String(eligibility.reason ?? eligibility.outcome)), { status: 409 });
       }
 
       const originId = pudoId(shipment.origin);
