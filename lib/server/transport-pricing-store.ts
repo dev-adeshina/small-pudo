@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { assertTransportPricingConfiguration } from "../shipment/transport-pricing.mjs";
+import { assertAddressTransportPricingConfiguration } from "../shipment/address-transport-pricing.mjs";
 
 type Row = Record<string, unknown>;
 
@@ -18,17 +18,19 @@ function iso(value: unknown): string | null {
 }
 
 function publicConfiguration(data: Row, identity: { profileId?: string; profileName?: string } = {}) {
-  if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
+  if (typeof data.versionId !== "string" || !data.versionId.trim() ||
+      typeof data.baseRatePerKm !== "number" ||
+      !data.packageRatesPerKgPerKm || typeof data.packageRatesPerKgPerKm !== "object" ||
+      typeof data.volumetricDivisorCm3PerKg !== "number" || data.volumetricDivisorCm3PerKg <= 0) return null;
+  const configuration = assertAddressTransportPricingConfiguration({
+    routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
+    baseRatePerKm: data.baseRatePerKm,
+    packageRatesPerKgPerKm: data.packageRatesPerKgPerKm,
+    volumetricDivisorCm3PerKg: data.volumetricDivisorCm3PerKg,
+  });
   return {
     ...identity,
-    routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
-    ratePerKm: data.ratePerKm as number,
-    documentRatePerKm: data.documentRatePerKm as number,
-    parcelRatePerKm: data.parcelRatePerKm as number,
-    boxRatePerKm: data.boxRatePerKm as number,
-    weightRatePerKgPerKm: data.weightRatePerKgPerKm as number,
-    collectionPudoFee: data.collectionPudoFee as number,
-    deliveryPudoFee: data.deliveryPudoFee as number,
+    ...configuration,
     versionId: data.versionId,
     versionNumber: typeof data.versionNumber === "number" ? data.versionNumber : null,
     publishedAt: iso(data.publishedAt),
@@ -75,7 +77,7 @@ export function createTransportPricingStore(db: Firestore) {
       const rows = profileSnapshot.docs.map((doc) => {
         const data = asRow(doc.data());
         const draft = data.draftConfiguration && typeof data.draftConfiguration === "object" ? asRow(data.draftConfiguration) : null;
-        const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"].some((key) => draft[key] !== data[key]));
+        const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "baseRatePerKm", "packageRatesPerKgPerKm", "volumetricDivisorCm3PerKg"].some((key) => JSON.stringify(draft[key]) !== JSON.stringify(data[key])));
         return {
           profileId: doc.id,
           name: String(data.name ?? "Untitled profile"),
@@ -84,7 +86,11 @@ export function createTransportPricingStore(db: Firestore) {
           versionId: data.versionId ?? null,
           versionNumber: data.versionNumber ?? null,
           routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
-          configuration: data.draftConfiguration ?? (data.versionId ? publicConfiguration(data) : null),
+          configuration: draft && typeof draft.baseRatePerKm === "number" ? draft :
+            data.versionId ? publicConfiguration(data) : {
+              routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
+              baseRatePerKm: 50, packageRatesPerKgPerKm: {}, volumetricDivisorCm3PerKg: 0,
+            },
           publishedAt: iso(data.publishedAt),
           publishedBy: data.publishedBy ?? null,
         };
@@ -109,16 +115,19 @@ export function createTransportPricingStore(db: Firestore) {
       const active = await activeProfile();
       const legacySnapshot = active ? null : await legacyRef.get();
       const source: Row | null = active ? active as unknown as Row : legacySnapshot?.exists ? asRow(legacySnapshot.data()) : null;
-      const startingConfiguration = source ? assertTransportPricingConfiguration({
-        routingProvider: source.routingProvider, ratePerKm: source.ratePerKm,
-        documentRatePerKm: source.documentRatePerKm, parcelRatePerKm: source.parcelRatePerKm,
-        boxRatePerKm: source.boxRatePerKm, weightRatePerKgPerKm: source.weightRatePerKgPerKm,
-        collectionPudoFee: source.collectionPudoFee, deliveryPudoFee: source.deliveryPudoFee,
-      }) : {
-        routingProvider: "openrouteservice" as const, ratePerKm: 0, documentRatePerKm: 0,
-        parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0,
-        collectionPudoFee: 0, deliveryPudoFee: 0,
-      };
+      const startingConfiguration = source && typeof source.baseRatePerKm === "number"
+        ? {
+            routingProvider: source.routingProvider === "google_maps" ? "google_maps" as const : "openrouteservice" as const,
+            baseRatePerKm: source.baseRatePerKm,
+            packageRatesPerKgPerKm: source.packageRatesPerKgPerKm ?? {},
+            volumetricDivisorCm3PerKg: source.volumetricDivisorCm3PerKg ?? 0,
+          }
+        : {
+            routingProvider: "openrouteservice" as const,
+            baseRatePerKm: 50,
+            packageRatesPerKgPerKm: {},
+            volumetricDivisorCm3PerKg: 0,
+          };
       const ref = profiles.doc();
       await ref.create({
         name: name.trim(),
@@ -132,7 +141,7 @@ export function createTransportPricingStore(db: Firestore) {
     async saveDraft(actorUid: string, profileId: string, input: unknown) {
       if (!actorUid.trim()) throw new TypeError("An Admin actor is required.");
       if (!profileId || profileId === "legacy-current") throw new TypeError("Select a saved pricing profile before editing.");
-      const configuration = assertTransportPricingConfiguration(input);
+      const configuration = assertAddressTransportPricingConfiguration(input);
       const ref = profiles.doc(profileId);
       const snapshot = await ref.get();
       if (!snapshot.exists) throw new TypeError("Pricing profile was not found.");
@@ -142,7 +151,7 @@ export function createTransportPricingStore(db: Firestore) {
 
     async publish(actorUid: string, input: unknown, profileId?: string) {
       if (typeof actorUid !== "string" || !actorUid.trim()) throw new TypeError("An Admin actor is required.");
-      const configuration = assertTransportPricingConfiguration(input);
+      const configuration = assertAddressTransportPricingConfiguration(input);
       if (!profileId || profileId === "legacy-current") {
         throw new TypeError("Choose or create a named pricing profile before publishing.");
       }
