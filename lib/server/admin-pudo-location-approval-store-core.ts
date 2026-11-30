@@ -141,16 +141,15 @@ export function createAdminPudoLocationApprovalStore({
         const now = serverTimestamp();
         const defaultCapabilities = [...DEFAULT_PUDO_LOCATION_CAPABILITIES];
 
-        transaction.set(verificationRef, {
+        transaction.set(approvalRef, {
           locationId,
-          status: "approved_to_activate",
+          status: "approved",
           approvalType: "admin_location_approval",
-          decisionType: "admin_location_approval",
           reason,
           actorUid,
-          reviewedBy: actorUid,
-          reviewedAt: now,
-          createdAt: verification.exists ? verification.data()?.createdAt ?? now : now,
+          approvedBy: actorUid,
+          approvedAt: now,
+          createdAt: approval.exists ? approval.data()?.createdAt ?? now : now,
           updatedAt: now,
           schemaVersion: 1,
         }, { merge: true });
