@@ -38,7 +38,7 @@ type Profile = {
 
 const EMPTY: Configuration = {
   routingProvider: "openrouteservice",
-  baseRatePerKm: 50,
+  baseRatePerKm: 500,
   packageRatesPerKgPerKm: {},
   volumetricDivisorCm3PerKg: 0,
 };
