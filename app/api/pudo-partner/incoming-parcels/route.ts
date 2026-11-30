@@ -225,7 +225,7 @@ export async function POST(request: Request) {
           ? { type: "pudo", pudoLocationId: row(selectedShipment.destination).pudoLocationId }
           : { type: "address" },
         parcels: selectedParcelSnapshots.map(safeParcel),
-        identifiedByWorker: { workerId, name: workerData.name, role: workerData.role },
+        identifiedByWorker: result.identifiedByWorker,
         custodyAccepted: false,
       },
     });
