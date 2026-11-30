@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { declaredLimitForCapability, createPudoNetworkConnectionStore } from "../lib/server/pudo-network-connection-store-core.ts";
 
-const actorUid = "staff-readiness-1";
+const actorUid = "admin-readiness-1";
 const originId = "origin-pudo-1";
 const destinationId = "destination-pudo-1";
 const connectionId = "connection-1";
@@ -99,9 +99,6 @@ function capacitySeed({
   destinationApproval = "approved",
 } = {}) {
   return {
-    "staffActionPermissions/staff-readiness-1/permissions/pudo_network_connection.view": {
-      active: true, assignedBy: "admin:bootstrap", assignedAt: new Date(), reason: "Test permission",
-    },
     [`pudoNetworkConnections/${connectionId}`]: {
       status: "active", originLocationId: originId, originName: "Origin station",
       destinationLocationId: destinationId, destinationName: "Destination station", version: 1,
