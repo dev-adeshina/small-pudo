@@ -76,7 +76,7 @@ export async function POST(request: Request, context: Context) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
+    const readinessStore = createCommercialQuotationReadinessStore({ db });
     const commands = createQuoteCommands({
       ports: runtime.ports,
       idFactory: (prefix: string) => `${prefix}_${randomUUID()}`,
