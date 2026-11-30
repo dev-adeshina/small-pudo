@@ -235,8 +235,8 @@ export async function POST(request: Request, context: Context) {
         eligibility: {
           decisionId: eligibility.recordId,
           outcome: eligibility.outcome,
-          decidedBy: eligibility.decidedBy ?? null,
-          decidedAt: iso(eligibility.decidedAt),
+          evaluatedBy: eligibility.evaluatedBy,
+          evaluatedAt: iso(eligibility.evaluatedAt),
           validUntil: iso(eligibility.validUntil),
           evidenceReferences: eligibility.evidenceReferences,
           serviceCoverageEvidenceReferences: eligibility.serviceCoverageEvidenceReferences,
