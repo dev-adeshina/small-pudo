@@ -155,7 +155,6 @@ export async function POST(request: Request) {
       const driver = driverRef ? reads[8] : null;
       const evidenceStart = driverRef ? 9 : 8;
       const evidenceSnapshots = reads.slice(evidenceStart);
-      if (existing.exists) return { alreadyRecorded: true, eventId };
       if (!partner.exists || partner.data()?.accountStatus !== "approved") throw httpError("An Admin-approved PUDO partner account is required.", 403);
       if (!location.exists || location.data()?.partnerUid !== auth.uid) throw httpError("This PUDO location is not owned by your partner account.", 403);
       if (location.data()?.lifecycle !== "active" || approval.data()?.status !== "approved" || activation.data()?.status !== "active") {
@@ -164,6 +163,7 @@ export async function POST(request: Request) {
       if (!worker.exists || worker.data()?.partnerUid !== auth.uid || worker.data()?.status !== "active") {
         throw httpError("Select an active worker registered at this PUDO location.", 409);
       }
+      if (existing.exists) return { alreadyRecorded: true, eventId };
       if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== String(body.shipmentId)) {
         throw httpError("The selected parcel is not linked to this shipment.", 404);
       }
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
         throw httpError("Only confirmed and paid shipments can enter the parcel-handling workflow.", 409);
       }
       const activityType = String(body.activityType);
-      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
+      if (["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
         throw httpError("This activity must be recorded at the origin PUDO.", 403);
       }
       if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
@@ -218,7 +218,10 @@ export async function POST(request: Request) {
         performedByWorkerRole: worker.data()?.role ?? null, locationId, occurredAt: now,
         visibility: ["pudo", "admin"], photoEvidenceIds: body.photoEvidenceIds ?? [],
       };
-      if (activityType === "inspection_recorded") {
+      if (activityType === "worker_assigned") {
+        tx.update(parcelRef, { assignedWorkerId: workerId, assignedWorkerLocationId: locationId, assignedWorkerAt: now });
+        event.assignment = { assignedWorkerId: workerId, assignedWorkerName: worker.data()?.name ?? null, assignedWorkerRole: worker.data()?.role ?? null };
+      } else if (activityType === "inspection_recorded") {
         event.measurements = body.measurements;
         event.condition = body.condition;
         event.packagingCondition = body.packagingCondition;
