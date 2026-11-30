@@ -119,6 +119,13 @@ test("partner account must be Admin-approved", async () => {
   await assert.rejects(store.saveOperations(partnerUid, locationId, input), /Admin-approved PUDO partner account/);
 });
 
+test("revoked and legacy-active partner accounts are not treated as approved", async () => {
+  const revoked = setup({ accountStatus: "revoked" });
+  await assert.rejects(revoked.store.getOperations(partnerUid, locationId), /Admin-approved PUDO partner account/);
+  const legacyActive = setup({ accountStatus: "active" });
+  await assert.rejects(legacyActive.store.saveOperations(partnerUid, locationId, input), /Admin-approved PUDO partner account/);
+});
+
 test("suspended partner cannot save operational configuration", async () => {
   const { store } = setup({ accountStatus: "suspended" });
   await assert.rejects(store.saveOperations(partnerUid, locationId, input), /Admin-approved PUDO partner account/);
@@ -151,6 +158,19 @@ test("unavailability requires a reason and configuration changes require an audi
     ...input, availability: { ...availability, status: "unavailable" },
   }), /reason is required when the PUDO location is marked unavailable/);
   await assert.rejects(store.saveOperations(partnerUid, locationId, { ...input, reason: " " }), /reason for the operational configuration change is required/);
+});
+
+test("successive partner saves create increasing immutable configuration versions", async () => {
+  const { db, store } = setup();
+  const first = await store.saveOperations(partnerUid, locationId, input);
+  const second = await store.saveOperations(partnerUid, locationId, {
+    ...input, reason: "Updated daily parcel intake capacity.",
+    capacity: [{ capabilityId: "walk_in_intake", maximum: 18, unit: "parcels", basis: "per_day" }],
+  });
+  assert.equal(first.version, 1);
+  assert.equal(second.version, 2);
+  assert.equal(db.records.get(`pudoLocationOperations/${locationId}/versions/v000001`).capacity[0].maximum, 12);
+  assert.equal(db.records.get(`pudoLocationOperations/${locationId}/versions/v000002`).capacity[0].maximum, 18);
 });
 
 test("capacity is treated as stale when approved capabilities change", async () => {
