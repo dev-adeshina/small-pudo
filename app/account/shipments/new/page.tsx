@@ -25,6 +25,7 @@ const SERVICE_LEVELS: Array<{ value: ServiceCode; label: string; description: st
 type Address = {
   addressId: string; label: string; fullName: string; phone: string; email?: string;
   country: string; state: string; city: string; addressDescription: string;
+  geo?: { latitude: number; longitude: number; provider: string; candidateId: string; formattedAddress: string };
 };
 type Pudo = { locationId: string; name: string; address: string; state: string; city: string; partnerBusinessName?: string };
 
@@ -193,7 +194,7 @@ export default function NewShipmentPage() {
       <span>{label}</span>
       <select required={required} value={selectedId} onChange={event => onSelect(event.target.value)}>
         <option value="">Choose saved address</option>
-        {addresses.map(a => <option key={a.addressId} value={a.addressId}>{a.label} — {a.city}, {a.state}</option>)}
+        {addresses.map(a => <option key={a.addressId} value={a.addressId} disabled={required && !a.geo}>{a.label} — {a.city}, {a.state}{a.geo ? "" : " · map location not confirmed"}</option>)}
       </select>
     </label>
   );
@@ -303,6 +304,7 @@ export default function NewShipmentPage() {
             </div>
             {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
             {!loadingReferences && addresses.length === 0 && (kinds.origin === "address" || kinds.destination === "address") && <p className="shipment-inline-note">You need a saved address for an address-based endpoint. <Link href="/account/addresses">Add an address</Link>.</p>}
+            {!loadingReferences && (kinds.origin === "address" || kinds.destination === "address") && addresses.some(address => !address.geo) && <p className="shipment-inline-note">Some saved addresses need an exact confirmed map location. Edit them in your <Link href="/account/addresses">address book</Link> before using them for collection or delivery.</p>}
             {!loadingReferences && pudos.length === 0 && (kinds.origin === "pudo" || kinds.destination === "pudo") && <p className="shipment-inline-note">No Admin-approved active PUDO locations with an approved partner account and the required endpoint capabilities are currently available. You can still use a door-based service.</p>}
           </section>
 
