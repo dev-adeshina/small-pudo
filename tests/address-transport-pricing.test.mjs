@@ -131,3 +131,13 @@ test("does not include collection or destination PUDO operational service fees i
   assert.equal(Object.hasOwn(result, "collectionPudoFee"), false);
   assert.equal(Object.hasOwn(result, "deliveryPudoFee"), false);
 });
+
+test("revalidates a saved inter-PUDO route snapshot including its derived kilometre field", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute,
+    transportRoadRoute: { ...roadRoute, distanceKm: roadRoute.distanceMeters / 1000 },
+    configuration,
+    parcels: [{ packageType: "document" }],
+  });
+  assert.equal(result.transportDistanceKm, 127.146);
+});
