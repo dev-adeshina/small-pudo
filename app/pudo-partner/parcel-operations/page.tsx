@@ -216,7 +216,7 @@ export default function ParcelOperationsPage() {
             </label>
             <div className="flex items-end"><Button onClick={lookupParcel} disabled={busy || !locationId || !reference.trim()}>Find parcel</Button></div>
           </div>
-          {lookup && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm"><p><strong>{lookup.shipmentReference}</strong> · {lookup.endpoint === "origin" ? "Origin PUDO" : "Destination PUDO"}</p><label className="mt-3 block font-medium">Parcel / item<select className="mt-1 w-full rounded-lg border p-3" value={parcelId} onChange={async event => { setParcelId(event.target.value); await loadTimeline(lookup.shipmentId, event.target.value); }} >{lookup.parcels.map(item => <option key={item.parcelId} value={item.parcelId}>{item.parcelReference} — {item.description || item.packageType}</option>)}</select></label>{selectedParcel && <p className="mt-2 text-slate-600">Declared weight: {selectedParcel.declaredWeight ?? "Not supplied"} · Actual measurements are recorded during inspection.</p>}</div>}
+          {lookup && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm"><p><strong>{lookup.shipmentReference}</strong> · {lookup.endpoint === "origin" ? "Origin PUDO" : "Destination PUDO"}</p><label className="mt-3 block font-medium">Parcel / item<select className="mt-1 w-full rounded-lg border p-3" value={parcelId} onChange={async event => { setParcelId(event.target.value); setActivityType("worker_assigned"); setFiles([]); setAcknowledged(false); await loadTimeline(lookup.shipmentId, event.target.value); }} >{lookup.parcels.map(item => <option key={item.parcelId} value={item.parcelId}>{item.parcelReference} — {item.description || item.packageType}</option>)}</select></label>{selectedParcel && <p className="mt-2 text-slate-600">Declared weight: {selectedParcel.declaredWeight ?? "Not supplied"} · Actual measurements are recorded during inspection.</p>}</div>}
         </SurfaceCard>
 
         {lookup && selectedParcel && <SurfaceCard>
@@ -229,7 +229,7 @@ export default function ParcelOperationsPage() {
               </select>
             </label>
             <label className="text-sm font-medium">Person responsible
-              <select className="mt-1 w-full rounded-lg border p-3" value={workerId} onChange={event => setWorkerId(event.target.value)}>
+              <select className="mt-1 w-full rounded-lg border p-3" value={workerId} onChange={event => { setWorkerId(event.target.value); if (activityType !== "worker_assigned") setActivityType("worker_assigned"); setFiles([]); }}>
                 {workers.map(item => <option key={item.personnelId} value={item.personnelId}>{item.name} — {roleLabel(item.role)}</option>)}
               </select>
             </label>
@@ -264,7 +264,7 @@ export default function ParcelOperationsPage() {
 
           {physicalActivities.has(activityType) && <label className="mt-4 block text-sm font-medium">Parcel photographs (required for this physical step)
             <input className="mt-2 block w-full rounded-lg border p-3" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setFiles(Array.from(e.target.files ?? []))} />
-            <span className="mt-1 block text-xs text-slate-500">JPG, PNG or WebP; maximum 5MB per photograph. Add multiple views where needed.</span>
+            <span className="mt-1 block text-xs text-slate-500">JPG, PNG or WebP; maximum 5MB per photograph. Add up to 8 views of this parcel for this activity.</span>
           </label>}
           <div className="mt-5"><Button onClick={submitActivity} disabled={busy || !workerId}>{busy ? "Saving activity…" : "Save timeline activity"}</Button></div>
         </SurfaceCard>}
