@@ -50,7 +50,8 @@ async function loadPudoServiceFees(db: Firestore, locationId: string, feeType: "
   const field = feeType === "collection" ? "collectionFeeNgn" : "receivingFeeNgn";
   const amount = fees?.[field];
   const version = fees?.version;
-  if (!snapshot.exists || !fees || !Number.isSafeInteger(version) || Number(version) < 1 ||
+  if (!snapshot.exists || !fees || fees.currency !== "NGN" || fees.configuredByType !== "pudo_partner" ||
+      !Number.isSafeInteger(version) || Number(version) < 1 ||
       typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
     throw new TypeError("PUDO " + locationId + " must configure and save its " + feeType + " service fee before transport pricing can be calculated.");
   }
