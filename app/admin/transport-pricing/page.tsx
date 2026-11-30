@@ -109,7 +109,7 @@ export default function TransportPricingPage() {
       }
     });
     return () => { active = false; unsubscribe(); };
-  }, [router]);
+  }, [reload, router]);
 
   async function handleLogout() {
     setSigningOut(true);
