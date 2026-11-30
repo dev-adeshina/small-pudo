@@ -46,7 +46,7 @@ describe("Admin PUDO location approval", { skip: !enabled }, () => {
 
       await Promise.all([
         db.collection("pudoPartnerApplications").doc(locationId).delete(),
-        db.collection("pudoLocationVerifications").doc(locationId).delete(),
+        db.collection("pudoLocationApprovals").doc(locationId).delete(),
         db.collection("pudoLocationActivations").doc(locationId).delete(),
       ]);
     }
@@ -96,7 +96,7 @@ describe("Admin PUDO location approval", { skip: !enabled }, () => {
         db.collection("pudoLocations").doc(locationId).get(),
         db.collection("pudoPartnerApplications").doc(locationId).get(),
         db.collection("pudoPartnerAccounts").doc(partnerUid).get(),
-        db.collection("pudoLocationVerifications").doc(locationId).get(),
+        db.collection("pudoLocationApprovals").doc(locationId).get(),
         db.collection("pudoLocationActivations").doc(locationId).get(),
         db.collection("pudoLocationCapabilities").doc(locationId).get(),
       ]);
@@ -105,8 +105,8 @@ describe("Admin PUDO location approval", { skip: !enabled }, () => {
     assert.equal(location.data().approvalStatus, "approved");
     assert.equal(location.data().approvedBy, adminUid);
     assert.equal(application.data().status, "approved");
-    assert.equal(verification.data().status, "approved_to_activate");
-    assert.equal(verification.data().decisionType, "admin_location_approval");
+    assert.equal(verification.data().status, "approved");
+    assert.equal(verification.data().approvalType, "admin_location_approval");
     assert.equal(activation.data().status, "active");
     assert.equal(activation.data().activatedBy, adminUid);
     assert.deepEqual(capability.data().capabilities, [...DEFAULT_PUDO_LOCATION_CAPABILITIES]);
