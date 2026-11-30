@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FieldValue, Firestore, Transaction } from "firebase-admin/firestore";
-import { hasStaffActionPermissionInTransaction } from "./staff-permission-grants-core.ts";
 import { resolveCurrentAvailability } from "./pudo-location-operations-store-core.ts";
 
-const VIEW = "pudo_network_connection.view";
-const PROPOSE = "pudo_network_connection.propose";
-const APPROVE = "pudo_network_connection.approve";
 const LOCATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 type Decision = "approve" | "reject" | "suspend" | "reactivate";
@@ -37,7 +33,7 @@ export function declaredLimitForCapability(value: unknown, capabilityId: string)
 }
 
 function assertUid(value: string) {
-  if (typeof value !== "string" || !LOCATION_ID.test(value)) throw new TypeError("A valid authenticated staff identity is required.");
+  if (typeof value !== "string" || !LOCATION_ID.test(value)) throw new TypeError("A valid authenticated Admin identity is required.");
 }
 function assertLocationId(value: unknown, label: string): asserts value is string {
   if (typeof value !== "string" || !LOCATION_ID.test(value)) throw new TypeError(label + " must be a valid PUDO location ID.");
@@ -45,11 +41,6 @@ function assertLocationId(value: unknown, label: string): asserts value is strin
 function requiredReason(value: unknown) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > 1000) throw new TypeError("A reason of 1–1000 characters is required.");
   return value.trim();
-}
-async function requirePermission(db: Firestore, transaction: Transaction, uid: string, permission: string) {
-  if (!await hasStaffActionPermissionInTransaction(transaction, db, uid, permission)) {
-    throw new Error("You are not authorised to perform this PUDO network action.");
-  }
 }
 async function readEligibleLocation(db: Firestore, transaction: Transaction, locationId: string, label: string) {
   const candidateRef = db.collection("pudoLocations").doc(locationId);
@@ -94,7 +85,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
   return {
     async list(actorUid: string) {
       assertUid(actorUid);
-      await db.runTransaction(transaction => requirePermission(db, transaction, actorUid, VIEW));
       const snapshot = await connections.orderBy("updatedAt", "desc").limit(200).get();
       return snapshot.docs.map(document => {
         const data = document.data();
@@ -119,7 +109,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
 
     async listOperationalConnections(actorUid: string) {
       assertUid(actorUid);
-      await db.runTransaction(transaction => requirePermission(db, transaction, actorUid, VIEW));
 
       const snapshot = await connections.where("status", "==", "active").limit(200).get();
       return Promise.all(snapshot.docs.map(async document => {
@@ -240,8 +229,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
 
     async listEligibleLocations(actorUid: string) {
       assertUid(actorUid);
-      const canPropose = await db.runTransaction(transaction => hasStaffActionPermissionInTransaction(transaction, db, actorUid, PROPOSE));
-      if (!canPropose) return [];
       const candidates = await db.collection("pudoLocations").where("lifecycle", "==", "active").limit(200).get();
       const rows = await Promise.all(candidates.docs.map(async document => {
         const id = document.id;
@@ -280,7 +267,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
       const versionRef = connectionRef.collection("versions");
       const eventRef = connectionRef.collection("events").doc();
       return db.runTransaction(async transaction => {
-        await requirePermission(db, transaction, actorUid, PROPOSE);
         const [origin, destination, current] = await Promise.all([
           readEligibleLocation(db, transaction, originId, "Origin"),
           readEligibleLocation(db, transaction, destinationId, "Destination"),
@@ -325,7 +311,6 @@ export function createPudoNetworkConnectionStore({ db, serverTimestamp }: {
       const ref = connections.doc(connectionId);
       const eventRef = ref.collection("events").doc();
       return db.runTransaction(async transaction => {
-        await requirePermission(db, transaction, actorUid, APPROVE);
         const current = await transaction.get(ref);
         if (!current.exists) throw new Error("PUDO network connection not found.");
         const data = current.data()!;
