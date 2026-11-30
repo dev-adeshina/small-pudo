@@ -36,9 +36,9 @@ test("builds final pricing inputs only from locked, attributed and photographed 
 test("rejects stale or mismatched PUDO partner fee versions", () => {
   const current = { collectionFeeNgn: 950, receivingFeeNgn: 1250, version: 3, currency: "NGN", configuredByType: "pudo_partner", configuredBy: "partner-1" };
   const saved = { locationId: "origin", feeType: "collection", amountNgn: 950, version: 3, currency: "NGN", configuredBy: "partner-1", configuredByType: "pudo_partner" };
-  assert.deepEqual(validatePudoServiceFeeSnapshot(current, saved, "origin", "collection"), { amountNgn: 950, version: 3 });
-  assert.throws(() => validatePudoServiceFeeSnapshot({ ...current, version: 4 }, saved, "origin", "collection"), /missing or stale/);
-  assert.throws(() => validatePudoServiceFeeSnapshot(current, saved, "destination", "collection"), /missing or stale/);
+  assert.deepEqual(validatePudoServiceFeeSnapshot(current, saved, "origin", "collection", "partner-1"), { amountNgn: 950, version: 3 });
+  assert.throws(() => validatePudoServiceFeeSnapshot({ ...current, version: 4 }, saved, "origin", "collection", "partner-1"), /missing or stale/);
+  assert.throws(() => validatePudoServiceFeeSnapshot(current, saved, "destination", "collection", "partner-1"), /missing or stale/);
 });
 
 test("recalculates the complete customer total from saved route, parcel rates and partner fees", () => {
