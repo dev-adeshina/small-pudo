@@ -21,11 +21,6 @@ export type Availability = {
 };
 export type CapacityLimit = { capabilityId: Capability; maximum: number; unit: string; basis: CapacityBasis };
 
-export function assertLocationId(id: string) {
-  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
-    throw new TypeError("A valid PUDO location ID is required.");
-  }
-}
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
