@@ -170,7 +170,7 @@ test("quotation preflight requires current PUDO operational eligibility checks f
   assert.equal(blocked.checks.eligibility, "blocked");
   assert.equal(blocked.eligibility.request.originPudoLocationId, "origin_1");
   assert.equal(blocked.eligibility.request.destinationPudoLocationId, "destination_1");
-  assert.ok(blocked.blockers.some((item) => item.includes("No PUDO operational eligibility eligibility decision")));
+  assert.ok(blocked.blockers.some((item) => item.includes("The PUDO endpoints have not passed current operational checks.")));
 
   const passedEligibility = evaluateShipmentQuotationPreflight({
     ...base,
@@ -197,7 +197,7 @@ test("conditional PUDO operational eligibility does not pass quotation preflight
       eligible: true,
       outcome: "conditionally_eligible",
       reason: "Conditional eligibility requirements remain.",
-      conditions: ["commercialOperationalEvidence/condition_1"],
+      conditions: ["pudoLocationOperations/condition_1"],
     },
   });
   assert.equal(result.checks.eligibility, "blocked");
