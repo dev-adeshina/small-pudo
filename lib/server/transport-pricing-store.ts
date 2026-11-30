@@ -79,10 +79,12 @@ export function createTransportPricingStore(db: Firestore) {
         const draft = data.draftConfiguration && typeof data.draftConfiguration === "object" ? asRow(data.draftConfiguration) : null;
         const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "baseRatePerKm", "packageRatesPerKgPerKm", "volumetricDivisorCm3PerKg"].some((key) => JSON.stringify(draft[key]) !== JSON.stringify(data[key])));
         const currentConfiguration = publicConfiguration(data);
+        const newModelProfile = Boolean(currentConfiguration ||
+          (draft && typeof draft.baseRatePerKm === "number" && typeof draft.volumetricDivisorCm3PerKg === "number"));
         return {
           profileId: doc.id,
           name: String(data.name ?? "Untitled profile"),
-          status: doc.id === activeId ? "active" : data.versionId ? "published" : "draft",
+          status: newModelProfile ? (doc.id === activeId ? "active" : data.versionId ? "published" : "draft") : "legacy",
           hasDraftChanges,
           versionId: data.versionId ?? null,
           versionNumber: data.versionNumber ?? null,
@@ -184,8 +186,8 @@ export function createTransportPricingStore(db: Firestore) {
       const profileRef = profiles.doc(profileId);
       await db.runTransaction(async (transaction) => {
         const profile = await transaction.get(profileRef);
-        if (!profile.exists || typeof profile.data()?.versionId !== "string") {
-          throw new TypeError("Publish this pricing profile before activating it.");
+        if (!profile.exists || !publicConfiguration(profile.data() ?? {})) {
+          throw new TypeError("Publish a valid new-model pricing version before activating this profile. Legacy additive pricing cannot be activated.");
         }
         transaction.set(settingsRef, {
           activeProfileId: profileId, activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid,
