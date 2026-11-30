@@ -210,7 +210,7 @@ export function createPudoPartnerOperationsStore({
           locationId, timestamp: now, version, collectionFeeNgn: serviceFees.collectionFeeNgn,
           receivingFeeNgn: serviceFees.receivingFeeNgn, reason,
         });
-        return { locationId, serviceFees: feeRecord };
+        return { locationId, serviceFees: { ...serviceFees, currency: "NGN", version, reason } };
       });
     },
   };
