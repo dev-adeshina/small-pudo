@@ -225,8 +225,8 @@ export default function AdminPudoPartnersPage() {
         <PageHeader
           eyebrow="ADMINISTRATION / PUDO NETWORK"
           title="PUDO partner management"
-          description="Manage partner account approval, access restrictions and reports. Account approval is not identity verification or PUDO location activation."
-          actions={<Button variant="secondary" leadingIcon={<RefreshCw size={16} />} onClick={() => admin && void loadPartners(admin, true)} loading={refreshing}>Refresh</Button>}
+          description="Manage partner account approval, access restrictions and reports. Location approval is a separate Admin decision."
+          actions={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Button variant="secondary" onClick={() => router.push("/admin/pudo-locations")}>Review PUDO locations</Button><Button variant="secondary" leadingIcon={<RefreshCw size={16} />} onClick={() => admin && void loadPartners(admin, true)} loading={refreshing}>Refresh</Button></div>}
         />
 
         <section className="vl-admin-shipment-metrics" aria-label="PUDO partner summary">
@@ -273,7 +273,7 @@ export default function AdminPudoPartnersPage() {
               </table>
             </div>
           )}
-          <p className="vl-admin-shipments-footnote">The register is bounded to the latest 100 partner accounts. Admin approval controls partner eligibility to proceed with PUDO onboarding; it is not identity verification or location activation. Raw NIN values and storage identifiers are never returned to this page. Viewing a selfie creates a private link that expires after five minutes.</p>
+          <p className="vl-admin-shipments-footnote">The register is bounded to the latest 100 partner accounts. Partner-account approval and individual PUDO-location approval are separate Admin decisions. Approving a partner does not approve its locations, and approving a location does not change the partner account status. Raw NIN values and storage identifiers are never returned to this page. Viewing a selfie creates a private link that expires after five minutes.</p>
         </section>
       </div>
 
