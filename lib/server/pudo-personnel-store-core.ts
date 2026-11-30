@@ -12,6 +12,8 @@ export type PudoPersonnelRole = (typeof PUDO_PERSONNEL_ROLES)[number];
 
 export interface PudoPersonnelInput {
   name: string;
+  phone: string;
+  email?: string;
   role: PudoPersonnelRole;
 }
 
@@ -29,10 +31,20 @@ function assertText(value: unknown, label: string, max: number) {
 
 function validateInput(input: PudoPersonnelInput) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).some((key) => !["name", "role"].includes(key))) {
-    throw new TypeError("A valid personnel record is required.");
+      Object.keys(input).some((key) => !["name", "phone", "email", "role"].includes(key))) {
+    throw new TypeError("A valid worker profile is required.");
   }
-  assertText(input.name, "Personnel name", 120);
+  assertText(input.name, "Worker full name", 120);
+  assertText(input.phone, "Worker phone number", 30);
+  if (!/^[+]?[\\digits\s().-]{7,30}$/.test(input.phone.trim())) {
+    throw new TypeError("Enter a valid worker phone number.");
+  }
+  if (input.email !== undefined && input.email !== "") {
+    assertText(input.email, "Worker email", 254);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
+      throw new TypeError("Enter a valid worker email address.");
+    }
+  }
   if (!PUDO_PERSONNEL_ROLES.includes(input.role as PudoPersonnelRole)) {
     throw new TypeError("Select a valid PUDO operational role.");
   }
@@ -45,11 +57,16 @@ function timestampMillis(value: unknown): number {
   return 0;
 }
 
-/**
- * A PUDO partner manages a roster of named workers beneath each location.
- * Roster entries are not Firebase Auth identities and cannot sign in.
- * All operational API actions remain attributable to the partner account.
- */
+function normalizedInput(input: PudoPersonnelInput) {
+  return {
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    email: input.email?.trim().toLowerCase() || null,
+    role: input.role,
+  };
+}
+
+/** Partner-owned worker profiles. Workers are operational records, not Firebase Auth users. */
 export function createPudoPersonnelStore({
   db,
   serverTimestamp,
@@ -63,7 +80,7 @@ export function createPudoPersonnelStore({
 
   function assertPartnerCanManage(partner: { accountStatus?: unknown } | undefined) {
     if (partner?.accountStatus !== "approved") {
-      throw new Error("An Admin-approved PUDO partner account is required to manage personnel.");
+      throw new Error("An Admin-approved PUDO partner account is required to manage workers.");
     }
   }
 
@@ -76,7 +93,7 @@ export function createPudoPersonnelStore({
       throw new Error("This PUDO location is not available to your partner account.");
     }
     if (location.lifecycle !== "active" || activation?.status !== "active") {
-      throw new Error("Personnel registration and management are available only after this PUDO location has been activated.");
+      throw new Error("Worker registration and management are available only after this PUDO location has been activated.");
     }
   }
 
@@ -113,6 +130,8 @@ export function createPudoPersonnelStore({
     return {
       personnelId: id,
       name: data.name,
+      phone: typeof data.phone === "string" ? data.phone : "",
+      email: typeof data.email === "string" ? data.email : "",
       role: data.role,
       status: data.status === "inactive" ? "inactive" as const : "active" as const,
       createdAt: data.createdAt,
@@ -131,6 +150,7 @@ export function createPudoPersonnelStore({
 
     async create(partnerUid: string, locationId: string, input: PudoPersonnelInput) {
       validateInput(input);
+      const profile = normalizedInput(input);
       const locationRef = await requireOwnedLocation(partnerUid, locationId);
       const personnelRef = locationRef.collection("personnel").doc();
       const auditRef = locationRef.collection("auditEvents").doc();
@@ -138,31 +158,32 @@ export function createPudoPersonnelStore({
       await db.runTransaction(async (transaction) => {
         await assertCanManageInTransaction(transaction, partnerUid, locationRef);
         transaction.create(personnelRef, {
-          name: input.name.trim(),
-          role: input.role.trim(),
+          ...profile,
           status: "active",
           partnerUid,
+          locationId,
           createdBy: partnerUid,
           createdAt: now,
           updatedBy: partnerUid,
           updatedAt: now,
         });
         transaction.create(auditRef, {
-          action: "pudo_personnel_registered",
+          action: "pudo_worker_registered",
           actorType: "pudo_partner",
           actorUid: partnerUid,
           locationId,
-          personnelId: personnelRef.id,
+          workerId: personnelRef.id,
           timestamp: now,
         });
       });
-      return { personnelId: personnelRef.id, name: input.name.trim(), role: input.role.trim(), status: "active" as const };
+      return { personnelId: personnelRef.id, ...profile, status: "active" as const };
     },
 
     async update(partnerUid: string, locationId: string, personnelId: string, input: PudoPersonnelInput) {
       validateInput(input);
+      const profile = normalizedInput(input);
       const locationRef = await requireOwnedLocation(partnerUid, locationId);
-      assertId(personnelId, "personnel ID");
+      assertId(personnelId, "worker ID");
       const personnelRef = locationRef.collection("personnel").doc(personnelId);
       const auditRef = locationRef.collection("auditEvents").doc();
       const now = serverTimestamp();
@@ -170,32 +191,32 @@ export function createPudoPersonnelStore({
         const personnel = await transaction.get(personnelRef);
         await assertCanManageInTransaction(transaction, partnerUid, locationRef);
         if (!personnel.exists || personnel.data()?.partnerUid !== partnerUid) {
-          throw new Error("Personnel record not found for this PUDO location.");
+          throw new Error("Worker profile not found for this PUDO location.");
         }
         if (personnel.data()?.status !== "active") {
-          throw new Error("Inactive personnel records cannot be edited. Register a new record if needed.");
+          throw new Error("Inactive worker profiles cannot be edited. Reactivate the worker first.");
         }
         transaction.update(personnelRef, {
-          name: input.name.trim(),
-          role: input.role.trim(),
+          ...profile,
           updatedBy: partnerUid,
           updatedAt: now,
         });
         transaction.create(auditRef, {
-          action: "pudo_personnel_updated",
+          action: "pudo_worker_profile_updated",
           actorType: "pudo_partner",
           actorUid: partnerUid,
           locationId,
-          personnelId,
+          workerId: personnelId,
           timestamp: now,
         });
       });
-      return { personnelId, name: input.name.trim(), role: input.role.trim(), updated: true as const };
+      return { personnelId, ...profile, updated: true as const };
     },
 
-    async deactivate(partnerUid: string, locationId: string, personnelId: string) {
+    async setStatus(partnerUid: string, locationId: string, personnelId: string, status: "active" | "inactive") {
+      if (status !== "active" && status !== "inactive") throw new TypeError("Select a valid worker status.");
       const locationRef = await requireOwnedLocation(partnerUid, locationId);
-      assertId(personnelId, "personnel ID");
+      assertId(personnelId, "worker ID");
       const personnelRef = locationRef.collection("personnel").doc(personnelId);
       const auditRef = locationRef.collection("auditEvents").doc();
       const now = serverTimestamp();
@@ -203,26 +224,25 @@ export function createPudoPersonnelStore({
         const personnel = await transaction.get(personnelRef);
         await assertCanManageInTransaction(transaction, partnerUid, locationRef);
         if (!personnel.exists || personnel.data()?.partnerUid !== partnerUid) {
-          throw new Error("Personnel record not found for this PUDO location.");
+          throw new Error("Worker profile not found for this PUDO location.");
         }
-        if (personnel.data()?.status === "inactive") return;
+        if (personnel.data()?.status === status) return;
         transaction.update(personnelRef, {
-          status: "inactive",
-          deactivatedBy: partnerUid,
-          deactivatedAt: now,
+          status,
+          ...(status === "inactive" ? { deactivatedBy: partnerUid, deactivatedAt: now } : { reactivatedBy: partnerUid, reactivatedAt: now }),
           updatedBy: partnerUid,
           updatedAt: now,
         });
         transaction.create(auditRef, {
-          action: "pudo_personnel_deactivated",
+          action: status === "inactive" ? "pudo_worker_deactivated" : "pudo_worker_reactivated",
           actorType: "pudo_partner",
           actorUid: partnerUid,
           locationId,
-          personnelId,
+          workerId: personnelId,
           timestamp: now,
         });
       });
-      return { personnelId, status: "inactive" as const };
+      return { personnelId, status };
     },
   };
 }
