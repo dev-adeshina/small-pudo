@@ -237,7 +237,7 @@ export default function PudoNetworkConnectionsPage() {
             their required capabilities, current opening state and approved road-route distance evidence.
           </p>
           <p className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-            Need another staff member to review a recorded route measurement? <Link className="font-semibold underline" href="/staff/commercial-quotation-readiness#route-evidence-review">Open the route-distance evidence review queue</Link>. Reviewers need the separate <code>commercial_route_distance.approve</code> permission; the recorder cannot approve their own evidence.
+            Network connection approval establishes only the directed PUDO relationship. It does not approve route-distance evidence, shipment eligibility or commercial pricing.
           </p>
           {loading ? <p>Checking current network eligibility...</p> : operationalConnections.length === 0 ? (
             <p>No approved active network connections are available for operational assessment.</p>
