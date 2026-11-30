@@ -173,7 +173,7 @@ export async function POST(request: Request, context: Context) {
       const feeOrigin = feeSnapshot?.origin as Row | undefined;
       const feeDestination = feeSnapshot?.destination as Row | undefined;
       const currentOriginFee = validatePudoServiceFeeSnapshot(originOperationsSnapshot.data()?.serviceFees, feeOrigin, originId, "collection", originPudoSnapshot.data()?.partnerUid as string);
-      const currentDestinationFee = validatePudoServiceFeeSnapshot(destinationOperationsSnapshot.data()?.serviceFees, feeDestination, destinationId, "receiving");
+      const currentDestinationFee = validatePudoServiceFeeSnapshot(destinationOperationsSnapshot.data()?.serviceFees, feeDestination, destinationId, "receiving", destinationPudoSnapshot.data()?.partnerUid as string);
       const pricingBasis = pricing.pricingBasis === "final" ? "final" : "estimate";
       const parcels = buildAddressPricingParcels(parcelQuery.docs.map((doc: { id: string; data(): Row }) => ({
         parcelId: doc.id, data: doc.data(),
