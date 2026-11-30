@@ -96,6 +96,12 @@ test("PUDO-to-PUDO eligibility uses approved endpoints, current availability and
   });
   assert.equal(result.capacityAssessment, "configured_limits_only");
   assert.equal(result.confirmedAvailableCapacity, false);
+  assert.match(result.recordId, /^[a-f0-9]{64}$/);
+  assert.equal(result.evaluatedBy, "pudo-availability-evaluator");
+  assert.equal(result.evaluatedAt, now.toISOString());
+  assert.equal(result.validUntil, new Date(now.getTime() + 5 * 60_000).toISOString());
+  assert.deepEqual(result.serviceCoverageEvidenceReferences, []);
+  assert.equal(result.operationalEvidence.length, 2);
   assert.equal(result.evidenceReferences.some(ref => ref.startsWith("pudoNetworkConnections/")), false);
 });
 
@@ -194,4 +200,17 @@ test("unsupported service and identical PUDO endpoints fail closed", async () =>
   const same = await store.evaluateEligibility({ ...request, destinationPudoLocationId: originId });
   assert.equal(same.eligible, false);
   assert.match(same.reason, /different PUDO locations/);
+});
+
+
+test("the PUDO eligibility fingerprint changes when an endpoint availability or capacity configuration changes", async () => {
+  const first = await setup().store.evaluateEligibility(request);
+  const changed = await setup({
+    [`pudoLocationOperations/${originId}`]: {
+      capabilityVersion: 2,
+      availability: openAvailability(),
+      capacity: [{ capabilityId: "parcel_handover", maximum: 9, unit: "parcels", basis: "at_a_time" }],
+    },
+  }).store.evaluateEligibility(request);
+  assert.notEqual(first.recordId, changed.recordId);
 });
