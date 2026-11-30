@@ -6,7 +6,7 @@
 
 - The partner selects one confirmed shipment, one parcel and an active registered worker at the selected origin PUDO.
 - Each worker assignment, inspection and intake decision is a distinct append-only shipment event.
-- The authenticated PUDO Partner is the API recorder; the selected worker ID, name and role are snapshotted as the person who physically performed the activity.
+- The authenticated PUDO Partner is the API recorder; the selected worker ID, name and role are snapshotted as the person who physically performed the activity. A separate `worker_assigned` event must assign that active worker to the parcel at the selected PUDO before they can record inspection or intake actions. Reassignment is another timeline event.
 - Event time is server-generated. The UI does not accept a manually typed timestamp.
 - A parcel can be inspected only against its confirmed booking. Inspection records actual weight, length, width, height, units, physical condition, packaging condition, contents-match observation, visible damage, discrepancy notes and inspection result.
 - Accept, refuse and hold decisions are separate timeline events. Refusal and hold require a reason. Acceptance requires a passed inspection and is the first event that changes parcel custody to the origin PUDO.
