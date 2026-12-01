@@ -10,7 +10,9 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ addressId: string }> };
 const FIELDS = ["label", "fullName", "phone", "email", "country", "state", "city", "addressDescription", "geocodeCandidateId"] as const;
 
-function parseAddress(value: unknown) {
+type CustomerAddressParts = { addressDescription: string; city: string; state: string; country: string };
+
+function parseAddress(value: unknown): Record<string, string> & CustomerAddressParts {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Enter a valid saved address.");
   const input = value as Record<string, unknown>;
   if (Object.keys(input).some((key) => !FIELDS.includes(key as typeof FIELDS[number]))) throw new TypeError("The address contains an unsupported field.");
@@ -24,7 +26,7 @@ function parseAddress(value: unknown) {
     result[field] = raw.trim();
   }
   if (result.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email)) throw new TypeError("Enter a valid email address.");
-  return result;
+  return result as Record<string, string> & CustomerAddressParts;
 }
 
 async function authenticate(request: Request) {
