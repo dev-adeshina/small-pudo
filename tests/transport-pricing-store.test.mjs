@@ -99,5 +99,5 @@ test("invalid profile names and activation of unpublished profiles are rejected"
   const store = createTransportPricingStore(db);
   await assert.rejects(store.createProfile("admin-1", "x"), /between 2 and 60/);
   const created = await store.createProfile("admin-1", "Draft only");
-  await assert.rejects(store.activate("admin-1", created.profileId), /Publish this pricing profile/);
+  await assert.rejects(store.activate("admin-1", created.profileId), /Publish a valid new-model pricing version/);
 });
