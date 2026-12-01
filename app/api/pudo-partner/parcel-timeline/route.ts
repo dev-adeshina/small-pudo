@@ -4,6 +4,7 @@ import type { DocumentSnapshot, QueryDocumentSnapshot } from "firebase-admin/fir
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { custodyTransition, isAssignedParcelWorker, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
+import { evaluatePrepaymentInspection } from "@/lib/shipment/prepayment-inspection.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,12 +61,16 @@ export async function GET(request: Request) {
         ? "origin"
         : locationId === (data.destination as Record<string, unknown> | undefined)?.pudoLocationId ? "destination" : null;
       if (!endpoint) return response({ error: "This PUDO is not an endpoint on the selected shipment." }, 403);
-      if (data.status !== "Confirmed" || data.paymentStatus !== "successful" || !data.bookingConfirmedAt) {
-        return response({ error: "Only confirmed, successfully paid shipments can be processed." }, 409);
+      const paidAndConfirmed = data.status === "Confirmed" && data.paymentStatus === "successful" && Boolean(data.bookingConfirmedAt);
+      const prepaymentInspection = !paidAndConfirmed
+        ? evaluatePrepaymentInspection(data, locationId, "worker_assigned")
+        : { eligible: false, status: 409, reason: null };
+      if (!paidAndConfirmed && (!prepaymentInspection.eligible || endpoint !== "origin")) {
+        return response({ error: prepaymentInspection.reason ?? "Only confirmed, successfully paid shipments can enter post-payment parcel handling." }, prepaymentInspection.status);
       }
       return response({
         shipmentId: shipment.id, shipmentReference: data.shipmentReference ?? shipment.id,
-        serviceType: data.serviceType ?? null, endpoint,
+        serviceType: data.serviceType ?? null, endpoint, prepaymentInspectionOnly: !paidAndConfirmed,
         parcels: parcels.map(doc => ({ parcelId: doc.id, parcelReference: doc.data().parcelReference ?? doc.id,
           packageType: doc.data().packageType ?? "other", description: doc.data().description ?? "",
           declaredWeight: doc.data().declaredWeight ?? null, dimensions: doc.data().dimensions ?? null })),
@@ -206,10 +211,15 @@ export async function POST(request: Request) {
       const isOrigin = originId === locationId;
       const isDestination = destinationId === locationId;
       if (!isOrigin && !isDestination) throw httpError("This PUDO is not an endpoint on the selected shipment.", 403);
-      if (shipmentData.status !== "Confirmed" || shipmentData.paymentStatus !== "successful" || !shipmentData.bookingConfirmedAt) {
-        throw httpError("Only confirmed and paid shipments can enter the parcel-handling workflow.", 409);
-      }
       const activityType = String(body.activityType);
+      const paidAndConfirmed = shipmentData.status === "Confirmed" &&
+        shipmentData.paymentStatus === "successful" && Boolean(shipmentData.bookingConfirmedAt);
+      if (!paidAndConfirmed) {
+        const prepaymentInspection = evaluatePrepaymentInspection(shipmentData, locationId, activityType);
+        if (!prepaymentInspection.eligible || !isOrigin) {
+          throw httpError(prepaymentInspection.reason ?? "Only confirmed and paid shipments can enter post-payment parcel handling.", prepaymentInspection.status);
+        }
+      }
       if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
         throw httpError("This activity must be recorded at the origin PUDO.", 403);
       }
