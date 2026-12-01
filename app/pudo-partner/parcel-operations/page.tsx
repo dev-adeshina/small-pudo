@@ -14,7 +14,7 @@ import { Button } from "@/components/design-system/Button";
 type Location = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
 type Parcel = { parcelId: string; parcelReference: string; packageType: string; description: string; declaredWeight?: number | null; dimensions?: unknown };
-type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; parcels: Parcel[] };
+type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; prepaymentInspectionOnly?: boolean; parcels: Parcel[] };
 type Event = { eventId: string; eventType: string; occurredAt: string; performedByWorkerName?: string; performedByWorkerRole?: string; measurements?: Record<string, unknown>; condition?: string; packagingCondition?: string; inspectionResult?: string; intakeOutcome?: string; reason?: string; photoEvidenceIds?: string[]; assignment?: { driverName?: string; assignedWorkerName?: string }; receivedByWorkerId?: string; receiverAcknowledged?: boolean };
 type ActivityType = "worker_assigned" | "inspection_recorded" | "intake_accepted" | "intake_refused" | "intake_held" | "driver_assigned" | "custody_transferred_to_driver" | "destination_received";
 
@@ -152,7 +152,7 @@ export default function ParcelOperationsPage() {
         if (!files.length) throw new Error("Upload at least one photograph of this parcel for the physical-handling step.");
         for (const file of files) {
           const form = new FormData();
-          form.append("locationId", locationId); form.append("workerId", workerId);
+          form.append("locationId", locationId); form.append("workerId", workerId); form.append("activityType", activityType);
           form.append("shipmentId", lookup.shipmentId); form.append("parcelId", parcelId); form.append("file", file);
           const upload = await fetch("/api/pudo-partner/parcel-evidence", { method: "POST", headers: await headers(), body: form });
           const uploaded = await upload.json();
@@ -196,9 +196,11 @@ export default function ParcelOperationsPage() {
   }
 
   const selectedParcel = lookup?.parcels.find(item => item.parcelId === parcelId);
-  const options: ActivityType[] = lookup?.endpoint === "destination"
-    ? ["worker_assigned", "destination_received"]
-    : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
+  const options: ActivityType[] = lookup?.prepaymentInspectionOnly
+    ? ["worker_assigned", "inspection_recorded"]
+    : lookup?.endpoint === "destination"
+      ? ["worker_assigned", "destination_received"]
+      : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER" navigation={nav} breadcrumbs={[{ label: "PUDO workspace", href: "/pudo-partner" }, { label: "Parcel timeline" }]}>
@@ -216,7 +218,7 @@ export default function ParcelOperationsPage() {
             </label>
             <div className="flex items-end"><Button onClick={lookupParcel} disabled={busy || !locationId || !reference.trim()}>Find parcel</Button></div>
           </div>
-          {lookup && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm"><p><strong>{lookup.shipmentReference}</strong> · {lookup.endpoint === "origin" ? "Origin PUDO" : "Destination PUDO"}</p><label className="mt-3 block font-medium">Parcel / item<select className="mt-1 w-full rounded-lg border p-3" value={parcelId} onChange={async event => { setParcelId(event.target.value); setActivityType("worker_assigned"); setFiles([]); setAcknowledged(false); await loadTimeline(lookup.shipmentId, event.target.value); }} >{lookup.parcels.map(item => <option key={item.parcelId} value={item.parcelId}>{item.parcelReference} — {item.description || item.packageType}</option>)}</select></label>{selectedParcel && <p className="mt-2 text-slate-600">Declared weight: {selectedParcel.declaredWeight ?? "Not supplied"} · Actual measurements are recorded during inspection.</p>}</div>}
+          {lookup && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm"><p><strong>{lookup.shipmentReference}</strong> · {lookup.endpoint === "origin" ? "Origin PUDO" : "Destination PUDO"}</p>{lookup.prepaymentInspectionOnly && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">Pre-payment inspection only: assign the registered origin worker and record actual parcel measurements with photographs. Intake acceptance, custody, driver assignment and dispatch remain locked until payment is confirmed.</p>}<label className="mt-3 block font-medium">Parcel / item<select className="mt-1 w-full rounded-lg border p-3" value={parcelId} onChange={async event => { setParcelId(event.target.value); setActivityType("worker_assigned"); setFiles([]); setAcknowledged(false); await loadTimeline(lookup.shipmentId, event.target.value); }} >{lookup.parcels.map(item => <option key={item.parcelId} value={item.parcelId}>{item.parcelReference} — {item.description || item.packageType}</option>)}</select></label>{selectedParcel && <p className="mt-2 text-slate-600">Declared weight: {selectedParcel.declaredWeight ?? "Not supplied"} · Actual measurements are recorded during inspection.</p>}</div>}
         </SurfaceCard>
 
         {lookup && selectedParcel && <SurfaceCard>
