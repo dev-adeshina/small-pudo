@@ -164,6 +164,7 @@ export default function AdminShipmentDetailPage() {
   const [quotationPreparations, setQuotationPreparations] = useState<RecordValue[]>([]);
   const [issuingPreparationId, setIssuingPreparationId] = useState("");
   const [quoteIssuanceError, setQuoteIssuanceError] = useState("");
+  const [savingMeasurementParcelId, setSavingMeasurementParcelId] = useState("");
 
   const loadShipment = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -252,6 +253,27 @@ export default function AdminShipmentDetailPage() {
     }
   }
 
+  async function lockParcelMeasurements(parcelId: string, inspectionEventId: string) {
+    if (!admin || !parcelId || !inspectionEventId) return;
+    setSavingMeasurementParcelId(parcelId);
+    setActionError("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Idempotency-Key": `lock-measurements-${shipmentId}-${parcelId}-${inspectionEventId}` },
+        body: JSON.stringify({ action: "lock_parcel_measurements", parcelId, inspectionEventId }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to lock inspected measurements.");
+      await loadShipment(admin, true);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Unable to lock inspected measurements.");
+    } finally {
+      setSavingMeasurementParcelId("");
+    }
+  }
   async function prepareQuotation() {
     if (!admin || !shipment || preparingQuotation) return;
     setPreparingQuotation(true);
@@ -605,12 +627,26 @@ export default function AdminShipmentDetailPage() {
                 <h2>Parcel information</h2>
                 {shipment.parcels?.length ? shipment.parcels.map((parcel, index) => {
                   const dimensions = parcel.dimensions && typeof parcel.dimensions === "object" ? parcel.dimensions as RecordValue : {};
+                  const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
+                  const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const inspectionMeasurements = inspection?.measurements && typeof inspection.measurements === "object" ? inspection.measurements as RecordValue : {};
+                  const inspectionDimensions = inspectionMeasurements.dimensions && typeof inspectionMeasurements.dimensions === "object" ? inspectionMeasurements.dimensions as RecordValue : {};
+                  const inspectionPhotos = Array.isArray(inspection?.photoEvidenceIds) ? inspection.photoEvidenceIds as string[] : [];
+                  const isLocked = review.status === "closed" && Boolean(review.lockedAt);
                   return <article className="vl-admin-shipment-parcel" key={String(parcel.parcelId ?? index)}>
                     <strong>{text(parcel.description, `Parcel ${index + 1}`)}</strong>
-                    <p>Quantity: {text(parcel.quantity, "1")} · Weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
-                    <p>Dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
+                    <p>Quantity: {text(parcel.quantity, "1")} · Declared weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
+                    <p>Declared dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
                     <p>Declared value: {money(parcel.declaredValueMinor, parcel.currency, null)}</p>
-                    <p>Measurement review: {readable((parcel.measurementReview as RecordValue | undefined)?.status)}</p>
+                    <p>Measurement review: {isLocked ? "Locked by Admin" : "Awaiting Admin review"}</p>
+                    {inspection ? <>
+                      <strong>Origin PUDO physical inspection</strong>
+                      <p>Inspected: {formatDate(inspection.occurredAt)} · Worker: {text(inspection.performedByWorkerName)} · Result: {readable(inspection.inspectionResult)}</p>
+                      <p>Actual weight: {text(inspectionMeasurements.weight)} {text(inspectionMeasurements.weightUnit, "kg")} · Actual dimensions: {text(inspectionDimensions.length)} × {text(inspectionDimensions.width)} × {text(inspectionDimensions.height)} {text(inspectionDimensions.unit, "cm")}</p>
+                      <p>Physical condition: {readable(inspection.condition)} · Packaging: {readable(inspection.packagingCondition)}</p>
+                      <p>Photographic evidence: {inspectionPhotos.length} attached {inspectionPhotos.length ? `(${inspectionPhotos.join(", ")})` : ""}</p>
+                      {!isLocked ? <Button type="button" size="sm" onClick={() => void lockParcelMeasurements(String(parcel.parcelId ?? ""), String(inspection.eventId ?? ""))} loading={savingMeasurementParcelId === String(parcel.parcelId ?? "")} disabled={savingMeasurementParcelId !== "" || inspection.inspectionResult !== "passed" || !inspection.eventId || inspectionPhotos.length === 0}>Review and lock inspected measurements</Button> : <p>Locked: {formatDate(String(review.lockedAt))}</p>}
+                    </> : <p className="vl-admin-shipment-muted">No physical inspection activity has been recorded for this parcel yet.</p>}
                   </article>;
                 }) : <p className="vl-admin-shipment-muted">No parcel records were found.</p>}
               </section>
