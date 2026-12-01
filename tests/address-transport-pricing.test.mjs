@@ -8,6 +8,10 @@ const configuration = {
   packageRatesPerKgPerKm: { box: 55 },
   volumetricDivisorCm3PerKg: 5000,
 };
+function assertClose(actual, expected, tolerance = 1e-9) {
+  assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${actual} to be within ${tolerance} of ${expected}`);
+}
+
 const roadRoute = {
   method: "road_network", provider: "openrouteservice_directions", distanceMeters: 127146,
   originEndpointRef: "pudoLocations/origin-1", destinationEndpointRef: "pudoLocations/destination-1",
@@ -26,9 +30,9 @@ test("prices documents at default base rate per road kilometre without weight mu
     roadRoute, configuration,
     parcels: [{ parcelId: "doc-1", packageType: "document", declaredWeight: 2, weightUnit: "kg", quantity: 1 }],
   });
-  assert.equal(result.parcelCharges[0].amount, 6357.3);
+  assertClose(result.parcelCharges[0].amount, 6357.3);
   assert.equal(result.parcelCharges[0].chargeableWeightKg, null);
-  assert.equal(result.total, 6993.03);
+  assertClose(result.total, 6993.03);
 });
 
 test("package-specific rate replaces the default and multiplies chargeable weight by road km", () => {
@@ -38,9 +42,9 @@ test("package-specific rate replaces the default and multiplies chargeable weigh
   });
   assert.equal(result.parcelCharges[0].ratePerKgPerKm, 55);
   assert.equal(result.parcelCharges[0].actualWeightKg, 2);
-  assert.equal(result.parcelCharges[0].volumetricWeightKg, 1.6);
+  assertClose(result.parcelCharges[0].volumetricWeightKg, 1.6);
   assert.equal(result.parcelCharges[0].chargeableWeightKg, 2);
-  assert.equal(result.total, 15384.666);
+  assertClose(result.total, 15384.666);
 });
 
 test("does not multiply an inspected parcel charge by the item quantity inside that parcel", () => {
@@ -49,7 +53,7 @@ test("does not multiply an inspected parcel charge by the item quantity inside t
     parcels: [{ packageType: "box", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "cm" }, quantity: 5 }],
   });
   assert.equal(result.parcelCharges[0].quantity, 5);
-  assert.equal(result.total, 15384.666);
+  assertClose(result.total, 15384.666);
 });
 
 test("uses volumetric weight when it exceeds actual weight and normalizes inches to centimetres", () => {
@@ -57,8 +61,8 @@ test("uses volumetric weight when it exceeds actual weight and normalizes inches
     roadRoute, configuration,
     parcels: [{ packageType: "box", declaredWeight: 1, weightUnit: "kg", dimensions: { length: 20, width: 20, height: 20, unit: "in" } }],
   });
-  assert.equal(result.parcelCharges[0].volumetricWeightKg, 26.2193024);
-  assert.equal(result.parcelCharges[0].chargeableWeightKg, 26.2193024);
+  assertClose(result.parcelCharges[0].volumetricWeightKg, 26.2193024);
+  assertClose(result.parcelCharges[0].chargeableWeightKg, 26.2193024);
 });
 
 test("falls back to default base rate for packages without an override", () => {
@@ -67,7 +71,7 @@ test("falls back to default base rate for packages without an override", () => {
     parcels: [{ packageType: "parcel", declaredWeight: 2, weightUnit: "kg", dimensions: { length: 10, width: 10, height: 10, unit: "cm" } }],
   });
   assert.equal(result.parcelCharges[0].ratePerKgPerKm, 50);
-  assert.equal(result.total, 13986.06);
+  assertClose(result.total, 13986.06);
 });
 
 test("calculates each parcel independently and sums all parcel charges", () => {
@@ -79,7 +83,7 @@ test("calculates each parcel independently and sums all parcel charges", () => {
     ],
   });
   assert.equal(result.parcelCharges.length, 2);
-  assert.equal(result.total, 22377.696);
+  assertClose(result.total, 22377.696);
 });
 
 test("allows declared measurements for estimates but rejects them for final pricing", () => {
@@ -108,8 +112,8 @@ test("prices Address-to-PUDO transport only on the inter-PUDO leg while retainin
     configuration,
     parcels: [{ packageType: "document" }],
   });
-  assert.equal(result.roadDistanceKm, 7.9);
-  assert.equal(result.transportDistanceKm, 4.2);
+  assertClose(result.roadDistanceKm, 7.9);
+  assertClose(result.transportDistanceKm, 4.2);
   assert.equal(result.transportRoadRoute.originEndpointRef, "pudoLocations/collection");
   assert.equal(result.transportRoadRoute.destinationEndpointRef, "pudoLocations/destination");
   assert.equal(result.total, 231);
@@ -127,10 +131,10 @@ test("includes no PUDO service fee unless explicitly supplied, but applies the 1
     configuration,
     parcels: [{ packageType: "document" }],
   });
-  assert.equal(result.centralTransportTotal, 6357.3);
-  assert.equal(result.subtotal, 6357.3);
-  assert.equal(result.upliftAmount, 635.73);
-  assert.equal(result.total, 6993.03);
+  assertClose(result.centralTransportTotal, 6357.3);
+  assertClose(result.subtotal, 6357.3);
+  assertClose(result.upliftAmount, 635.73);
+  assertClose(result.total, 6993.03);
   assert.equal(Object.hasOwn(result, "collectionPudoFee"), false);
   assert.equal(Object.hasOwn(result, "deliveryPudoFee"), false);
 });
@@ -142,7 +146,7 @@ test("revalidates a saved inter-PUDO route snapshot including its derived kilome
     configuration,
     parcels: [{ packageType: "document" }],
   });
-  assert.equal(result.transportDistanceKm, 127.146);
+  assertClose(result.transportDistanceKm, 127.146);
 });
 
 
@@ -154,11 +158,11 @@ test("adds origin collection and destination receiving fees before applying the 
     originCollectionFee: 950,
     destinationReceivingFee: 1250,
   });
-  assert.equal(result.centralTransportTotal, 6357.3);
+  assertClose(result.centralTransportTotal, 6357.3);
   assert.equal(result.originCollectionFee, 950);
   assert.equal(result.destinationReceivingFee, 1250);
-  assert.equal(result.subtotal, 8557.3);
+  assertClose(result.subtotal, 8557.3);
   assert.equal(result.upliftPercent, 10);
-  assert.equal(result.upliftAmount, 855.73);
-  assert.equal(result.total, 9413.03);
+  assertClose(result.upliftAmount, 855.73);
+  assertClose(result.total, 9413.03);
 });
