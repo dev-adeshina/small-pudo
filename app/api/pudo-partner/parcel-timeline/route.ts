@@ -231,6 +231,7 @@ export async function POST(request: Request) {
         throw httpError("Assign this registered worker to the parcel before recording their activity.", 409);
       }
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
+      if (activityType === "inspection_recorded" && row(parcelData.measurementReview).status === "closed") throw httpError("Admin has already locked these parcel measurements. A new inspection requires an explicit Admin review workflow.", 409);
       if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
         throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
       }
