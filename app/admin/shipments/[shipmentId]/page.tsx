@@ -261,7 +261,7 @@ export default function AdminShipmentDetailPage() {
       const token = await admin.getIdToken();
       const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}`, {
         method: "PATCH",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Idempotency-Key": `lock-measurements-${shipmentId}-${parcelId}-${inspectionEventId}` },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Idempotency-Key": `lock-${parcelId}-${inspectionEventId}` },
         body: JSON.stringify({ action: "lock_parcel_measurements", parcelId, inspectionEventId }),
         cache: "no-store",
       });
