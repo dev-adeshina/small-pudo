@@ -132,27 +132,18 @@ export default function NewShipmentPage() {
   }, [router]);
 
   useEffect(() => {
-    if (!user || serviceType !== "door_to_pudo" || !senderAddressId) {
-      setCollectionPudosLoading(false);
-      setCollectionPudos([]);
-      setOriginOperationalPudoId("");
-      return;
-    }
+    if (!user || serviceType !== "door_to_pudo" || !senderAddressId) return;
     const address = addresses.find((item) => item.addressId === senderAddressId);
-    if (!address?.geo) {
-      setCollectionPudosLoading(false);
-      setCollectionPudos([]);
-      setOriginOperationalPudoId("");
-      return;
-    }
+    if (!address?.geo) return;
     let active = true;
-    setError("");
-    setCollectionPudosLoading(true);
-    setCollectionPudos([]);
-    setOriginOperationalPudoId("");
     void (async () => {
       try {
         const token = await user.getIdToken();
+        if (!active) return;
+        setError("");
+        setCollectionPudosLoading(true);
+        setCollectionPudos([]);
+        setOriginOperationalPudoId("");
         const response = await fetch(`/api/account/addresses/${encodeURIComponent(senderAddressId)}/nearest-pudos`, {
           headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
         });
@@ -174,6 +165,9 @@ export default function NewShipmentPage() {
 
   function prefillSender(id: string) {
     setSenderAddressId(id);
+    setCollectionPudosLoading(false);
+    setCollectionPudos([]);
+    setOriginOperationalPudoId("");
     const address = addresses.find(item => item.addressId === id);
     if (address) { setSenderName(address.fullName); setSenderPhone(address.phone); setSenderEmail(address.email ?? ""); }
   }
@@ -274,7 +268,7 @@ export default function NewShipmentPage() {
               {SERVICES.map((service, index) => (
                 <button type="button" key={service.value} disabled={!service.available} className={`shipment-service-card${serviceType === service.value ? " is-selected" : ""}`}
                   aria-pressed={serviceType === service.value} aria-disabled={!service.available}
-                  onClick={() => { if (!service.available) return; setServiceType(service.value); setOriginPudoId(""); setDestinationPudoId(""); setSenderAddressId(""); setRecipientAddressId(""); }}>
+                  onClick={() => { if (!service.available) return; setServiceType(service.value); setOriginPudoId(""); setDestinationPudoId(""); setSenderAddressId(""); setRecipientAddressId(""); setCollectionPudosLoading(false); setCollectionPudos([]); setOriginOperationalPudoId(""); }}>
                   <span className="shipment-service-index">0{index + 1}</span>
                   <strong>{service.label}</strong><span>{service.description}</span>
                   <small><b>FROM</b> {service.origin} <b>TO</b> {service.destination}</small>
@@ -346,7 +340,7 @@ export default function NewShipmentPage() {
                         {collectionPudos.map(location => <option key={location.locationId} value={location.locationId}>{location.name} — {location.address} · {location.city}, {location.state} · {location.roundTripRoadDistanceKm.toFixed(2)} km return</option>)}
                       </select>
                     </label>
-                    <p className="mt-2 text-xs text-slate-600">The selected PUDO partner's worker/driver collects the parcel from the sender's address and returns it to this same PUDO before onward transport. Distances are calculated over the road network in both directions.</p>
+                    <p className="mt-2 text-xs text-slate-600">The selected PUDO partner&apos;s worker/driver collects the parcel from the sender&apos;s address and returns it to this same PUDO before onward transport. Distances are calculated over the road network in both directions.</p>
                   </div>}
                 </>}
               </div>
