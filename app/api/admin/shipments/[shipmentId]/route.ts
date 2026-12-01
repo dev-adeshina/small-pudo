@@ -528,6 +528,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ success: true, flagId, ...result }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
+    if (code === "PARCEL_NOT_FOUND") return NextResponse.json({ error: "The selected parcel or inspection event was not found for this shipment." }, { status: 404 });
+    if (code === "MEASUREMENT_REVIEW_NOT_ALLOWED") return NextResponse.json({ error: "Only a shipment under review can have inspected measurements locked." }, { status: 409 });
+    if (code === "INSPECTION_NOT_LOCKABLE") return NextResponse.json({ error: "The inspection does not contain complete, matching measurements from the assigned origin worker, or the inspection did not pass." }, { status: 409 });
+    if (code === "INSPECTION_EVIDENCE_INVALID") return NextResponse.json({ error: "The inspection photographs are not all securely attached to this inspection event." }, { status: 409 });
     if (code === "SHIPMENT_NOT_FOUND") return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
     if (code === "REVIEW_NOT_ALLOWED") return NextResponse.json({ error: "Only newly submitted shipments can be moved into review." }, { status: 409 });
     if (code === "FLAG_NOT_FOUND") return NextResponse.json({ error: "The selected review flag was not found." }, { status: 404 });
