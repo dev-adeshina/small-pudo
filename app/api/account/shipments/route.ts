@@ -197,7 +197,7 @@ export async function POST(request: Request) {
     }
 
     const runtime = createShipmentFirestoreRuntime();
-    const hydrateAddressEndpoint = async (endpoint: ReturnType<typeof validateEndpoint>) => {
+    const hydrateAddressEndpoint = async (endpoint: ReturnType<typeof validateEndpoint>, label: "Origin" | "Destination") => {
       if (endpoint.type !== "address") return endpoint;
       const addressSnapshot = await runtime.db.collection("users").doc(customer.uid)
         .collection("shipmentAddressBook").doc(endpoint.addressId).get();
@@ -264,8 +264,8 @@ export async function POST(request: Request) {
       };
     };
     const [origin, destination] = await Promise.all([
-      hydrateAddressEndpoint(originInput),
-      hydrateAddressEndpoint(destinationInput),
+      hydrateAddressEndpoint(originInput, "Origin"),
+      hydrateAddressEndpoint(destinationInput, "Destination"),
     ]);
     for (const endpoint of [origin, destination]) {
       if (endpoint.type !== "pudo") continue;
