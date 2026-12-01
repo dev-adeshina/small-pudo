@@ -26,7 +26,7 @@ export async function resolveConfirmedCustomerAddressGeo(
   const candidates = await searchOpenRouteServiceAddressCandidates({
     query: customerAddressGeocodeQuery(address),
   });
-  const selected = candidates.find((candidate) => candidate.candidateId === candidateId);
+  const selected = candidates.find((candidate: { candidateId: string }) => candidate.candidateId === candidateId);
   if (!selected) {
     throw new TypeError("The selected map location no longer matches this address. Search again and confirm the correct location.");
   }
