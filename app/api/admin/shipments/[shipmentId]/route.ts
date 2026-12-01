@@ -402,13 +402,16 @@ export async function PATCH(request: Request, context: RouteContext) {
         const eventMeasurements = event.measurements as RecordValue | undefined;
         const origin = currentShipment.data()?.origin as RecordValue | undefined;
         const originLocationId = origin?.type === "pudo" ? origin.pudoLocationId : null;
+        const eventActor = event.actor as RecordValue | undefined;
+        const eventPartnerUid = eventActor?.type === "pudo_partner" ? eventActor.id : null;
         const evidenceIds = Array.isArray(event.photoEvidenceIds) ? event.photoEvidenceIds.filter((value): value is string => typeof value === "string") : [];
         const dimensionKeys = ["length", "width", "height"];
         if (event.eventType !== "inspection_recorded" || event.parcelId !== parcelId ||
             event.shipmentId !== shipmentId || event.locationId !== originLocationId ||
             !event.performedByWorkerId || parcelData.assignedWorkerId !== event.performedByWorkerId ||
             parcelData.assignedWorkerLocationId !== originLocationId ||
-            parcelData.inspectionResult !== "passed" || !measured || !eventMeasurements ||
+            parcelData.inspectionResult !== "passed" || event.inspectionResult !== "passed" ||
+            !eventPartnerUid || !measured || !eventMeasurements ||
             typeof measured.weight !== "number" || !Number.isFinite(measured.weight) || measured.weight <= 0 ||
             typeof measured.weightUnit !== "string" ||
             dimensionKeys.some(key => typeof measured[key] !== "number" || !Number.isFinite(measured[key]) || Number(measured[key]) <= 0 || measured[key] !== eventMeasurements[key]) ||
@@ -422,7 +425,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         if (evidenceSnapshots.some(snapshot => !snapshot.exists ||
             snapshot.data()?.shipmentId !== shipmentId || snapshot.data()?.parcelId !== parcelId ||
             snapshot.data()?.locationId !== originLocationId || snapshot.data()?.workerId !== event.performedByWorkerId ||
-            snapshot.data()?.attachedToEventId !== inspectionEventId)) {
+            snapshot.data()?.partnerUid !== eventPartnerUid || snapshot.data()?.attachedToEventId !== inspectionEventId)) {
           throw new Error("INSPECTION_EVIDENCE_INVALID");
         }
         const measuredAt = typeof event.occurredAt === "string" ? event.occurredAt : now;
