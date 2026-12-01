@@ -70,10 +70,10 @@ test("staging quote authority requires completed review and zero open flags", ()
 test("staging quote authority requires exact positive DEC-047 endpoint eligibility", () => {
   assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
     eligibility: { ...validSnapshot().eligibility, outcome: "pending" },
-  })), /positive DEC-047 decision/);
+  })), /positive PUDO operational evaluation/);
   assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
     eligibility: { ...validSnapshot().eligibility, destination: { type: "pudo", pudoLocationId: "other" } },
-  })), /positive DEC-047 decision/);
+  })), /positive PUDO operational evaluation/);
 });
 
 test("staging quote authority blocks address endpoints until operational mapping exists", () => {
