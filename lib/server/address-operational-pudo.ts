@@ -70,9 +70,10 @@ export async function findNearestOperationalPudosForAddress({
     provider,
   });
   const byId = new Map(eligible.map((candidate) => [candidate.locationId, candidate]));
-  return ranked.slice(0, resultLimit).map((distance) => {
+  return ranked.flatMap((distance) => {
+    if (distance.roundTripDistanceMeters === null || distance.outboundDistanceMeters === null || distance.returnDistanceMeters === null) return [];
     const candidate = byId.get(distance.locationId)!;
-    return {
+    return [{
       locationId: candidate.locationId,
       name: candidate.name,
       address: candidate.address,
@@ -84,6 +85,6 @@ export async function findNearestOperationalPudosForAddress({
       roundTripRoadDistanceKm: Number((distance.roundTripDistanceMeters / 1000).toFixed(3)),
       evidenceReferences: candidate.evidenceReferences,
       capacity: candidate.capacity,
-    };
-  });
+    }];
+  }).slice(0, resultLimit);
 }
