@@ -36,7 +36,11 @@ export async function POST(request: Request) {
     const workerId = String(form.get("workerId") ?? "");
     const shipmentId = String(form.get("shipmentId") ?? "");
     const parcelId = String(form.get("parcelId") ?? "");
-    const activityType = String(form.get("activityType") ?? "");
+    const activityType = String(form.get("activityType") ?? "").trim();
+    // Older/cached multipart clients may omit this field. Before payment, a photo upload
+    // is only ever valid as inspection evidence; the timeline write independently
+    // validates the actual activity type before attaching the photo to an event.
+    const prepaymentActivityType = activityType || "inspection_recorded";
     const file = form.get("file");
     if (![locationId, workerId, shipmentId, parcelId].every(value => ID.test(value)) ||
         !file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
@@ -78,8 +82,8 @@ export async function POST(request: Request) {
     const paidAndConfirmed = shipmentData.status === "Confirmed" &&
       shipmentData.paymentStatus === "successful" && Boolean(shipmentData.bookingConfirmedAt);
     if (!paidAndConfirmed) {
-      const prepaymentInspection = evaluatePrepaymentInspection(shipmentData, locationId, activityType);
-      if (activityType !== "inspection_recorded" || !prepaymentInspection.eligible) {
+      const prepaymentInspection = evaluatePrepaymentInspection(shipmentData, locationId, prepaymentActivityType);
+      if (prepaymentActivityType !== "inspection_recorded" || !prepaymentInspection.eligible) {
         return response({ error: prepaymentInspection.reason ?? "Pre-payment photographs are permitted only as evidence for origin-PUDO physical inspection." }, prepaymentInspection.status);
       }
     }
@@ -119,8 +123,8 @@ export async function POST(request: Request) {
       const currentPaidAndConfirmed = currentShipmentData.status === "Confirmed" &&
         currentShipmentData.paymentStatus === "successful" && Boolean(currentShipmentData.bookingConfirmedAt);
       if (!currentPaidAndConfirmed) {
-        const currentPrepaymentInspection = evaluatePrepaymentInspection(currentShipmentData, locationId, activityType);
-        if (activityType !== "inspection_recorded" || !currentPrepaymentInspection.eligible) {
+        const currentPrepaymentInspection = evaluatePrepaymentInspection(currentShipmentData, locationId, prepaymentActivityType);
+        if (prepaymentActivityType !== "inspection_recorded" || !currentPrepaymentInspection.eligible) {
           throw new Error(currentPrepaymentInspection.reason ?? "Pre-payment photographs are permitted only as evidence for origin-PUDO physical inspection.");
         }
       }
