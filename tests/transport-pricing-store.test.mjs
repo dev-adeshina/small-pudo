@@ -86,12 +86,12 @@ test("publishing a new version of the active profile updates new-calculation aut
   const created = await store.createProfile("admin-1", "Standard");
   const first = await store.publish("admin-1", config, created.profileId);
   await store.activate("admin-1", created.profileId);
-  const second = await store.publish("admin-1", { ...config, ratePerKm: 150 }, created.profileId);
+  const second = await store.publish("admin-1", { ...config, baseRatePerKm: 550 }, created.profileId);
   const current = await store.getCurrent();
   assert.equal(current.profileId, created.profileId);
   assert.equal(current.versionId, second.versionId);
   assert.notEqual(first.versionId, second.versionId);
-  assert.equal(current.ratePerKm, 150);
+  assert.equal(current.baseRatePerKm, 550);
 });
 
 test("invalid profile names and activation of unpublished profiles are rejected", async () => {
