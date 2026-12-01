@@ -13,10 +13,10 @@ test("OpenRouteService uses driving coordinates and returns provider-bound road 
     now: () => new Date("2026-11-29T12:00:00.000Z"),
     fetchImpl: async (url, options) => {
       request = { url, options };
-      return { ok: true, json: async () => ({ features: [{ properties: { summary: { distance: 620123.4 } } }] }) };
+      return { ok: true, json: async () => ({ routes: [{ summary: { distance: 620123.4 } }] }) };
     },
   });
-  assert.equal(request.url, "https://api.heigit.org/openrouteservice/v2/directions/driving-car");
+  assert.equal(request.url, "https://api.heigit.org/openrouteservice/v2/directions/driving-car/json");
   assert.equal(request.options.headers.Authorization, "test-key");
   assert.deepEqual(JSON.parse(request.options.body).coordinates, [[3.3, 6.5], [7, 4.8]]);
   assert.equal(result.provider, "openrouteservice_directions");
