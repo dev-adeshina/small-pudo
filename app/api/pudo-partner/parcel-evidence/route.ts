@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { evaluatePrepaymentInspection } from "@/lib/shipment/prepayment-inspection.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
     const workerId = String(form.get("workerId") ?? "");
     const shipmentId = String(form.get("shipmentId") ?? "");
     const parcelId = String(form.get("parcelId") ?? "");
+    const activityType = String(form.get("activityType") ?? "");
     const file = form.get("file");
     if (![locationId, workerId, shipmentId, parcelId].every(value => ID.test(value)) ||
         !file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
@@ -73,8 +75,13 @@ export async function POST(request: Request) {
     const originId = (shipmentData.origin as Record<string, unknown> | undefined)?.pudoLocationId;
     const destinationId = (shipmentData.destination as Record<string, unknown> | undefined)?.pudoLocationId;
     if (originId !== locationId && destinationId !== locationId) return response({ error: "This PUDO is not a shipment endpoint." }, 403);
-    if (shipmentData.status !== "Confirmed" || shipmentData.paymentStatus !== "successful" || !shipmentData.bookingConfirmedAt) {
-      return response({ error: "Parcel photographs can be attached only to confirmed, paid shipments." }, 409);
+    const paidAndConfirmed = shipmentData.status === "Confirmed" &&
+      shipmentData.paymentStatus === "successful" && Boolean(shipmentData.bookingConfirmedAt);
+    if (!paidAndConfirmed) {
+      const prepaymentInspection = evaluatePrepaymentInspection(shipmentData, locationId, activityType);
+      if (activityType !== "inspection_recorded" || !prepaymentInspection.eligible) {
+        return response({ error: prepaymentInspection.reason ?? "Pre-payment photographs are permitted only as evidence for origin-PUDO physical inspection." }, prepaymentInspection.status);
+      }
     }
 
     configureCloudinary();
@@ -105,10 +112,17 @@ export async function POST(request: Request) {
           currentLocation.data()?.lifecycle !== "active" || currentApproval.data()?.status !== "approved" ||
           currentActivation.data()?.status !== "active" || currentWorker.data()?.partnerUid !== auth.uid ||
           currentWorker.data()?.status !== "active" || !currentShipment.exists ||
-          currentShipmentData.status !== "Confirmed" || currentShipmentData.paymentStatus !== "successful" ||
-          !currentShipmentData.bookingConfirmedAt || ![currentOriginId, currentDestinationId].includes(locationId) ||
+          ![currentOriginId, currentDestinationId].includes(locationId) ||
           !currentParcel.exists || currentParcel.data()?.shipmentId !== shipmentId) {
         throw new Error("PUDO access or shipment eligibility changed while the photograph was uploading. Please retry.");
+      }
+      const currentPaidAndConfirmed = currentShipmentData.status === "Confirmed" &&
+        currentShipmentData.paymentStatus === "successful" && Boolean(currentShipmentData.bookingConfirmedAt);
+      if (!currentPaidAndConfirmed) {
+        const currentPrepaymentInspection = evaluatePrepaymentInspection(currentShipmentData, locationId, activityType);
+        if (activityType !== "inspection_recorded" || !currentPrepaymentInspection.eligible) {
+          throw new Error(currentPrepaymentInspection.reason ?? "Pre-payment photographs are permitted only as evidence for origin-PUDO physical inspection.");
+        }
       }
       tx.create(evidenceRef, {
         evidenceId, partnerUid: auth.uid, locationId, workerId, shipmentId, parcelId,
