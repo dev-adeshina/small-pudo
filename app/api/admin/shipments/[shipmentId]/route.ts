@@ -397,6 +397,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         if (currentShipment.data()?.status !== "Under Review") throw new Error("MEASUREMENT_REVIEW_NOT_ALLOWED");
         const parcelData = parcel.data() ?? {};
         const event = inspection.data() ?? {};
+        if ((parcelData.measurementReview as RecordValue | undefined)?.status === "closed") throw new Error("MEASUREMENTS_ALREADY_LOCKED");
         const measured = parcelData.actualMeasurements as RecordValue | undefined;
         const eventMeasurements = event.measurements as RecordValue | undefined;
         const origin = currentShipment.data()?.origin as RecordValue | undefined;
@@ -528,6 +529,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const code = error instanceof Error ? error.message : "";
     if (code === "PARCEL_NOT_FOUND") return NextResponse.json({ error: "The selected parcel or inspection event was not found for this shipment." }, { status: 404 });
     if (code === "MEASUREMENT_REVIEW_NOT_ALLOWED") return NextResponse.json({ error: "Only a shipment under review can have inspected measurements locked." }, { status: 409 });
+    if (code === "MEASUREMENTS_ALREADY_LOCKED") return NextResponse.json({ error: "These parcel measurements have already been locked. A new inspection cannot silently replace an Admin-locked measurement record." }, { status: 409 });
     if (code === "INSPECTION_NOT_LOCKABLE") return NextResponse.json({ error: "The inspection does not contain complete, matching measurements from the assigned origin worker, or the inspection did not pass." }, { status: 409 });
     if (code === "INSPECTION_EVIDENCE_INVALID") return NextResponse.json({ error: "The inspection photographs are not all securely attached to this inspection event." }, { status: 409 });
     if (code === "SHIPMENT_NOT_FOUND") return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
