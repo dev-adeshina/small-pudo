@@ -38,23 +38,26 @@ function fakeFirestore(seed = {}) {
 }
 
 const config = {
-  routingProvider: "google_maps", ratePerKm: 125, documentRatePerKm: 12,
-  parcelRatePerKm: 22, boxRatePerKm: 32, weightRatePerKgPerKm: 3,
-  collectionPudoFee: 25, deliveryPudoFee: 35,
+  routingProvider: "google_maps",
+  baseRatePerKm: 500,
+  packageRatesPerKgPerKm: { parcel: 700, box: 850 },
+  volumetricDivisorCm3PerKg: 5000,
 };
 
-test("legacy singleton remains readable as the active first profile without migration writes", async () => {
+test("legacy additive singleton is not promoted into the parcel-based pricing authority", async () => {
   const { db, records } = fakeFirestore({
-    "verilyftTransportPricing/current": { versionId: "legacy-v7", versionNumber: 7, ...config },
+    "verilyftTransportPricing/current": {
+      versionId: "legacy-v7", versionNumber: 7, routingProvider: "google_maps",
+      ratePerKm: 125, documentRatePerKm: 12, parcelRatePerKm: 22, boxRatePerKm: 32,
+      weightRatePerKgPerKm: 3, collectionPudoFee: 25, deliveryPudoFee: 35,
+    },
   });
   const store = createTransportPricingStore(db);
   const current = await store.getCurrent();
-  assert.equal(current.versionId, "legacy-v7");
-  assert.equal(current.profileId, "legacy-current");
-  assert.equal(current.profileName, "Transport Pricing 1");
+  assert.equal(current, null);
   assert.equal(records.has("verilyftTransportPricingSettings/current"), false);
   const profiles = await store.listProfiles();
-  assert.equal(profiles[0].status, "active");
+  assert.deepEqual(profiles, []);
 });
 
 test("named profiles publish immutable versions and only become active after explicit activation", async () => {
