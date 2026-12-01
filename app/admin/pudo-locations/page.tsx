@@ -306,7 +306,7 @@ export default function AdminPudoLocationsPage() {
 
         <section className="vl-admin-shipments-panel" style={{ marginTop: 24 }}>
           <div className="vl-admin-shipments-heading">
-            <div><span className="vl-admin-section-label">LOCATION CLASSIFICATION</span><h2>Complete existing PUDO location areas</h2><p>Older active locations may not have structured geography. Verify each location's state and actual city or neighbourhood here; addresses are not automatically reverse-geocoded.</p></div>
+            <div><span className="vl-admin-section-label">LOCATION CLASSIFICATION</span><h2>Complete existing PUDO location areas</h2><p>Older active locations may not have structured geography. Verify each location&apos;s state and actual city or neighbourhood here; addresses are not automatically reverse-geocoded.</p></div>
             <span className="vl-admin-shipments-count">{geographyLocations.length} need details</span>
           </div>
           {geographyLocations.length === 0 ? (
