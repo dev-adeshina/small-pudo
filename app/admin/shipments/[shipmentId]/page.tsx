@@ -630,7 +630,6 @@ export default function AdminShipmentDetailPage() {
                   const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
                   const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
                   const inspectionMeasurements = inspection?.measurements && typeof inspection.measurements === "object" ? inspection.measurements as RecordValue : {};
-                  const inspectionDimensions = inspectionMeasurements.dimensions && typeof inspectionMeasurements.dimensions === "object" ? inspectionMeasurements.dimensions as RecordValue : {};
                   const inspectionPhotos = Array.isArray(inspection?.photoEvidenceIds) ? inspection.photoEvidenceIds as string[] : [];
                   const isLocked = review.status === "closed" && Boolean(review.lockedAt);
                   return <article className="vl-admin-shipment-parcel" key={String(parcel.parcelId ?? index)}>
@@ -642,7 +641,7 @@ export default function AdminShipmentDetailPage() {
                     {inspection ? <>
                       <strong>Origin PUDO physical inspection</strong>
                       <p>Inspected: {formatDate(inspection.occurredAt)} · Worker: {text(inspection.performedByWorkerName)} · Result: {readable(inspection.inspectionResult)}</p>
-                      <p>Actual weight: {text(inspectionMeasurements.weight)} {text(inspectionMeasurements.weightUnit, "kg")} · Actual dimensions: {text(inspectionDimensions.length)} × {text(inspectionDimensions.width)} × {text(inspectionDimensions.height)} {text(inspectionDimensions.unit, "cm")}</p>
+                      <p>Actual weight: {text(inspectionMeasurements.weight)} {text(inspectionMeasurements.weightUnit, "kg")} · Actual dimensions: {text(inspectionMeasurements.length)} × {text(inspectionMeasurements.width)} × {text(inspectionMeasurements.height)} {text(inspectionMeasurements.dimensionUnit, "cm")}</p>
                       <p>Physical condition: {readable(inspection.condition)} · Packaging: {readable(inspection.packagingCondition)}</p>
                       <p>Photographic evidence: {inspectionPhotos.length} attached {inspectionPhotos.length ? `(${inspectionPhotos.join(", ")})` : ""}</p>
                       {!isLocked ? <Button type="button" size="sm" onClick={() => void lockParcelMeasurements(String(parcel.parcelId ?? ""), String(inspection.eventId ?? ""))} loading={savingMeasurementParcelId === String(parcel.parcelId ?? "")} disabled={savingMeasurementParcelId !== "" || inspection.inspectionResult !== "passed" || !inspection.eventId || inspectionPhotos.length === 0}>Review and lock inspected measurements</Button> : <p>Locked: {formatDate(String(review.lockedAt))}</p>}
