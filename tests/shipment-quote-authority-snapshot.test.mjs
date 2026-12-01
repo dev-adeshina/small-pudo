@@ -17,7 +17,7 @@ function validSnapshot(overrides = {}) {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
       origin: { type: "pudo", pudoLocationId: "pudo-origin" },
       destination: { type: "pudo", pudoLocationId: "pudo-destination" },
-      approvedBy: "operations-reviewer", approvedAt: "2026-11-29T10:00:00.000Z",
+      evaluatedBy: "pudo-availability-evaluator", evaluatedAt: "2026-11-29T10:00:00.000Z",
       validUntil: "2026-12-01T10:00:00.000Z", evidenceReferences: ["eligibility/decision-1"],
     },
     pricing: {
