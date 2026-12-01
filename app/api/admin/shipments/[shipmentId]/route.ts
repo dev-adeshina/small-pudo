@@ -399,11 +399,10 @@ export async function PATCH(request: Request, context: RouteContext) {
         const event = inspection.data() ?? {};
         const measured = parcelData.actualMeasurements as RecordValue | undefined;
         const eventMeasurements = event.measurements as RecordValue | undefined;
-        const dimensions = measured?.dimensions as RecordValue | undefined;
-        const eventDimensions = eventMeasurements?.dimensions as RecordValue | undefined;
         const origin = currentShipment.data()?.origin as RecordValue | undefined;
         const originLocationId = origin?.type === "pudo" ? origin.pudoLocationId : null;
         const evidenceIds = Array.isArray(event.photoEvidenceIds) ? event.photoEvidenceIds.filter((value): value is string => typeof value === "string") : [];
+        const dimensionKeys = ["length", "width", "height"];
         if (event.eventType !== "inspection_recorded" || event.parcelId !== parcelId ||
             event.shipmentId !== shipmentId || event.locationId !== originLocationId ||
             !event.performedByWorkerId || parcelData.assignedWorkerId !== event.performedByWorkerId ||
@@ -411,11 +410,10 @@ export async function PATCH(request: Request, context: RouteContext) {
             parcelData.inspectionResult !== "passed" || !measured || !eventMeasurements ||
             typeof measured.weight !== "number" || !Number.isFinite(measured.weight) || measured.weight <= 0 ||
             typeof measured.weightUnit !== "string" ||
-            !dimensions || !eventDimensions ||
-            ["length", "width", "height"].some(key => typeof dimensions[key] !== "number" || !Number.isFinite(dimensions[key]) || Number(dimensions[key]) <= 0 || dimensions[key] !== eventDimensions[key]) ||
-            dimensions.unit !== eventDimensions.unit || measured.weight !== eventMeasurements.weight ||
-            measured.weightUnit !== eventMeasurements.weightUnit || evidenceIds.length === 0 ||
-            evidenceIds.length !== event.photoEvidenceIds.length) {
+            dimensionKeys.some(key => typeof measured[key] !== "number" || !Number.isFinite(measured[key]) || Number(measured[key]) <= 0 || measured[key] !== eventMeasurements[key]) ||
+            typeof measured.dimensionUnit !== "string" || measured.dimensionUnit !== eventMeasurements.dimensionUnit ||
+            measured.weight !== eventMeasurements.weight || measured.weightUnit !== eventMeasurements.weightUnit ||
+            evidenceIds.length === 0 || evidenceIds.length !== event.photoEvidenceIds.length) {
           throw new Error("INSPECTION_NOT_LOCKABLE");
         }
         const evidenceRefs = evidenceIds.map(id => root.collection("parcelEvidence").doc(id));
@@ -436,7 +434,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         const intakeMeasurements = {
           measuredWeight: measured.weight,
           weightUnit: measured.weightUnit,
-          dimensions: { length: dimensions.length, width: dimensions.width, height: dimensions.height, unit: dimensions.unit },
+          dimensions: { length: measured.length, width: measured.width, height: measured.height, unit: measured.dimensionUnit },
           measuredAt,
           measuredBy,
           photoEvidenceRefs: evidenceIds,
