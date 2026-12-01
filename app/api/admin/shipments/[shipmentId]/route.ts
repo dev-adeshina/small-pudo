@@ -332,6 +332,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   const input = body as RecordValue;
   const action = input.action;
   const allowedKeys: Record<string, string[]> = {
+    lock_parcel_measurements: ["action", "parcelId", "inspectionEventId"],
     start_review: ["action"],
     flag_shipment: ["action", "category", "reason"],
     record_review_decision: ["action", "decision", "reason"],
@@ -370,6 +371,98 @@ export async function PATCH(request: Request, context: RouteContext) {
     const shipmentRef = shipmentRuntime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(shipmentId);
     const shipmentSnapshot = await shipmentRef.get();
     if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
+
+    if (action === "lock_parcel_measurements") {
+      const parcelId = safeText(input.parcelId, 160);
+      const inspectionEventId = safeText(input.inspectionEventId, 160);
+      if (!/^[A-Za-z0-9_-]{1,160}$/.test(parcelId) || !/^[a-f0-9]{64}$/.test(inspectionEventId)) {
+        return NextResponse.json({ error: "A valid parcel and inspection event are required." }, { status: 400 });
+      }
+      if (shipmentSnapshot.data()?.status !== "Under Review") {
+        return NextResponse.json({ error: "Only a shipment under review can have inspected measurements locked." }, { status: 409 });
+      }
+      const runtime = shipmentRuntime;
+      const root = runtime.db.collection("verilyftShipmentData").doc("v1");
+      const parcelRef = root.collection("parcels").doc(parcelId);
+      const inspectionRef = shipmentRef.collection("events").doc(inspectionEventId);
+      const lockEventId = idempotentId("admin-parcel-measurement-lock", authorization.uid, shipmentId, idempotencyKey);
+      const lockEventRef = shipmentRef.collection("events").doc(lockEventId);
+      const now = new Date().toISOString();
+      const result = await runtime.db.runTransaction(async (transaction) => {
+        const [currentShipment, parcel, inspection, existingLock] = await Promise.all([
+          transaction.get(shipmentRef), transaction.get(parcelRef), transaction.get(inspectionRef), transaction.get(lockEventRef),
+        ]);
+        if (!currentShipment.exists || !parcel.exists || parcel.data()?.shipmentId !== shipmentId) throw new Error("PARCEL_NOT_FOUND");
+        if (existingLock.exists) return { alreadyApplied: true };
+        if (currentShipment.data()?.status !== "Under Review") throw new Error("MEASUREMENT_REVIEW_NOT_ALLOWED");
+        const parcelData = parcel.data() ?? {};
+        const event = inspection.data() ?? {};
+        const measured = parcelData.actualMeasurements as RecordValue | undefined;
+        const eventMeasurements = event.measurements as RecordValue | undefined;
+        const dimensions = measured?.dimensions as RecordValue | undefined;
+        const eventDimensions = eventMeasurements?.dimensions as RecordValue | undefined;
+        const origin = currentShipment.data()?.origin as RecordValue | undefined;
+        const originLocationId = origin?.type === "pudo" ? origin.pudoLocationId : null;
+        const evidenceIds = Array.isArray(event.photoEvidenceIds) ? event.photoEvidenceIds.filter((value): value is string => typeof value === "string") : [];
+        if (event.eventType !== "inspection_recorded" || event.parcelId !== parcelId ||
+            event.shipmentId !== shipmentId || event.locationId !== originLocationId ||
+            !event.performedByWorkerId || parcelData.assignedWorkerId !== event.performedByWorkerId ||
+            parcelData.assignedWorkerLocationId !== originLocationId ||
+            parcelData.inspectionResult !== "passed" || !measured || !eventMeasurements ||
+            typeof measured.weight !== "number" || !Number.isFinite(measured.weight) || measured.weight <= 0 ||
+            typeof measured.weightUnit !== "string" ||
+            !dimensions || !eventDimensions ||
+            ["length", "width", "height"].some(key => typeof dimensions[key] !== "number" || !Number.isFinite(dimensions[key]) || Number(dimensions[key]) <= 0 || dimensions[key] !== eventDimensions[key]) ||
+            dimensions.unit !== eventDimensions.unit || measured.weight !== eventMeasurements.weight ||
+            measured.weightUnit !== eventMeasurements.weightUnit || evidenceIds.length === 0 ||
+            evidenceIds.length !== event.photoEvidenceIds.length) {
+          throw new Error("INSPECTION_NOT_LOCKABLE");
+        }
+        const evidenceRefs = evidenceIds.map(id => root.collection("parcelEvidence").doc(id));
+        const evidenceSnapshots = await Promise.all(evidenceRefs.map(ref => transaction.get(ref)));
+        if (evidenceSnapshots.some(snapshot => !snapshot.exists ||
+            snapshot.data()?.shipmentId !== shipmentId || snapshot.data()?.parcelId !== parcelId ||
+            snapshot.data()?.locationId !== originLocationId || snapshot.data()?.workerId !== event.performedByWorkerId ||
+            snapshot.data()?.attachedToEventId !== inspectionEventId)) {
+          throw new Error("INSPECTION_EVIDENCE_INVALID");
+        }
+        const measuredAt = typeof event.occurredAt === "string" ? event.occurredAt : now;
+        const measuredBy = {
+          id: event.performedByWorkerId,
+          name: event.performedByWorkerName ?? null,
+          role: event.performedByWorkerRole ?? null,
+          partnerUid: (event.actor as RecordValue | undefined)?.id ?? null,
+        };
+        const intakeMeasurements = {
+          measuredWeight: measured.weight,
+          weightUnit: measured.weightUnit,
+          dimensions: { length: dimensions.length, width: dimensions.width, height: dimensions.height, unit: dimensions.unit },
+          measuredAt,
+          measuredBy,
+          photoEvidenceRefs: evidenceIds,
+          inspectionEventId,
+        };
+        transaction.update(parcelRef, {
+          intakeMeasurements,
+          measurementReview: {
+            status: "closed", lockedAt: now,
+            lockedBy: { type: "admin", id: authorization.uid },
+            inspectionEventId, evidenceRefs: evidenceIds,
+          },
+          measurementUpdatedAt: now,
+        });
+        transaction.create(lockEventRef, {
+          eventId: lockEventId, shipmentId, parcelId,
+          eventType: "parcel_measurements_locked",
+          actor: { type: "admin", id: authorization.uid },
+          occurredAt: now, visibility: ["admin"],
+          summary: "Admin reviewed and locked the PUDO physical inspection measurements.",
+          evidenceRefs: evidenceIds, inspectionEventId, idempotencyKey,
+        });
+        return { alreadyApplied: false };
+      });
+      return NextResponse.json({ success: true, parcelId, ...result }, { headers: { "Cache-Control": "private, no-store" } });
+    }
 
     if (action === "start_review") {
       const eventId = idempotentId("admin-review-start", authorization.uid, shipmentId, idempotencyKey);
