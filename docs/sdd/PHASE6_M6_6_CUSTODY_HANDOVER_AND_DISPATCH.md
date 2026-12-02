@@ -1,6 +1,6 @@
 # M6.6 — PUDO local movement, intercity handover and recipient fulfilment
 
-**Status:** In implementation on the Phase 7 address-routing and pricing correction branch. The earlier direct origin-PUDO-to-driver-to-destination-PUDO model is superseded by this operating specification.
+**Status:** Implemented on the Phase 7 address-routing and pricing correction branch; awaiting automated validation and staging browser verification. The earlier direct origin-PUDO-to-driver-to-destination-PUDO model is superseded by this operating specification.
 
 ## Shipment service combinations
 
@@ -67,7 +67,7 @@ The existing partner-managed PUDO fee arrangement is retained; no new Admin base
 - Optional final delivery fee: applies only when destination PUDO local transport delivers to the recipient's address.
 - Intercity transport charge remains separate from PUDO service fees.
 
-PUDO service fees are partner-managed under the already-agreed arrangement. The Admin transport-pricing profile remains the authority for intercity transport rates, not a new source of PUDO base-fee settings. Address collection and address delivery are selected by the shipment service type and their partner-configured fees are included in the initial route pricing. Provider-station dispatch and collection depend on the PUDO partner's later physical handover choice; those fees are configured and captured by the movement events, but their customer settlement timing must be agreed before adding them to the initial payable quote. They must never be charged when the provider performs the pickup or delivery directly.
+PUDO service fees are partner-managed under the already-agreed arrangement. The Admin transport-pricing profile remains the authority for intercity transport rates, not a new source of PUDO base-fee settings. Address collection and address delivery are selected by the shipment service type and their partner-configured fees are included in the initial route pricing. Before submitting the shipment, the customer also selects whether the origin provider handover is direct provider pickup or PUDO dispatch to the provider station, and whether destination receipt is direct provider delivery or PUDO collection from the provider station. The corresponding partner-configured dispatch/collection fee is included in the initial quotation only when that option is selected. These selected arrangements are stored on the shipment and immutable route-pricing snapshot; quotation preparation and issuance revalidate them against the shipment and current partner fee versions. The movement API rejects physical handovers that conflict with the customer-selected and priced arrangement.
 
 ## Implementation boundary
 
