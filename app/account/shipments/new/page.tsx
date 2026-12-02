@@ -54,6 +54,8 @@ export default function NewShipmentPage() {
   const [loadingReferences, setLoadingReferences] = useState(true);
   const [serviceType, setServiceType] = useState<ServiceType>("pudo_to_pudo");
   const [serviceCode, setServiceCode] = useState<ServiceCode | "">("");
+  const [originProviderHandover, setOriginProviderHandover] = useState<"provider_pickup" | "pudo_dispatch">("provider_pickup");
+  const [destinationProviderHandover, setDestinationProviderHandover] = useState<"provider_delivery" | "pudo_collection">("provider_delivery");
   const [senderAddressId, setSenderAddressId] = useState("");
   const [recipientAddressId, setRecipientAddressId] = useState("");
   const [originPudoId, setOriginPudoId] = useState("");
@@ -416,6 +418,19 @@ export default function NewShipmentPage() {
               </div>
             </div>
             {(kinds.origin === "address" && kinds.destination === "address" && originOperationalPudoId && destinationOperationalPudoId && originOperationalPudoId === destinationOperationalPudoId) && <p className="shipment-inline-note">The sender and recipient addresses currently resolve to the same PUDO. Choose a different destination PUDO before continuing.</p>}
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <fieldset className="rounded-xl border border-slate-200 p-4">
+                <legend className="px-1 font-semibold">How should the origin PUDO hand over to the intercity provider?</legend>
+                <label className="mt-2 flex items-start gap-2"><input type="radio" name="originProviderHandover" value="provider_pickup" checked={originProviderHandover === "provider_pickup"} onChange={() => setOriginProviderHandover("provider_pickup")} /><span><strong>Provider collects at the PUDO</strong><small className="block text-slate-600">No PUDO dispatch fee.</small></span></label>
+                <label className="mt-3 flex items-start gap-2"><input type="radio" name="originProviderHandover" value="pudo_dispatch" checked={originProviderHandover === "pudo_dispatch"} onChange={() => setOriginProviderHandover("pudo_dispatch")} /><span><strong>PUDO sends parcel to provider station</strong><small className="block text-slate-600">The origin PUDO&apos;s configured dispatch fee is included in the quotation.</small></span></label>
+              </fieldset>
+              <fieldset className="rounded-xl border border-slate-200 p-4">
+                <legend className="px-1 font-semibold">How should the parcel reach the destination PUDO?</legend>
+                <label className="mt-2 flex items-start gap-2"><input type="radio" name="destinationProviderHandover" value="provider_delivery" checked={destinationProviderHandover === "provider_delivery"} onChange={() => setDestinationProviderHandover("provider_delivery")} /><span><strong>Provider delivers to destination PUDO</strong><small className="block text-slate-600">No PUDO station collection fee.</small></span></label>
+                <label className="mt-3 flex items-start gap-2"><input type="radio" name="destinationProviderHandover" value="pudo_collection" checked={destinationProviderHandover === "pudo_collection"} onChange={() => setDestinationProviderHandover("pudo_collection")} /><span><strong>Destination PUDO collects from provider station</strong><small className="block text-slate-600">The destination PUDO&apos;s configured collection fee is included in the quotation.</small></span></label>
+              </fieldset>
+            </div>
+            <p className="shipment-inline-note">These choices are priced before payment. Address collection and final address delivery are included automatically when those endpoint services are selected.</p>
             {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
             {!loadingReferences && addresses.length === 0 && (kinds.origin === "address" || kinds.destination === "address") && <p className="shipment-inline-note">You need a saved address for an address-based endpoint. <Link href="/account/addresses">Add an address</Link>.</p>}
             {!loadingReferences && (kinds.origin === "address" || kinds.destination === "address") && addresses.some(address => !address.geo) && <p className="shipment-inline-note">Some saved addresses need an exact confirmed map location. Edit them in your <Link href="/account/addresses">address book</Link> before using them for collection or delivery.</p>}
