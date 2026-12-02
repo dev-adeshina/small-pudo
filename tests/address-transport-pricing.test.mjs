@@ -139,6 +139,27 @@ test("includes no PUDO service fee unless explicitly supplied, but applies the 1
   assert.equal(Object.hasOwn(result, "deliveryPudoFee"), false);
 });
 
+
+test("adds selected optional PUDO local services to base fees before the customer uplift", () => {
+  const result = calculateAddressTransportCharge({
+    roadRoute,
+    configuration,
+    parcels: [{ packageType: "document" }],
+    originCollectionFee: 950,
+    destinationReceivingFee: 1250,
+    originAddressCollectionFee: 300,
+    originDispatchFee: 200,
+    destinationProviderCollectionFee: 250,
+    destinationAddressDeliveryFee: 400,
+  });
+  assert.equal(result.originCollectionFee, 950);
+  assert.equal(result.destinationReceivingFee, 1250);
+  assert.equal(result.optionalPudoServiceFeesTotal, 1150);
+  assertClose(result.subtotal, 9707.3);
+  assertClose(result.upliftAmount, 970.73);
+  assertClose(result.total, 10678.03);
+});
+
 test("revalidates a saved inter-PUDO route snapshot including its derived kilometre field", () => {
   const result = calculateAddressTransportCharge({
     roadRoute,
