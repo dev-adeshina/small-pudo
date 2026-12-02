@@ -180,43 +180,57 @@ export async function POST(request: Request, context: Context) {
       legs.push(result as unknown as Row);
     };
 
+    const customerId = id(shipment.customerId);
+    const collectionRef = "pudoLocations/" + collectionPudoId;
+    const destinationRef = "pudoLocations/" + destinationId;
+    let originAddressCoordinates: { latitude: number; longitude: number } | null = null;
+    let destinationAddressCoordinates: { latitude: number; longitude: number } | null = null;
+    let originAddressRef = "";
+    let destinationAddressRef = "";
     if (addressOrigin) {
-      const originGeo = origin?.geo as Row | undefined;
-      const addressGeo = coordinate(originGeo, "Customer collection address");
+      const geo = origin?.geo as Row | undefined;
+      originAddressCoordinates = coordinate(geo, "Customer collection address");
       const addressId = id(origin?.addressId);
-      const customerId = id(shipment.customerId);
-      if (!addressId || !customerId || originGeo?.provider !== "openrouteservice_geocoder") {
-        return NextResponse.json({ error: "The customer collection address must retain its confirmed address-book geocode reference." }, { status: 409 });
+      if (!addressId || !customerId || geo?.provider !== "openrouteservice_geocoder") {
+        return NextResponse.json({ error: "The sender collection address must retain its confirmed address-book geocode reference." }, { status: 409 });
       }
-      const addressRef = "users/" + customerId + "/shipmentAddressBook/" + addressId;
-      const collectionRef = "pudoLocations/" + collectionPudoId;
-      const destinationRef = "pudoLocations/" + destinationId;
-      await addLeg({ coordinates: collectionPudoCoordinates, ref: collectionRef }, { coordinates: addressGeo, ref: addressRef });
-      await addLeg({ coordinates: addressGeo, ref: addressRef }, { coordinates: collectionPudoCoordinates, ref: collectionRef });
-      await addLeg({ coordinates: collectionPudoCoordinates, ref: collectionRef }, { coordinates: destinationPudoCoordinates, ref: destinationRef });
-    } else {
-      await addLeg(
-        { coordinates: collectionPudoCoordinates, ref: "pudoLocations/" + collectionPudoId },
-        { coordinates: destinationPudoCoordinates, ref: "pudoLocations/" + destinationId },
-      );
+      originAddressRef = "users/" + customerId + "/shipmentAddressBook/" + addressId;
+      await addLeg({ coordinates: collectionPudoCoordinates, ref: collectionRef }, { coordinates: originAddressCoordinates, ref: originAddressRef });
+      await addLeg({ coordinates: originAddressCoordinates, ref: originAddressRef }, { coordinates: collectionPudoCoordinates, ref: collectionRef });
+    }
+    const transportLegIndex = legs.length;
+    await addLeg(
+      { coordinates: collectionPudoCoordinates, ref: collectionRef },
+      { coordinates: destinationPudoCoordinates, ref: destinationRef },
+    );
+    if (addressDestination) {
+      const geo = destination?.geo as Row | undefined;
+      destinationAddressCoordinates = coordinate(geo, "Recipient delivery address");
+      const addressId = id(destination?.addressId);
+      if (!addressId || !customerId || geo?.provider !== "openrouteservice_geocoder") {
+        return NextResponse.json({ error: "The recipient delivery address must retain its confirmed address-book geocode reference." }, { status: 409 });
+      }
+      destinationAddressRef = "users/" + customerId + "/shipmentAddressBook/" + addressId;
+      await addLeg({ coordinates: destinationPudoCoordinates, ref: destinationRef }, { coordinates: destinationAddressCoordinates, ref: destinationAddressRef });
+      await addLeg({ coordinates: destinationAddressCoordinates, ref: destinationAddressRef }, { coordinates: destinationPudoCoordinates, ref: destinationRef });
     }
 
     const totalDistanceMeters = legs.reduce((sum, leg) => sum + Number(leg.distanceMeters), 0);
     if (!Number.isSafeInteger(totalDistanceMeters) || totalDistanceMeters <= 0) {
       throw new TypeError("The provider did not return a valid aggregate road distance.");
     }
-    const originCoordinates = addressOrigin ? coordinate(origin?.geo, "Customer collection address") : collectionPudoCoordinates;
-    const originEndpointRef = addressOrigin
-      ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(origin?.addressId)
-      : "pudoLocations/" + collectionPudoId;
+    const originCoordinates = originAddressCoordinates ?? collectionPudoCoordinates;
+    const destinationCoordinates = destinationAddressCoordinates ?? destinationPudoCoordinates;
+    const originEndpointRef = addressOrigin ? originAddressRef : collectionRef;
+    const destinationEndpointRef = addressDestination ? destinationAddressRef : destinationRef;
     const roadRoute = Object.freeze({
       method: "road_network",
       provider: legs[0].provider,
       distanceMeters: totalDistanceMeters,
       originEndpointRef,
-      destinationEndpointRef: "pudoLocations/" + destinationId,
+      destinationEndpointRef,
       originCoordinates,
-      destinationCoordinates: destinationPudoCoordinates,
+      destinationCoordinates,
       retrievedAt: new Date().toISOString(),
       legs: Object.freeze(legs),
     });
