@@ -148,6 +148,15 @@ export async function POST(request: Request) {
       if (!rule.service.includes(serviceType)) fail("This movement is not part of the selected shipment service.", 409);
 
       if (actionType === "movement_worker_assigned") {
+        const requiredCustody: Record<string, string> = {
+          origin_collection: "none",
+          origin_dispatch: "origin_pudo",
+          destination_collection: "intercity_transport_provider",
+          destination_delivery: "destination_pudo",
+        };
+        if (currentCustody !== requiredCustody[handoverType]) {
+          fail("A local transport worker can only be assigned when the parcel reaches that operational stage.", 409);
+        }
         const event = {
           eventId, shipmentId: String(body.shipmentId), parcelId: String(body.parcelId),
           eventType: "movement_worker_assigned", handoverType, actor: { type: "pudo_partner", id: auth.uid },
@@ -210,9 +219,11 @@ export async function POST(request: Request) {
         currentCustodianPhone: nextCustody === "recipient" ? String(body.recipientPhone).trim() : null,
         custodyUpdatedAt: now,
       };
+      const changesCustody = nextCustody !== currentCustody;
       const event = {
         eventId, shipmentId: String(body.shipmentId), parcelId: String(body.parcelId),
-        eventType: "custody_handover_recorded", handoverType, actor: { type: "pudo_partner", id: auth.uid },
+        eventType: handoverType === "origin_collection_arrived" ? "pudo_arrival_recorded" : "custody_handover_recorded",
+        handoverType, actor: { type: "pudo_partner", id: auth.uid },
         performedByWorkerId: String(body.workerId), performedByWorkerName: worker.data()?.name ?? null,
         locationId: String(body.locationId), fromCustody: currentCustody, toCustody: nextCustody,
         transportMode: body.transportMode ?? null,
@@ -223,9 +234,11 @@ export async function POST(request: Request) {
         receivedByWorkerId: receivingWorkerId || null,
         receivedByWorkerName: otherWorker?.data()?.name ?? (receiverType === "pudo" ? worker.data()?.name : null),
         receiverAcknowledged: true, photoEvidenceIds: photos, occurredAt: now, visibility: ["pudo", "admin"],
-        summary: "Physical parcel handover recorded; custody transferred to the acknowledged receiving party.",
+        summary: changesCustody
+          ? "Physical parcel handover recorded; custody transferred to the acknowledged receiving party."
+          : "Collected parcel arrived at the origin PUDO for inspection; the assigned collection worker remains responsible until intake acceptance.",
       };
-      tx.update(parcelRef, nextPatch);
+      if (changesCustody) tx.update(parcelRef, nextPatch);
       tx.create(eventRef, event);
       photoSnapshots.forEach((snapshot, index) => {
         if (!snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
@@ -237,7 +250,7 @@ export async function POST(request: Request) {
         }
         tx.update(photoRefs[index], { attachedToEventId: eventId, attachedAt: now });
       });
-      return { alreadyRecorded: false, eventId, custodyChanged: nextCustody !== currentCustody, currentCustody: nextCustody };
+      return { alreadyRecorded: false, eventId, custodyChanged: changesCustody, currentCustody: nextCustody };
     });
     return response({ success: true, ...result });
   } catch (error) {
