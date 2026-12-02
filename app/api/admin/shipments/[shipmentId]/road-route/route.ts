@@ -8,6 +8,7 @@ import { computeOpenRouteServiceRoadRoute } from "@/lib/server/openrouteservice-
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 
 import { calculateAddressTransportCharge } from "@/lib/shipment/address-transport-pricing.mjs";
+import { resolveSelectedPudoServiceFees } from "@/lib/shipment/selected-pudo-service-fees.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -282,9 +283,12 @@ export async function POST(request: Request, context: Context) {
       ...transportLeg,
       retrievedAt: roadRoute.retrievedAt,
     });
-    const serviceOptions = (shipment.serviceOptions && typeof shipment.serviceOptions === "object" ? shipment.serviceOptions : {}) as Row;
-    const originProviderHandover = serviceOptions.originProviderHandover === "pudo_dispatch" ? "pudo_dispatch" : "provider_pickup";
-    const destinationProviderHandover = serviceOptions.destinationProviderHandover === "pudo_collection" ? "pudo_collection" : "provider_delivery";
+    const selectedPudoFees = resolveSelectedPudoServiceFees({
+      serviceType: String(shipment.serviceType ?? ""),
+      serviceOptions: (shipment.serviceOptions && typeof shipment.serviceOptions === "object" ? shipment.serviceOptions : {}) as Row,
+      originFees: originServiceFee,
+      destinationFees: destinationServiceFee,
+    });
     const charge = calculateAddressTransportCharge({
       roadRoute,
       transportRoadRoute,
@@ -298,10 +302,10 @@ export async function POST(request: Request, context: Context) {
       },
       originCollectionFee: originServiceFee.amountNgn,
       destinationReceivingFee: destinationServiceFee.amountNgn,
-      originAddressCollectionFee: addressOrigin ? originServiceFee.originAddressCollectionFeeNgn : 0,
-      originDispatchFee: originProviderHandover === "pudo_dispatch" ? originServiceFee.originDispatchFeeNgn : 0,
-      destinationProviderCollectionFee: destinationProviderHandover === "pudo_collection" ? destinationServiceFee.destinationProviderCollectionFeeNgn : 0,
-      destinationAddressDeliveryFee: addressDestination ? destinationServiceFee.destinationAddressDeliveryFeeNgn : 0,
+      originAddressCollectionFee: selectedPudoFees.originAddressCollectionFee,
+      originDispatchFee: selectedPudoFees.originDispatchFee,
+      destinationProviderCollectionFee: selectedPudoFees.destinationProviderCollectionFee,
+      destinationAddressDeliveryFee: selectedPudoFees.destinationAddressDeliveryFee,
       upliftRate: 0.10,
     });
 
@@ -331,7 +335,7 @@ export async function POST(request: Request, context: Context) {
         destinationProviderCollectionFee: charge.destinationProviderCollectionFee,
         destinationAddressDeliveryFee: charge.destinationAddressDeliveryFee,
         optionalPudoServiceFeesTotal: charge.optionalPudoServiceFeesTotal,
-        serviceOptions: { originProviderHandover, destinationProviderHandover },
+        serviceOptions: selectedPudoFees.serviceOptions,
         pudoServiceFeeSnapshot: { origin: originServiceFee, destination: destinationServiceFee },
         subtotal: charge.subtotal,
         upliftRate: charge.upliftRate,
