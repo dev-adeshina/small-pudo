@@ -1,0 +1,76 @@
+name: Shipment workflow validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - feat/phase7-address-routing-and-parcel-pricing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shipment-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  focused-tests-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FIREBASE_PROJECT_ID: verilyft-minimal
+      FIREBASE_CLIENT_EMAIL: ci-build@verilyft-minimal.iam.gserviceaccount.com
+      NEXT_PUBLIC_FIREBASE_API_KEY: ci-build-placeholder
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: verilyft-minimal.firebaseapp.com
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: verilyft-minimal
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+      NEXT_PUBLIC_FIREBASE_APP_ID: "1:000000000000:web:ci-build"
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      PAYSTACK_SECRET_KEY: sk_test_ci_build_placeholder
+      CLOUDINARY_CLOUD_NAME: ci-build-placeholder
+      CLOUDINARY_API_KEY: ci-build-placeholder
+      CLOUDINARY_API_SECRET: ci-build-placeholder
+      OPENROUTESERVICE_API_KEY: ci-build-placeholder
+      GOOGLE_MAPS_API_KEY: ci-build-placeholder
+    steps:
+      - name: Check out PR branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create an ephemeral build-only Firebase signing key
+        shell: bash
+        run: |
+          openssl genrsa -out "$RUNNER_TEMP/firebase-ci-key.pem" 2048
+          {
+            echo "FIREBASE_PRIVATE_KEY<<FIREBASE_PRIVATE_KEY_EOF"
+            cat "$RUNNER_TEMP/firebase-ci-key.pem"
+            echo "FIREBASE_PRIVATE_KEY_EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: Run shipment, pricing, quote and custody tests
+        run: >
+          node --test
+          tests/address-transport-pricing.test.mjs
+          tests/saved-route-pricing.test.mjs
+          tests/parcel-movement.test.mjs
+          tests/parcel-timeline.test.mjs
+          tests/pudo-parcel-identification.test.mjs
+          tests/shipment-contracts.test.mjs
+          tests/shipment-quote-authority-snapshot.test.mjs
+          tests/shipment-quote-commands.test.mjs
+          tests/shipment-quotation-readiness.test.mjs
+          tests/quotation-readiness-address-mapping.test.mjs
+          tests/shipment-payment-commands.test.mjs
+          tests/paystack-webhook.test.mjs
+
+      - name: Run production build
+        run: npm run build
