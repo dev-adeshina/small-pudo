@@ -194,7 +194,9 @@ export default function ParcelOperationsPage() {
         setActivityType("intake_hold_resolved");
       } else if (activityType === "intake_hold_resolved") {
         setActivityType("intake_accepted");
-      } else if (activityType === "intake_accepted" || activityType === "intake_refused") {
+      } else if (activityType === "intake_accepted") {
+        setActivityType("driver_assigned");
+      } else if (activityType === "intake_refused") {
         setActivityType("worker_assigned");
       }
       await loadTimeline(lookup.shipmentId, parcelId);
@@ -210,8 +212,10 @@ export default function ParcelOperationsPage() {
       ? ["worker_assigned", "destination_received"]
       : lastIntakeDecision?.eventType === "intake_held"
         ? ["intake_hold_resolved"]
-        : lastIntakeDecision?.eventType === "intake_refused" || lastIntakeDecision?.eventType === "intake_accepted"
-          ? ["worker_assigned"]
+        : lastIntakeDecision?.eventType === "intake_refused"
+          ? []
+          : lastIntakeDecision?.eventType === "intake_accepted"
+            ? ["driver_assigned", "custody_transferred_to_driver"]
           : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
 
   return (
@@ -280,7 +284,7 @@ export default function ParcelOperationsPage() {
             <input className="mt-2 block w-full rounded-lg border p-3" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setFiles(Array.from(e.target.files ?? []))} />
             <span className="mt-1 block text-xs text-slate-500">JPG, PNG or WebP; maximum 5MB per photograph. Add up to 8 views of this parcel for this activity.</span>
           </label>}
-          <div className="mt-5"><Button onClick={submitActivity} disabled={busy || !workerId}>{busy ? "Saving activity…" : "Save timeline activity"}</Button></div>
+          <div className="mt-5"><Button onClick={submitActivity} disabled={busy || !workerId || options.length === 0}>{busy ? "Saving activity…" : "Save timeline activity"}</Button></div>
         </SurfaceCard>}
 
         {lookup && <SurfaceCard>
