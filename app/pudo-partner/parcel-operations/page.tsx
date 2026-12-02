@@ -226,12 +226,12 @@ export default function ParcelOperationsPage() {
   const options: ActivityType[] = lookup?.prepaymentInspectionOnly
     ? ["worker_assigned", "inspection_recorded"]
     : lookup?.endpoint === "destination"
-      ? ["worker_assigned", "destination_received"]
+      ? []
       : intakeNeedsResolution
         ? ["intake_resolution_recorded"]
         : intakeAccepted
-          ? ["driver_assigned", "custody_transferred_to_driver"]
-          : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
+          ? []
+          : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held"];
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER" navigation={nav} breadcrumbs={[{ label: "PUDO workspace", href: "/pudo-partner" }, { label: "Parcel timeline" }]}>
