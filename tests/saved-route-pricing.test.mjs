@@ -76,3 +76,26 @@ test("recalculates the complete customer total from saved route, parcel rates an
   assert.equal(charge.optionalPudoServiceFeesTotal, 700);
   assert.equal(charge.upliftPercent, 10);
 });
+
+test("includes only customer-selected provider dispatch and station collection fees in saved quotation pricing", () => {
+  const serviceOptions = { originProviderHandover: "pudo_dispatch", destinationProviderHandover: "pudo_collection" };
+  const selectedCharge = calculateAddressTransportCharge({
+    roadRoute: route, configuration, parcels, pricingBasis: "final",
+    originCollectionFee: 950, destinationReceivingFee: 1250,
+    originDispatchFee: 200, destinationProviderCollectionFee: 250,
+  });
+  const pricing = {
+    ...selectedCharge, pricingBasis: "final", packageRatesPerKgPerKm: configuration.packageRatesPerKgPerKm,
+    transportRoute: route, pudoServiceFeeSnapshot: { origin: {}, destination: {} }, serviceOptions,
+  };
+  const recalculated = calculateSavedAddressRouteCharge({
+    route, pricing, configuration, parcels, originFee: 950, destinationFee: 1250, serviceOptions,
+  });
+  assert.equal(recalculated.originDispatchFee, 200);
+  assert.equal(recalculated.destinationProviderCollectionFee, 250);
+  assert.equal(recalculated.optionalPudoServiceFeesTotal, 450);
+  assert.throws(() => calculateSavedAddressRouteCharge({
+    route, pricing, configuration, parcels, originFee: 950, destinationFee: 1250,
+    serviceOptions: { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
+  }), /does not match the shipment's selected provider handover arrangements/);
+});
