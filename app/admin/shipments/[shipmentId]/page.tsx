@@ -629,7 +629,7 @@ export default function AdminShipmentDetailPage() {
                 {shipment.parcels?.length ? shipment.parcels.map((parcel, index) => {
                   const dimensions = parcel.dimensions && typeof parcel.dimensions === "object" ? parcel.dimensions as RecordValue : {};
                   const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
-                  const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase !== "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
                   const inspectionMeasurements = inspection?.measurements && typeof inspection.measurements === "object" ? inspection.measurements as RecordValue : {};
                   const inspectionPhotos = Array.isArray(inspection?.photoEvidenceIds) ? inspection.photoEvidenceIds as string[] : [];
                   const isLocked = review.status === "closed" && Boolean(review.lockedAt);
