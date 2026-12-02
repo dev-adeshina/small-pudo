@@ -18,15 +18,20 @@ test("inspection requires photos, actual dimensions, weight and condition", () =
     condition: "good",
     packagingCondition: "intact",
     inspectionResult: "passed",
+    contentsMatch: true,
+    visibleDamage: false,
+    discrepancy: "",
   });
   assert.equal(result.valid, true);
   assert.equal(validateParcelActivity({ ...base, activityType: "inspection_recorded", photoEvidenceIds: [] }).valid, false);
+  assert.equal(validateParcelActivity({ ...base, activityType: "inspection_recorded", measurements: { weight: 1, weightUnit: "kg", length: 1, width: 1, height: 1, dimensionUnit: "cm" }, condition: "damaged", packagingCondition: "intact", inspectionResult: "passed", contentsMatch: true, visibleDamage: true, discrepancy: "Parcel damaged" }).valid, false);
 });
 
 test("physical intake decisions require photographs and refusal/hold reasons", () => {
   assert.equal(validateParcelActivity({ ...base, activityType: "intake_accepted" }).valid, true);
   assert.equal(validateParcelActivity({ ...base, activityType: "intake_refused" }).valid, false);
   assert.equal(validateParcelActivity({ ...base, activityType: "intake_held", reason: "Packaging discrepancy" }).valid, true);
+  assert.equal(validateParcelActivity({ ...base, activityType: "intake_hold_resolved", reason: "Admin confirmed corrected packaging" }).valid, true);
 });
 
 test("dispatch assignment does not require photos or transfer custody", () => {
