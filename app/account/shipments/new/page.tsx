@@ -153,8 +153,8 @@ export default function NewShipmentPage() {
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error ?? "Unable to find collection PUDOs for this address.");
         if (!active) return;
-        const otherPudoId = kinds.destination === "pudo" ? destinationPudoId : destinationOperationalPudoId;
-        const locations = (Array.isArray(data.locations) ? data.locations as CollectionPudo[] : []).filter(item => item.locationId !== otherPudoId);
+        const otherPudoId = kinds.destination === "pudo" ? destinationPudoId : "";
+        const locations = (Array.isArray(data.locations) ? data.locations as CollectionPudo[] : []).filter(item => !otherPudoId || item.locationId !== otherPudoId);
         setCollectionPudos(locations);
         setOriginOperationalPudoId(locations[0]?.locationId ?? "");
         if (locations.length === 0) setError("No eligible collection PUDO with a valid road route is currently available for this address.");
@@ -165,7 +165,7 @@ export default function NewShipmentPage() {
       }
     })();
     return () => { active = false; };
-  }, [user, serviceType, senderAddressId, addresses, kinds.destination, destinationPudoId, destinationOperationalPudoId]);
+  }, [user, serviceType, senderAddressId, addresses, kinds.destination, destinationPudoId]);
 
   useEffect(() => {
     if (!user || !["pudo_to_door", "door_to_door"].includes(serviceType) || !recipientAddressId) return;
@@ -186,8 +186,8 @@ export default function NewShipmentPage() {
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error ?? "Unable to find destination PUDOs for this address.");
         if (!active) return;
-        const otherPudoId = kinds.origin === "pudo" ? originPudoId : originOperationalPudoId;
-        const locations = (Array.isArray(data.locations) ? data.locations as CollectionPudo[] : []).filter(item => item.locationId !== otherPudoId);
+        const otherPudoId = kinds.origin === "pudo" ? originPudoId : "";
+        const locations = (Array.isArray(data.locations) ? data.locations as CollectionPudo[] : []).filter(item => !otherPudoId || item.locationId !== otherPudoId);
         setDestinationOperationalPudos(locations);
         setDestinationOperationalPudoId(locations[0]?.locationId ?? "");
         if (locations.length === 0) setError("No eligible destination PUDO with a valid road route is currently available for this address.");
@@ -198,7 +198,7 @@ export default function NewShipmentPage() {
       }
     })();
     return () => { active = false; };
-  }, [user, serviceType, recipientAddressId, addresses, kinds.origin, originPudoId, originOperationalPudoId]);
+  }, [user, serviceType, recipientAddressId, addresses, kinds.origin, originPudoId]);
 
   function prefillSender(id: string) {
     setSenderAddressId(id);
@@ -240,6 +240,9 @@ export default function NewShipmentPage() {
             addressDescription: recipientAddress.addressDescription,
           } : null;
       if (!origin || !destination) throw new Error("Choose a saved address or a PUDO location for both shipment endpoints.");
+      const resolvedOriginPudo = origin.type === "pudo" ? origin.pudoLocationId : origin.operationalPudoLocationId;
+      const resolvedDestinationPudo = destination.type === "pudo" ? destination.pudoLocationId : destination.operationalPudoLocationId;
+      if (resolvedOriginPudo && resolvedDestinationPudo && resolvedOriginPudo === resolvedDestinationPudo) throw new Error("Choose different operational PUDO locations for the origin and destination.");
       if (!serviceCode) throw new Error("Choose Standard, Express or Scheduled as your requested service level.");
       if (!itemType || !weightBand) throw new Error("Choose the item type and approximate weight range.");
       const token = await user.getIdToken();
@@ -412,6 +415,7 @@ export default function NewShipmentPage() {
                 </>}
               </div>
             </div>
+            {(kinds.origin === "address" && kinds.destination === "address" && originOperationalPudoId && destinationOperationalPudoId && originOperationalPudoId === destinationOperationalPudoId) && <p className="shipment-inline-note">The sender and recipient addresses currently resolve to the same PUDO. Choose a different destination PUDO before continuing.</p>}
             {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
             {!loadingReferences && addresses.length === 0 && (kinds.origin === "address" || kinds.destination === "address") && <p className="shipment-inline-note">You need a saved address for an address-based endpoint. <Link href="/account/addresses">Add an address</Link>.</p>}
             {!loadingReferences && (kinds.origin === "address" || kinds.destination === "address") && addresses.some(address => !address.geo) && <p className="shipment-inline-note">Some saved addresses need an exact confirmed map location. Edit them in your <Link href="/account/addresses">address book</Link> before using them for collection or delivery.</p>}
