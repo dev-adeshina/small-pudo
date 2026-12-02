@@ -190,6 +190,12 @@ export default function ParcelOperationsPage() {
       setFiles([]); setReason(""); setAcknowledged(false);
       if (activityType === "worker_assigned") {
         setActivityType(lookup.endpoint === "destination" ? "destination_received" : "inspection_recorded");
+      } else if (activityType === "intake_held") {
+        setActivityType("intake_hold_resolved");
+      } else if (activityType === "intake_hold_resolved") {
+        setActivityType("intake_accepted");
+      } else if (activityType === "intake_accepted" || activityType === "intake_refused") {
+        setActivityType("worker_assigned");
       }
       await loadTimeline(lookup.shipmentId, parcelId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to record parcel activity."); }
