@@ -346,7 +346,7 @@ export async function POST(request: Request, context: Context) {
       charge,
       currency: "NGN",
       quotationIssued: false,
-      note: "The route records any selected address-to-PUDO or PUDO-to-address local legs for evidence. The central transport tariff applies only to the intercity PUDO-to-PUDO road leg. Base origin and destination PUDO fees, plus applicable address collection or delivery fees, are included before the 10% customer pricing uplift. Provider pickup versus PUDO dispatch and direct provider delivery versus PUDO station collection remain separately recorded operational choices.",
+      note: "The route records selected address-to-PUDO or PUDO-to-address local legs for evidence. The central transport tariff applies only to the intercity PUDO-to-PUDO road leg. Base origin and destination PUDO fees, plus selected address collection or delivery fees, are included before the 10% customer pricing uplift. Provider pickup versus PUDO dispatch and direct provider delivery versus PUDO station collection remain separately recorded operational choices; their optional partner fees are not added to the initial payable quote until their settlement timing is agreed.",
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error
