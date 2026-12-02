@@ -67,7 +67,7 @@ The existing partner-managed PUDO fee arrangement is retained; no new Admin base
 - Optional final delivery fee: applies only when destination PUDO local transport delivers to the recipient's address.
 - Intercity transport charge remains separate from PUDO service fees.
 
-PUDO service fees are partner-managed under the already-agreed arrangement. The Admin transport-pricing profile remains the authority for intercity transport rates, not a new source of PUDO base-fee settings. Optional local-service charges are included only when that service is selected and performed.
+PUDO service fees are partner-managed under the already-agreed arrangement. The Admin transport-pricing profile remains the authority for intercity transport rates, not a new source of PUDO base-fee settings. Address collection and address delivery are selected by the shipment service type and their partner-configured fees are included in the initial route pricing. Provider-station dispatch and collection depend on the PUDO partner's later physical handover choice; those fees are configured and captured by the movement events, but their customer settlement timing must be agreed before adding them to the initial payable quote. They must never be charged when the provider performs the pickup or delivery directly.
 
 ## Implementation boundary
 
