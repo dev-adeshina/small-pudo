@@ -329,7 +329,7 @@ export async function POST(request: Request) {
         custodyStatus = custodyTransition(activityType, custodyStatus);
         event.summary = "Parcel physically accepted into origin PUDO custody.";
         event.intakeOutcome = "accepted";
-        tx.update(parcelRef, { intakeStatus: "accepted", custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
+        tx.update(parcelRef, { intakeStatus: "accepted", custodyState: custodyStatus, custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
       } else if (activityType === "intake_refused" || activityType === "intake_held") {
         event.reason = String(body.reason).trim();
         event.intakeOutcome = activityType === "intake_refused" ? "refused" : "held";
