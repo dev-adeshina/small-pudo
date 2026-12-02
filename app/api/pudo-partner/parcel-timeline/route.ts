@@ -127,6 +127,7 @@ export async function GET(request: Request) {
       currentCustodianLocationId: parcel.data()?.currentCustodianLocationId ?? null,
       currentCustodianProviderName: parcel.data()?.currentCustodianProviderName ?? null,
       movementAssignments: parcel.data()?.movementAssignments ?? {},
+      destinationInspection: parcel.data()?.destinationInspection ?? null,
     } });
   } catch (error) {
     console.error("Parcel timeline read failed:", error);
