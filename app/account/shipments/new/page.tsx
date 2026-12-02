@@ -242,8 +242,10 @@ export default function NewShipmentPage() {
             addressDescription: recipientAddress.addressDescription,
           } : null;
       if (!origin || !destination) throw new Error("Choose a saved address or a PUDO location for both shipment endpoints.");
-      const resolvedOriginPudo = origin.type === "pudo" ? origin.pudoLocationId : origin.operationalPudoLocationId;
-      const resolvedDestinationPudo = destination.type === "pudo" ? destination.pudoLocationId : destination.operationalPudoLocationId;
+      const originRecord = origin as { type: string; pudoLocationId?: string; operationalPudoLocationId?: string };
+      const destinationRecord = destination as { type: string; pudoLocationId?: string; operationalPudoLocationId?: string };
+      const resolvedOriginPudo = originRecord.type === "pudo" ? originRecord.pudoLocationId : originRecord.operationalPudoLocationId;
+      const resolvedDestinationPudo = destinationRecord.type === "pudo" ? destinationRecord.pudoLocationId : destinationRecord.operationalPudoLocationId;
       if (resolvedOriginPudo && resolvedDestinationPudo && resolvedOriginPudo === resolvedDestinationPudo) throw new Error("Choose different operational PUDO locations for the origin and destination.");
       if (!serviceCode) throw new Error("Choose Standard, Express or Scheduled as your requested service level.");
       if (!itemType || !weightBand) throw new Error("Choose the item type and approximate weight range.");
