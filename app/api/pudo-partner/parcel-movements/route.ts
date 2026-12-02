@@ -143,7 +143,7 @@ export async function POST(request: Request) {
         fail("The selected local transport worker must be active and registered at this PUDO location.", 409);
       }
       if (existing.exists) {
-        if (existing.data()?.parcelId !== String(body.parcelId) || existing.data()?.eventType !== String(actionType)) {
+        if (existing.data()?.parcelId !== String(body.parcelId) || existing.data()?.eventType !== String(actionType) || existing.data()?.handoverType !== handoverType) {
           fail("This idempotency key was already used for another parcel movement.", 409);
         }
         return { alreadyRecorded: true, eventId };
@@ -172,8 +172,8 @@ export async function POST(request: Request) {
         fail("Every photograph must be uploaded for this parcel by your partner at this PUDO.", 409);
       }
       if (actionType === "destination_inspection_recorded") {
-        if (handoverType !== "destination_inspection_recorded" || !isDestinationStage(handoverType) || currentCustody !== "destination_pudo") {
-          fail("Destination inspection can only be recorded after the parcel physically reaches the destination PUDO.", 409);
+        if (handoverType !== "destination_inspection_recorded" || !isDestinationStage(handoverType) || currentCustody !== "destination_pudo" || parcelData.destinationInspection) {
+          fail("Destination inspection can only be recorded once, after the parcel physically reaches the destination PUDO.", 409);
         }
         const event = {
           eventId, shipmentId: String(body.shipmentId), parcelId: String(body.parcelId),
@@ -224,22 +224,22 @@ export async function POST(request: Request) {
       const currentWorkerCustody = String(parcelData.currentCustodianWorkerId ?? "");
       const requiresAssignedSender = ["origin_collection_arrived", "provider_received_from_origin_dispatch", "destination_collection_received", "recipient_delivery"].includes(handoverType);
       const requiresAssignedReceiver = ["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"].includes(handoverType);
-      if (requiresAssignedSender && assignments[handoverType === "origin_collection_arrived" ? "origin_collection" :
+      if (requiresAssignedSender && row(assignments[handoverType === "origin_collection_arrived" ? "origin_collection" :
           handoverType === "provider_received_from_origin_dispatch" ? "origin_dispatch" :
-          handoverType === "destination_collection_received" ? "destination_collection" : "destination_delivery"]?.workerId !== String(body.workerId)) {
+          handoverType === "destination_collection_received" ? "destination_collection" : "destination_delivery"]).workerId !== String(body.workerId)) {
         fail("The worker performing this movement must be the worker assigned to that stage.", 409);
       }
       if (requiresAssignedSender && currentWorkerCustody && currentWorkerCustody !== String(body.workerId)) {
         fail("The selected worker is not the parcel's current physical custodian.", 409);
       }
-      if (requiresAssignedReceiver && assignments[handoverType]?.workerId !== receivingWorkerId) {
+      if (requiresAssignedReceiver && row(assignments[handoverType]).workerId !== receivingWorkerId) {
         fail("Assign the receiving local transport worker before recording this physical handover.", 409);
       }
       if (requiresAssignedReceiver && (!receivingWorkerId || receivingWorkerId !== assignedWorkerId && assignedWorkerId)) {
         fail("The receiving worker does not match the active stage assignment.", 409);
       }
       if (handoverType === "origin_collection" && currentCustody !== "none") fail("Origin collection can only begin before the parcel enters physical handling.", 409);
-      if (handoverType === "origin_collection_arrived" && currentCustody !== "origin_local_transport") fail("The assigned collection worker must hold the parcel on arrival at the origin PUDO.", 409);
+      if (handoverType === "origin_collection_arrived" && (currentCustody !== "origin_local_transport" || parcelData.originPudoArrivalAt)) fail("The assigned collection worker must hold the parcel on its first arrival at the origin PUDO.", 409);
       if (handoverType === "origin_dispatch" && currentCustody !== "origin_pudo") fail("The origin PUDO must accept the parcel before dispatch.", 409);
       if (handoverType === "provider_pickup" && currentCustody !== "origin_pudo") fail("The origin PUDO must accept the parcel before provider pickup.", 409);
       if (handoverType === "provider_received_from_origin_dispatch" && currentCustody !== "origin_dispatch_transport") fail("The assigned PUDO dispatch worker must hold the parcel before provider receipt.", 409);
@@ -275,7 +275,7 @@ export async function POST(request: Request) {
         handoverType, actor: { type: "pudo_partner", id: auth.uid },
         performedByWorkerId: String(body.workerId), performedByWorkerName: worker.data()?.name ?? null,
         locationId: String(body.locationId), fromCustody: currentCustody, toCustody: nextCustody,
-        transportMode: body.transportMode ?? (assignments[handoverType === "origin_collection_arrived" ? "origin_collection" : handoverType === "provider_received_from_origin_dispatch" ? "origin_dispatch" : handoverType === "destination_collection_received" ? "destination_collection" : handoverType === "recipient_delivery" ? "destination_delivery" : handoverType]?.transportMode) ?? null,
+        transportMode: body.transportMode ?? (row(assignments[handoverType === "origin_collection_arrived" ? "origin_collection" : handoverType === "provider_received_from_origin_dispatch" ? "origin_dispatch" : handoverType === "destination_collection_received" ? "destination_collection" : handoverType === "recipient_delivery" ? "destination_delivery" : handoverType]).transportMode) ?? null,
         providerName: body.providerName ?? null,
         providerRepresentativeName: body.providerRepresentativeName ?? null,
         providerRepresentativePhone: body.providerRepresentativePhone ?? null,
@@ -288,6 +288,7 @@ export async function POST(request: Request) {
           : "Collected parcel arrived at the origin PUDO for inspection; the assigned collection worker remains responsible until intake acceptance.",
       };
       if (changesCustody) tx.update(parcelRef, nextPatch);
+      else if (handoverType === "origin_collection_arrived") tx.update(parcelRef, { originPudoArrivalAt: now, originPudoArrivalByWorkerId: receivingWorkerId });
       tx.create(eventRef, event);
       photoSnapshots.forEach((snapshot, index) => {
         if (!snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
