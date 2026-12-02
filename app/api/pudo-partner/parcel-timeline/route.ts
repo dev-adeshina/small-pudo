@@ -236,7 +236,7 @@ export async function POST(request: Request) {
         throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
       }
       if (parcelData.intakeStatus === "refused" && activityType !== "worker_assigned") {
-        throw httpError("This parcel was refused. A new ordinary intake decision is not permitted.");
+        throw httpError("This parcel was refused. A new ordinary intake decision is not permitted.", 409);
       }
       if (parcelData.intakeStatus === "held" && activityType !== "intake_hold_resolved") {
         throw httpError("This parcel is on hold. Record the hold resolution before continuing intake.", 409);
