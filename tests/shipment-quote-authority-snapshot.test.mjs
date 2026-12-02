@@ -25,7 +25,7 @@ function validSnapshot(overrides = {}) {
       versionNumber: 4, routeProvider: "google_maps_routes_v2", routeSnapshotId: "route-1",
       routeSnapshotReference: "shipments/s1/roadRouteSnapshots/route-1",
       publishedAt: "2026-11-29T10:06:00.000Z",
-      calculation: { distanceCharge: 1000, subtotal: 1000, tenPercent: 100, total: 1100 },
+      calculation: { distanceCharge: 1000, subtotal: 1000, tenPercent: 100, total: 1100, serviceOptions: { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" } },
     },
     money: {
       policyId: "verilyft-staging-ngn", policyVersion: 1, currency: "NGN",
@@ -49,6 +49,7 @@ test("staging quote authority freezes exact review, DEC-047, pricing, route and 
   assert.equal(snapshot.policy, "verilyft-staging-quote");
   assert.equal(snapshot.eligibility.decisionId, "decision-1");
   assert.equal(snapshot.pricing.versionId, "pricing-version-4");
+  assert.equal(snapshot.pricing.calculation.serviceOptions.originProviderHandover, "provider_pickup");
   assert.equal(snapshot.money.currency, "NGN");
   assert.equal(snapshot.money.totalMinor, 110000);
   assert.equal(snapshot.money.paymentProvider, "paystack");
