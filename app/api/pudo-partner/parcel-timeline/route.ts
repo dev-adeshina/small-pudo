@@ -220,7 +220,7 @@ export async function POST(request: Request) {
           throw httpError(prepaymentInspection.reason ?? "Only confirmed and paid shipments can enter post-payment parcel handling.", prepaymentInspection.status);
         }
       }
-      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "intake_hold_resolved", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
+      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "intake_resolution_recorded", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
         throw httpError("This activity must be recorded at the origin PUDO.", 403);
       }
       if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
@@ -235,10 +235,10 @@ export async function POST(request: Request) {
       if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
         throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
       }
-      if (parcelData.intakeStatus === "refused") {
-        throw httpError("This parcel was refused. A new ordinary intake decision is not permitted.", 409);
+      if (parcelData.intakeStatus === "refused" && activityType !== "intake_resolution_recorded") {
+        throw httpError("This parcel was refused. Record an explicit resolution before continuing intake.", 409);
       }
-      if (parcelData.intakeStatus === "held" && activityType !== "intake_hold_resolved") {
+      if (["held", "refused"].includes(String(parcelData.intakeStatus)) && activityType !== "intake_resolution_recorded") {
         throw httpError("This parcel is on hold. Record the hold resolution before continuing intake.", 409);
       }
       if (activityType === "intake_accepted") {
@@ -247,8 +247,8 @@ export async function POST(request: Request) {
           throw httpError("A passed physical intake inspection with no unresolved discrepancy is required before accepting intake.", 409);
         }
       }
-      if (activityType === "intake_hold_resolved" && parcelData.intakeStatus !== "held") {
-        throw httpError("Only a held parcel can have its hold resolved.", 409);
+      if (activityType === "intake_resolution_recorded" && !["held", "refused"].includes(String(parcelData.intakeStatus))) {
+        throw httpError("Only a held or refused parcel can have its intake decision resolved.", 409);
       }
       if (["intake_refused", "intake_held"].includes(activityType) &&
           parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
@@ -334,11 +334,12 @@ export async function POST(request: Request) {
         event.intakeOutcome = activityType === "intake_refused" ? "refused" : "held";
         event.summary = activityType === "intake_refused" ? "Origin PUDO refused parcel intake." : "Origin PUDO placed parcel intake on hold.";
         tx.update(parcelRef, { intakeStatus: event.intakeOutcome, intakeDecisionAt: now, intakeDecisionByWorkerId: workerId });
-      } else if (activityType === "intake_hold_resolved") {
+      } else if (activityType === "intake_resolution_recorded") {
         event.reason = String(body.reason).trim();
-        event.intakeOutcome = "hold_resolved";
-        event.summary = "Origin PUDO hold was resolved by registered personnel.";
-        tx.update(parcelRef, { intakeStatus: "pending", intakeHoldResolvedAt: now, intakeHoldResolvedByWorkerId: workerId });
+        event.intakeOutcome = "resolved";
+        event.resolvedFromOutcome = parcelData.intakeStatus;
+        event.summary = "The previous origin PUDO intake decision was resolved by registered personnel.";
+        tx.update(parcelRef, { intakeStatus: "pending", intakeDecisionResolvedAt: now, intakeDecisionResolvedByWorkerId: workerId });
       } else if (activityType === "driver_assigned") {
         tx.update(parcelRef, { assignedDriverWorkerId: driverWorkerId, assignedDriverLocationId: locationId, driverAssignedAt: now });
         event.assignment = { driverWorkerId, driverName: driver?.data()?.name ?? null, driverRole: driver?.data()?.role ?? null };
