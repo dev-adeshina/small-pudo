@@ -11,6 +11,10 @@ export const dynamic = "force-dynamic";
 const MAX_SIZE = 5 * 1024 * 1024;
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+const endpointPudoId = (value: unknown) => {
+  const endpoint = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  return endpoint.type === "pudo" ? endpoint.pudoLocationId : endpoint.operationalPudoLocationId;
+};
 
 function imageType(buffer: Buffer): string | null {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
@@ -76,8 +80,8 @@ export async function POST(request: Request) {
     }
     if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== shipmentId) return response({ error: "The selected parcel was not found for this shipment." }, 404);
     const shipmentData = shipment.data() ?? {};
-    const originId = (shipmentData.origin as Record<string, unknown> | undefined)?.pudoLocationId;
-    const destinationId = (shipmentData.destination as Record<string, unknown> | undefined)?.pudoLocationId;
+    const originId = endpointPudoId(shipmentData.origin);
+    const destinationId = endpointPudoId(shipmentData.destination);
     if (originId !== locationId && destinationId !== locationId) return response({ error: "This PUDO is not a shipment endpoint." }, 403);
     const paidAndConfirmed = shipmentData.status === "Confirmed" &&
       shipmentData.paymentStatus === "successful" && Boolean(shipmentData.bookingConfirmedAt);
@@ -110,8 +114,8 @@ export async function POST(request: Request) {
         tx.get(workerRef), tx.get(shipmentRef), tx.get(parcelRef),
       ]);
       const currentShipmentData = currentShipment.data() ?? {};
-      const currentOriginId = (currentShipmentData.origin as Record<string, unknown> | undefined)?.pudoLocationId;
-      const currentDestinationId = (currentShipmentData.destination as Record<string, unknown> | undefined)?.pudoLocationId;
+      const currentOriginId = endpointPudoId(currentShipmentData.origin);
+      const currentDestinationId = endpointPudoId(currentShipmentData.destination);
       if (currentPartner.data()?.accountStatus !== "approved" || currentLocation.data()?.partnerUid !== auth.uid ||
           currentLocation.data()?.lifecycle !== "active" || currentApproval.data()?.status !== "approved" ||
           currentActivation.data()?.status !== "active" || currentWorker.data()?.partnerUid !== auth.uid ||
