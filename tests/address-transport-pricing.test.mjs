@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assertAddressTransportPricingConfiguration, calculateAddressTransportCharge } from "../lib/shipment/address-transport-pricing.mjs";
+import { resolveSelectedPudoServiceFees } from "../lib/shipment/selected-pudo-service-fees.mjs";
 
 const configuration = {
   routingProvider: "openrouteservice",
@@ -187,8 +188,6 @@ test("adds origin collection and destination receiving fees before applying the 
   assertClose(result.upliftAmount, 855.73);
   assertClose(result.total, 9413.03);
 });
-
-import { resolveSelectedPudoServiceFees } from "../lib/shipment/selected-pudo-service-fees.mjs";
 
 test("resolves partner fees for all four shipment service combinations and provider handover choices", () => {
   const originFees = { originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200 };
