@@ -283,9 +283,13 @@ export async function POST(request: Request, context: Context) {
       ...transportLeg,
       retrievedAt: roadRoute.retrievedAt,
     });
+    const rawServiceOptions = shipment.serviceOptions;
+    if (rawServiceOptions != null && (typeof rawServiceOptions !== "object" || Array.isArray(rawServiceOptions))) {
+      throw new TypeError("The shipment's provider handover selections are invalid. Update the shipment before calculating pricing.");
+    }
     const selectedPudoFees = resolveSelectedPudoServiceFees({
       serviceType: String(shipment.serviceType ?? ""),
-      serviceOptions: (shipment.serviceOptions && typeof shipment.serviceOptions === "object" ? shipment.serviceOptions : {}) as Row,
+      serviceOptions: (rawServiceOptions ?? {}) as Row,
       originFees: originServiceFee,
       destinationFees: destinationServiceFee,
     });
