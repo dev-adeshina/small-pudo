@@ -72,7 +72,9 @@ export async function GET(request: Request) {
       }
       return response({
         shipmentId: shipment.id, shipmentReference: data.shipmentReference ?? shipment.id,
-        serviceType: data.serviceType ?? null, endpoint, prepaymentInspectionOnly: !paidAndConfirmed,
+        serviceType: data.serviceType ?? null,
+        serviceOptions: data.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
+        endpoint, prepaymentInspectionOnly: !paidAndConfirmed,
         parcels: parcels.map(doc => ({ parcelId: doc.id, parcelReference: doc.data().parcelReference ?? doc.id,
           packageType: doc.data().packageType ?? "other", description: doc.data().description ?? "",
           declaredWeight: doc.data().declaredWeight ?? null, dimensions: doc.data().dimensions ?? null })),
