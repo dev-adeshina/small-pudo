@@ -250,6 +250,9 @@ export async function POST(request: Request) {
           !["none", "origin_local_transport"].includes(String(parcelData.custodyStatus))) {
         throw httpError("Initial intake inspection is closed after the parcel enters origin PUDO custody.", 409);
       }
+      if (activityType === "inspection_recorded" && parcelData.custodyStatus === "origin_local_transport" && !parcelData.originPudoArrivalAt) {
+        throw httpError("Record the assigned collection worker's arrival at the origin PUDO before inspection.", 409);
+      }
       if (parcelData.intakeStatus === "refused" && activityType !== "intake_resolution_recorded") {
         throw httpError("This parcel was refused. Record an explicit resolution before continuing intake.", 409);
       }
@@ -257,6 +260,9 @@ export async function POST(request: Request) {
         throw httpError("This parcel has an unresolved intake decision. Record its resolution before continuing intake.", 409);
       }
       if (activityType === "intake_accepted") {
+        if (parcelData.custodyStatus === "origin_local_transport" && !parcelData.originPudoArrivalAt) {
+          throw httpError("Record the collection worker's arrival at the origin PUDO before accepting intake.", 409);
+        }
         const inspection = row(parcelData.intakeInspection);
         if (inspection.result !== "passed" || inspection.contentsMatch !== true || inspection.visibleDamage === true || inspection.condition !== "good" || inspection.packagingCondition !== "intact") {
           throw httpError("A passed physical intake inspection with no unresolved discrepancy is required before accepting intake.", 409);
