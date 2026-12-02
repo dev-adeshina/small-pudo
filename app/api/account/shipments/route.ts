@@ -173,12 +173,25 @@ export async function POST(request: Request) {
 
   try {
     const input = body as Record<string, unknown>;
-    const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "parcels"];
+    const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "serviceOptions", "parcels"];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
     if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose a supported shipment endpoint arrangement.");
     if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
     const originInput = validateEndpoint(input.origin, "Origin");
     const destinationInput = validateEndpoint(input.destination, "Destination");
+    const serviceOptionsInput = input.serviceOptions === undefined ? {} : input.serviceOptions;
+    if (!serviceOptionsInput || typeof serviceOptionsInput !== "object" || Array.isArray(serviceOptionsInput) ||
+        Object.keys(serviceOptionsInput).some(key => !["originProviderHandover", "destinationProviderHandover"].includes(key))) {
+      throw new TypeError("Choose supported origin and destination provider handover arrangements.");
+    }
+    const serviceOptions = {
+      originProviderHandover: (serviceOptionsInput as Record<string, unknown>).originProviderHandover ?? "provider_pickup",
+      destinationProviderHandover: (serviceOptionsInput as Record<string, unknown>).destinationProviderHandover ?? "provider_delivery",
+    };
+    if (!["provider_pickup", "pudo_dispatch"].includes(String(serviceOptions.originProviderHandover)) ||
+        !["provider_delivery", "pudo_collection"].includes(String(serviceOptions.destinationProviderHandover))) {
+      throw new TypeError("Choose whether the provider collects or the origin PUDO dispatches, and whether the provider delivers or the destination PUDO collects.");
+    }
     const expected: Record<string, [string, string]> = {
       pudo_to_pudo: ["pudo", "pudo"],
       door_to_pudo: ["address", "pudo"],
@@ -314,6 +327,7 @@ export async function POST(request: Request) {
       shipment: {
         serviceType: input.serviceType,
         serviceCode: input.serviceCode,
+        serviceOptions,
         sender: validateContact(input.sender, "Sender"),
         recipient: validateContact(input.recipient, "Recipient"),
         origin,
