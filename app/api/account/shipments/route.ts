@@ -176,9 +176,6 @@ export async function POST(request: Request) {
     const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "parcels"];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
     if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose a supported shipment endpoint arrangement.");
-    if (input.serviceType !== "pudo_to_pudo" && input.serviceType !== "door_to_pudo") {
-      throw new TypeError("Only PUDO-to-PUDO and Address-to-PUDO collection are currently available. Recipient-address delivery is planned for a later phase.");
-    }
     if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
     const originInput = validateEndpoint(input.origin, "Origin");
     const destinationInput = validateEndpoint(input.destination, "Destination");
@@ -226,7 +223,10 @@ export async function POST(request: Request) {
           confirmedBy: typeof geo.confirmedBy === "string" ? geo.confirmedBy : null,
         },
       };
-      if (label !== "Origin" || input.serviceType !== "door_to_pudo") return hydrated;
+      const addressNeedsLocalPudo = label === "Origin"
+        ? ["door_to_pudo", "door_to_door"].includes(String(input.serviceType))
+        : ["pudo_to_door", "door_to_door"].includes(String(input.serviceType));
+      if (!addressNeedsLocalPudo) return hydrated;
 
       const configuration = await createTransportPricingStore(runtime.db).getCurrent();
       const provider = configuration?.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
@@ -237,8 +237,12 @@ export async function POST(request: Request) {
         requiredActions: ["parcel_handover", "custody_acceptance"],
         resultLimit: 20,
       });
+      const otherEndpoint = label === "Origin" ? destinationInput : originInput;
+      const otherSelectedPudoId = otherEndpoint.type === "pudo"
+        ? otherEndpoint.pudoLocationId
+        : otherEndpoint.operationalPudoLocationId;
       const distinctOptions = nearest.filter((location) =>
-        destinationInput.type !== "pudo" || location.locationId !== destinationInput.pudoLocationId
+        typeof otherSelectedPudoId !== "string" || location.locationId !== otherSelectedPudoId
       );
       if (distinctOptions.length === 0) {
         throw new TypeError("No distinct, currently eligible collection PUDO with a valid road route was found for this address.");
@@ -247,7 +251,7 @@ export async function POST(request: Request) {
         ? distinctOptions.find((location) => location.locationId === endpoint.operationalPudoLocationId)
         : distinctOptions[0];
       if (!selected) {
-        throw new TypeError("The selected collection PUDO is no longer among the eligible road-reachable locations. Search again.");
+        throw new TypeError("The selected operational PUDO is no longer among the eligible road-reachable locations. Search again.");
       }
       return {
         ...hydrated,
@@ -267,20 +271,25 @@ export async function POST(request: Request) {
       hydrateAddressEndpoint(originInput, "Origin"),
       hydrateAddressEndpoint(destinationInput, "Destination"),
     ]);
+    const originOperationalPudoId = origin.type === "pudo" ? origin.pudoLocationId : origin.operationalPudoLocationId;
+    const destinationOperationalPudoId = destination.type === "pudo" ? destination.pudoLocationId : destination.operationalPudoLocationId;
+    if (originOperationalPudoId && destinationOperationalPudoId && originOperationalPudoId === destinationOperationalPudoId) {
+      throw new TypeError("The origin and destination must be served by two different operational PUDO locations.");
+    }
     for (const endpoint of [origin, destination]) {
-      if (endpoint.type !== "pudo") continue;
-      const locationRef = runtime.db.collection("pudoLocations").doc(endpoint.pudoLocationId);
+      const endpointPudoId = endpoint.type === "pudo" ? endpoint.pudoLocationId : endpoint.operationalPudoLocationId;
+      if (typeof endpointPudoId !== "string" || !endpointPudoId) throw new TypeError("Each address endpoint must be mapped to an eligible operational PUDO.");
+      const locationRef = runtime.db.collection("pudoLocations").doc(endpointPudoId);
       const [location, activation, approval, capability] = await Promise.all([
         locationRef.get(),
-        runtime.db.collection("pudoLocationActivations").doc(endpoint.pudoLocationId).get(),
-        runtime.db.collection("pudoLocationApprovals").doc(endpoint.pudoLocationId).get(),
-        runtime.db.collection("pudoLocationCapabilities").doc(endpoint.pudoLocationId).get(),
+        runtime.db.collection("pudoLocationActivations").doc(endpointPudoId).get(),
+        runtime.db.collection("pudoLocationApprovals").doc(endpointPudoId).get(),
+        runtime.db.collection("pudoLocationCapabilities").doc(endpointPudoId).get(),
       ]);
       const partnerUid = typeof location.data()?.partnerUid === "string" ? location.data()!.partnerUid : "";
       const partner = partnerUid
         ? await runtime.db.collection("pudoPartnerAccounts").doc(partnerUid).get()
         : null;
-      const requiredCapability = endpoint === origin ? "parcel_handover" : "custody_acceptance";
       const enabledCapabilities = capability.data()?.capabilities;
       if (!hasPudoBookingAuthority({
         lifecycle: location.data()?.lifecycle,
@@ -288,7 +297,7 @@ export async function POST(request: Request) {
         approvalStatus: approval.data()?.status,
         partnerAccountStatus: partner?.data()?.accountStatus,
         capabilities: enabledCapabilities,
-      }, [requiredCapability])) {
+      }, ["parcel_handover", "custody_acceptance"])) {
         return NextResponse.json({ error: "Each selected PUDO must have current Admin location approval, activation, an approved partner account, and the capability required for its shipment endpoint." }, { status: 409 });
       }
     }
