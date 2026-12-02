@@ -52,6 +52,7 @@ export default function ParcelOperationsPage() {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [parcelId, setParcelId] = useState("");
   const [activityType, setActivityType] = useState<ActivityType>("inspection_recorded");
+  const [activityIdempotencyKey, setActivityIdempotencyKey] = useState("");
   const [timeline, setTimeline] = useState<Event[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [weight, setWeight] = useState("");
@@ -113,7 +114,7 @@ export default function ParcelOperationsPage() {
   }, [headers, loadWorkers, user]);
 
   async function lookupParcel() {
-    setBusy(true); setError(""); setNotice(""); setLookup(null); setTimeline([]);
+    setBusy(true); setError(""); setNotice(""); setLookup(null); setTimeline([]); setActivityIdempotencyKey("");
     try {
       const response = await fetch(`/api/pudo-partner/parcel-timeline?reference=${encodeURIComponent(reference.trim())}&locationId=${encodeURIComponent(locationId)}`, { headers: await headers(), cache: "no-store" });
       const data = await response.json();
@@ -180,14 +181,16 @@ export default function ParcelOperationsPage() {
         if (!acknowledged) throw new Error("Confirm that the receiving person acknowledged the physical handover.");
         payload.receiverAcknowledged = true;
       }
+      const idempotencyKey = activityIdempotencyKey || crypto.randomUUID();
+      if (!activityIdempotencyKey) setActivityIdempotencyKey(idempotencyKey);
       const response = await fetch("/api/pudo-partner/parcel-timeline", {
-        method: "POST", headers: { ...(await headers()), "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        method: "POST", headers: { ...(await headers()), "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify(payload),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to record parcel activity.");
       setNotice(data.alreadyRecorded ? "This activity was already recorded." : "Parcel activity recorded successfully.");
-      setFiles([]); setReason(""); setAcknowledged(false);
+      setFiles([]); setReason(""); setAcknowledged(false); setActivityIdempotencyKey("");
       if (activityType === "worker_assigned") {
         setActivityType(lookup.endpoint === "destination" ? "destination_received" : "inspection_recorded");
       } else if (activityType === "intake_held") {
@@ -232,7 +235,7 @@ export default function ParcelOperationsPage() {
             </label>
             <div className="flex items-end"><Button onClick={lookupParcel} disabled={busy || !locationId || !reference.trim()}>Find parcel</Button></div>
           </div>
-          {lookup && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm"><p><strong>{lookup.shipmentReference}</strong> · {lookup.endpoint === "origin" ? "Origin PUDO" : "Destination PUDO"}</p>{lookup.prepaymentInspectionOnly && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">Pre-payment inspection only: assign the registered origin worker and record actual parcel measurements with photographs. Intake acceptance, custody, driver assignment and dispatch remain locked until payment is confirmed.</p>}<label className="mt-3 block font-medium">Parcel / item<select className="mt-1 w-full rounded-lg border p-3" value={parcelId} onChange={async event => { setParcelId(event.target.value); setActivityType("worker_assigned"); setFiles([]); setAcknowledged(false); await loadTimeline(lookup.shipmentId, event.target.value); }} >{lookup.parcels.map(item => <option key={item.parcelId} value={item.parcelId}>{item.parcelReference} — {item.description || item.packageType}</option>)}</select></label>{selectedParcel && <p className="mt-2 text-slate-600">Declared weight: {selectedParcel.declaredWeight ?? "Not supplied"} · Actual measurements are recorded during inspection.</p>}</div>}
+          {lookup && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm"><p><strong>{lookup.shipmentReference}</strong> · {lookup.endpoint === "origin" ? "Origin PUDO" : "Destination PUDO"}</p>{lookup.prepaymentInspectionOnly && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">Pre-payment inspection only: assign the registered origin worker and record actual parcel measurements with photographs. Intake acceptance, custody, driver assignment and dispatch remain locked until payment is confirmed.</p>}<label className="mt-3 block font-medium">Parcel / item<select className="mt-1 w-full rounded-lg border p-3" value={parcelId} onChange={async event => { setParcelId(event.target.value); setActivityType("worker_assigned"); setFiles([]); setAcknowledged(false); setActivityIdempotencyKey(""); await loadTimeline(lookup.shipmentId, event.target.value); }} >{lookup.parcels.map(item => <option key={item.parcelId} value={item.parcelId}>{item.parcelReference} — {item.description || item.packageType}</option>)}</select></label>{selectedParcel && <p className="mt-2 text-slate-600">Declared weight: {selectedParcel.declaredWeight ?? "Not supplied"} · Actual measurements are recorded during inspection.</p>}</div>}
         </SurfaceCard>
 
         {lookup && selectedParcel && <SurfaceCard>
@@ -240,14 +243,14 @@ export default function ParcelOperationsPage() {
           <p className="mt-1 text-sm text-slate-600">The authenticated partner records the activity. Select the registered worker who physically performed it.</p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <label className="text-sm font-medium">Activity
-              <select className="mt-1 w-full rounded-lg border p-3" value={activityType} onChange={event => { setActivityType(event.target.value as ActivityType); setFiles([]); }}>
+              <select className="mt-1 w-full rounded-lg border p-3" value={activityType} onChange={event => { setActivityType(event.target.value as ActivityType); setFiles([]); setActivityIdempotencyKey(""); }}>
                 {options.map(option => <option key={option} value={option}>{labels[option]}</option>)}
               </select>
               {lastIntakeDecision?.eventType === "intake_refused" && <span className="mt-1 block text-xs text-amber-700">This parcel was refused. Record an explicit resolution before continuing intake.</span>}
               {lastIntakeDecision?.eventType === "intake_held" && <span className="mt-1 block text-xs text-amber-700">Record the resolution with a reason before continuing intake.</span>}
             </label>
             <label className="text-sm font-medium">Person responsible
-              <select className="mt-1 w-full rounded-lg border p-3" value={workerId} onChange={event => { setWorkerId(event.target.value); if (activityType !== "worker_assigned") setActivityType("worker_assigned"); setFiles([]); }}>
+              <select className="mt-1 w-full rounded-lg border p-3" value={workerId} onChange={event => { setWorkerId(event.target.value); if (activityType !== "worker_assigned") setActivityType("worker_assigned"); setFiles([]); setActivityIdempotencyKey(""); }}>
                 {workers.map(item => <option key={item.personnelId} value={item.personnelId}>{item.name} — {roleLabel(item.role)}</option>)}
               </select>
             </label>
