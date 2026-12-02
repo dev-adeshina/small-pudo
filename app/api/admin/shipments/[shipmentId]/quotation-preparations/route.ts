@@ -193,6 +193,7 @@ export async function POST(request: Request, context: Context) {
         parcels,
         originFee: currentOriginFee.amountNgn,
         destinationFee: currentDestinationFee.amountNgn,
+        serviceOptions: shipment.serviceOptions,
       });
       const payableMoney = createStagingPayableMoney(charge.total);
 
