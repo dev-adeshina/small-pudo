@@ -273,10 +273,10 @@ export async function POST(request: Request, context: Context) {
         measurementBasis: "declared",
       };
     });
-    // PUDO-to-address collection and return legs belong to the collection
-    // partner's separately configured service fee. Only the inter-PUDO leg
-    // is priced by VeriLyft's central parcel transport tariff.
-    const transportLeg = addressOrigin ? legs[2] : legs[0];
+    // Optional address legs are recorded for evidence and priced through
+    // the corresponding partner service fee. The central tariff prices only
+    // the intercity road leg between the two operational PUDO locations.
+    const transportLeg = legs[transportLegIndex];
     if (!transportLeg) throw new TypeError("The inter-PUDO transport leg is missing from the provider route.");
     const transportRoadRoute = Object.freeze({
       ...transportLeg,
@@ -295,13 +295,15 @@ export async function POST(request: Request, context: Context) {
       },
       originCollectionFee: originServiceFee.amountNgn,
       destinationReceivingFee: destinationServiceFee.amountNgn,
+      originAddressCollectionFee: addressOrigin ? originServiceFee.originAddressCollectionFeeNgn : 0,
+      destinationAddressDeliveryFee: addressDestination ? destinationServiceFee.destinationAddressDeliveryFeeNgn : 0,
       upliftRate: 0.10,
     });
 
     const snapshotRef = shipmentRef.collection("roadRouteSnapshots").doc();
     const recordedAt = new Date().toISOString();
     const record = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       shipmentId,
       route: roadRoute,
       pricing: {
@@ -319,6 +321,11 @@ export async function POST(request: Request, context: Context) {
         centralTransportTotal: charge.centralTransportTotal,
         originCollectionFee: charge.originCollectionFee,
         destinationReceivingFee: charge.destinationReceivingFee,
+        originAddressCollectionFee: charge.originAddressCollectionFee,
+        originDispatchFee: charge.originDispatchFee,
+        destinationProviderCollectionFee: charge.destinationProviderCollectionFee,
+        destinationAddressDeliveryFee: charge.destinationAddressDeliveryFee,
+        optionalPudoServiceFeesTotal: charge.optionalPudoServiceFeesTotal,
         pudoServiceFeeSnapshot: { origin: originServiceFee, destination: destinationServiceFee },
         subtotal: charge.subtotal,
         upliftRate: charge.upliftRate,
@@ -339,11 +346,7 @@ export async function POST(request: Request, context: Context) {
       charge,
       currency: "NGN",
       quotationIssued: false,
-      note: shipment.serviceType === "door_to_pudo"
-        ? "The customer-address collection and return legs are recorded for evidence and covered by the origin PUDO's separately configured collection service fee. The central transport charge applies only to the inter-PUDO road leg; the destination PUDO's receiving fee is included before the 10% uplift."
-        : pricingBasis === "final"
-          ? "The customer total includes central inter-PUDO transport, origin collection and destination receiving fees, with a 10% uplift on the combined subtotal. This is an Admin preview only; it does not issue a quotation or initialize payment."
-          : "This estimate uses customer-declared measurements and current partner service fees. The 10% uplift applies to the combined subtotal. It is not a final charge and cannot support customer-payable quotation issuance.",
+      note: "The route records any selected address-to-PUDO or PUDO-to-address local legs for evidence. The central transport tariff applies only to the intercity PUDO-to-PUDO road leg. Base origin and destination PUDO fees, plus applicable address collection or delivery fees, are included before the 10% customer pricing uplift. Provider pickup versus PUDO dispatch and direct provider delivery versus PUDO station collection remain separately recorded operational choices.",
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error
