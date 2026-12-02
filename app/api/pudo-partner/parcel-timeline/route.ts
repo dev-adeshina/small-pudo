@@ -220,7 +220,7 @@ export async function POST(request: Request) {
           throw httpError(prepaymentInspection.reason ?? "Only confirmed and paid shipments can enter post-payment parcel handling.", prepaymentInspection.status);
         }
       }
-      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
+      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "intake_hold_resolved", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
         throw httpError("This activity must be recorded at the origin PUDO.", 403);
       }
       if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
@@ -231,12 +231,24 @@ export async function POST(request: Request) {
         throw httpError("Assign this registered worker to the parcel before recording their activity.", 409);
       }
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
-      if (activityType === "inspection_recorded" && row(parcelData.measurementReview).status === "closed") throw httpError("Admin has already locked these parcel measurements. A new inspection requires an explicit Admin review workflow.", 409);
+      
       if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
         throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
       }
-      if (activityType === "intake_accepted" && parcelData.inspectionResult !== "passed") {
-        throw httpError("A passed inspection is required before accepting intake.", 409);
+      if (parcelData.intakeStatus === "refused" && activityType !== "worker_assigned") {
+        throw httpError("This parcel was refused. A new ordinary intake decision is not permitted.");
+      }
+      if (parcelData.intakeStatus === "held" && activityType !== "intake_hold_resolved") {
+        throw httpError("This parcel is on hold. Record the hold resolution before continuing intake.", 409);
+      }
+      if (activityType === "intake_accepted") {
+        const inspection = row(parcelData.intakeInspection);
+        if (inspection.result !== "passed" || inspection.contentsMatch !== true || inspection.visibleDamage === true || inspection.condition !== "good" || inspection.packagingCondition !== "intact") {
+          throw httpError("A passed physical intake inspection with no unresolved discrepancy is required before accepting intake.", 409);
+        }
+      }
+      if (activityType === "intake_hold_resolved" && parcelData.intakeStatus !== "held") {
+        throw httpError("Only a held parcel can have its hold resolved.", 409);
       }
       if (["intake_refused", "intake_held"].includes(activityType) &&
           parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
@@ -284,6 +296,8 @@ export async function POST(request: Request) {
         tx.update(parcelRef, { assignedWorkerId: workerId, assignedWorkerLocationId: locationId, assignedWorkerAt: now });
         event.assignment = { assignedWorkerId: workerId, assignedWorkerName: worker.data()?.name ?? null, assignedWorkerRole: worker.data()?.role ?? null };
       } else if (activityType === "inspection_recorded") {
+        event.inspectionPhase = "physical_intake";
+        event.summary = "Origin PUDO physical parcel inspection recorded.";
         event.measurements = body.measurements;
         event.condition = body.condition;
         event.packagingCondition = body.packagingCondition;
@@ -292,16 +306,29 @@ export async function POST(request: Request) {
         event.visibleDamage = body.visibleDamage === true;
         event.discrepancy = typeof body.discrepancy === "string" ? body.discrepancy.trim() : null;
         tx.update(parcelRef, {
-          actualMeasurements: body.measurements, condition: body.condition,
-          packagingCondition: body.packagingCondition, inspectionResult: body.inspectionResult,
-          lastInspectedAt: now, lastInspectedByWorkerId: workerId,
+          intakeInspection: {
+            measurements: body.measurements, condition: body.condition,
+            packagingCondition: body.packagingCondition, result: body.inspectionResult,
+            contentsMatch: body.contentsMatch === true, visibleDamage: body.visibleDamage === true,
+            discrepancy: typeof body.discrepancy === "string" ? body.discrepancy.trim() : null,
+            inspectedAt: now, inspectedByWorkerId: workerId, inspectionEventId: eventId,
+          },
         });
       } else if (activityType === "intake_accepted") {
         custodyStatus = custodyTransition(activityType, custodyStatus);
-        tx.update(parcelRef, { custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
+        event.summary = "Parcel physically accepted into origin PUDO custody.";
+        event.intakeOutcome = "accepted";
+        tx.update(parcelRef, { intakeStatus: "accepted", custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
       } else if (activityType === "intake_refused" || activityType === "intake_held") {
         event.reason = String(body.reason).trim();
         event.intakeOutcome = activityType === "intake_refused" ? "refused" : "held";
+        event.summary = activityType === "intake_refused" ? "Origin PUDO refused parcel intake." : "Origin PUDO placed parcel intake on hold.";
+        tx.update(parcelRef, { intakeStatus: event.intakeOutcome, intakeDecisionAt: now, intakeDecisionByWorkerId: workerId });
+      } else if (activityType === "intake_hold_resolved") {
+        event.reason = String(body.reason).trim();
+        event.intakeOutcome = "hold_resolved";
+        event.summary = "Origin PUDO hold was resolved by registered personnel.";
+        tx.update(parcelRef, { intakeStatus: "pending", intakeHoldResolvedAt: now, intakeHoldResolvedByWorkerId: workerId });
       } else if (activityType === "driver_assigned") {
         tx.update(parcelRef, { assignedDriverWorkerId: driverWorkerId, assignedDriverLocationId: locationId, driverAssignedAt: now });
         event.assignment = { driverWorkerId, driverName: driver?.data()?.name ?? null, driverRole: driver?.data()?.role ?? null };
