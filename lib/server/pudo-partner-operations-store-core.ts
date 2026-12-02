@@ -8,20 +8,39 @@ import {
   type CapacityLimit,
 } from "./pudo-location-operations-store-core.ts";
 
-type ServiceFees = { collectionFeeNgn: number; receivingFeeNgn: number };
+type ServiceFees = {
+  collectionFeeNgn: number;
+  receivingFeeNgn: number;
+  originAddressCollectionFeeNgn: number;
+  originDispatchFeeNgn: number;
+  destinationProviderCollectionFeeNgn: number;
+  destinationAddressDeliveryFeeNgn: number;
+};
 function validateServiceFees(value: unknown): ServiceFees {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Both PUDO service fees are required.");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("PUDO service fees are required.");
   const row = value as Record<string, unknown>;
-  if (Object.keys(row).some(key => key !== "collectionFeeNgn" && key !== "receivingFeeNgn")) {
+  const fields = [
+    "collectionFeeNgn", "receivingFeeNgn", "originAddressCollectionFeeNgn",
+    "originDispatchFeeNgn", "destinationProviderCollectionFeeNgn", "destinationAddressDeliveryFeeNgn",
+  ] as const;
+  if (Object.keys(row).some(key => !fields.includes(key as typeof fields[number]))) {
     throw new TypeError("PUDO service fee configuration contains an unsupported field.");
   }
-  const validate = (amount: unknown, label: string) => {
-    if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000) {
+  const validate = (amount: unknown, label: string, optional = false) => {
+    const candidate = amount === undefined && optional ? 0 : amount;
+    if (typeof candidate !== "number" || !Number.isFinite(candidate) || candidate < 0 || candidate > 1_000_000_000) {
       throw new TypeError(`${label} must be a finite NGN amount of zero or more.`);
     }
-    return amount;
+    return candidate;
   };
-  return { collectionFeeNgn: validate(row.collectionFeeNgn, "Collection service fee"), receivingFeeNgn: validate(row.receivingFeeNgn, "Receiving service fee") };
+  return {
+    collectionFeeNgn: validate(row.collectionFeeNgn, "Base origin inspection, collection and acceptance fee"),
+    receivingFeeNgn: validate(row.receivingFeeNgn, "Base destination receiving and inspection fee"),
+    originAddressCollectionFeeNgn: validate(row.originAddressCollectionFeeNgn, "Optional origin address collection fee", true),
+    originDispatchFeeNgn: validate(row.originDispatchFeeNgn, "Optional origin dispatch fee", true),
+    destinationProviderCollectionFeeNgn: validate(row.destinationProviderCollectionFeeNgn, "Optional destination provider-station collection fee", true),
+    destinationAddressDeliveryFeeNgn: validate(row.destinationAddressDeliveryFeeNgn, "Optional destination address delivery fee", true),
+  };
 }
 
 function assertPartnerUid(uid: string) {
