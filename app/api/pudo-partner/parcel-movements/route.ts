@@ -17,7 +17,7 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
 const ORIGIN_STAGES = new Set(["origin_collection", "origin_collection_arrived", "origin_dispatch", "provider_pickup", "provider_received_from_origin_dispatch"]);
 const isDestinationStage = (stage: string) => !ORIGIN_STAGES.has(stage);
 const LOCAL_WORKER_STAGES = new Set(["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"]);
-const PROVIDER_STAGES = new Set(["provider_pickup", "provider_received_from_origin_dispatch", "provider_delivery"]);
+const PROVIDER_STAGES = new Set(["provider_pickup", "provider_received_from_origin_dispatch", "provider_delivery", "destination_collection"]);
 const PUDO_RECEIVER_STAGES = new Set(["origin_collection_arrived", "provider_delivery", "destination_collection_received"]);
 const TRANSPORT_MODES = new Set(["bike", "car", "van", "other"]);
 const WORKER_ROLES = new Set(["bike_rider", "driver", "collection_personnel", "delivery_personnel"]);
