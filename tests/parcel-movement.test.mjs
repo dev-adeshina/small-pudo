@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { transitionParcelCustody, getParcelHandoverRule, isOptionalLocalService } from "../lib/shipment/parcel-movement.mjs";
+import { transitionParcelCustody, getParcelHandoverRule, isOptionalLocalService, isSelectedProviderHandover } from "../lib/shipment/parcel-movement.mjs";
 import { custodyTransition } from "../lib/shipment/parcel-timeline.mjs";
 
 test("Address to Address supports optional origin collection and destination delivery", () => {
@@ -80,4 +80,20 @@ test("local collection and delivery are optional service-specific operations", (
   assert.equal(isOptionalLocalService("door_to_pudo", "origin_collection"), true);
   assert.equal(isOptionalLocalService("pudo_to_door", "destination_delivery"), true);
   assert.equal(isOptionalLocalService("door_to_door", "destination_delivery"), true);
+});
+
+
+test("physical provider handovers must match the customer's selected arrangements", () => {
+  const direct = { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" };
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_pickup", serviceOptions: direct }), true);
+  assert.equal(isSelectedProviderHandover({ handoverType: "origin_dispatch", serviceOptions: direct }), false);
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_delivery", serviceOptions: direct }), true);
+  assert.equal(isSelectedProviderHandover({ handoverType: "destination_collection", serviceOptions: direct }), false);
+  const station = { originProviderHandover: "pudo_dispatch", destinationProviderHandover: "pudo_collection" };
+  assert.equal(isSelectedProviderHandover({ handoverType: "origin_dispatch", serviceOptions: station }), true);
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_received_from_origin_dispatch", serviceOptions: station }), true);
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_pickup", serviceOptions: station }), false);
+  assert.equal(isSelectedProviderHandover({ handoverType: "destination_collection", serviceOptions: station }), true);
+  assert.equal(isSelectedProviderHandover({ handoverType: "destination_collection_received", serviceOptions: station }), true);
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_delivery", serviceOptions: station }), false);
 });
