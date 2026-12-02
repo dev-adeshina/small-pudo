@@ -14,9 +14,9 @@ import { Button } from "@/components/design-system/Button";
 type Location = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
 type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; serviceType: string; parcels: Array<{ parcelId: string; parcelReference: string; description: string; packageType: string }> };
-type ParcelState = { custodyState: string; currentCustodianType?: string | null; currentCustodianWorkerId?: string | null; currentCustodianProviderName?: string | null; movementAssignments?: Record<string, { workerId: string; workerName?: string; transportMode?: string }> };
+type ParcelState = { custodyState: string; currentCustodianType?: string | null; currentCustodianWorkerId?: string | null; currentCustodianProviderName?: string | null; movementAssignments?: Record<string, { workerId: string; workerName?: string; transportMode?: string }>; destinationInspection?: { result?: string; discrepancy?: string | null } | null };
 type MovementEvent = { eventId: string; eventType: string; handoverType?: string; occurredAt: string; performedByWorkerName?: string; fromCustody?: string; toCustody?: string; providerName?: string; providerRepresentativeName?: string; transportMode?: string; summary?: string; receiverAcknowledged?: boolean };
-type Action = { kind: "assign" | "handover"; stage: string; label: string; description: string; receiver: "worker" | "provider" | "pudo" | "recipient" };
+type Action = { kind: "assign" | "handover" | "inspect"; stage: string; label: string; description: string; receiver: "worker" | "provider" | "pudo" | "recipient" | "none" };
 
 const nav: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner", section: "WORKSPACE", icon: LayoutDashboard },
@@ -60,6 +60,11 @@ function nextActions(lookup: Lookup, parcel: ParcelState | null): Action[] {
     actions.push({ kind: "handover", stage: "destination_collection_received", label: "Record arrival at destination PUDO", description: "Record the assigned collection worker handing the parcel into destination PUDO receiving.", receiver: "pudo" });
   }
   if (state === "destination_pudo" && lookup.endpoint === "destination") {
+    if (!parcel.destinationInspection) {
+      actions.push({ kind: "inspect", stage: "destination_inspection_recorded", label: "Inspect parcel at destination PUDO", description: "Record the parcel's received condition and measurements before recipient collection or local delivery.", receiver: "none" });
+      return actions;
+    }
+    if (parcel.destinationInspection.result !== "passed") return actions;
     if (["pudo_to_door", "door_to_door"].includes(lookup.serviceType)) {
       if (!assigned.destination_delivery) actions.push({ kind: "assign", stage: "destination_delivery", label: "Assign final local delivery", description: "Assign destination PUDO transport to deliver the parcel to the recipient's address.", receiver: "worker" });
       else actions.push({ kind: "handover", stage: "destination_delivery", label: "Hand over to delivery worker", description: "Record the parcel leaving destination PUDO custody with the assigned delivery worker.", receiver: "worker" });
@@ -95,6 +100,16 @@ export default function ParcelMovementsPage() {
   const [recipientPhone, setRecipientPhone] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [inspectionWeight, setInspectionWeight] = useState("");
+  const [inspectionLength, setInspectionLength] = useState("");
+  const [inspectionWidth, setInspectionWidth] = useState("");
+  const [inspectionHeight, setInspectionHeight] = useState("");
+  const [inspectionCondition, setInspectionCondition] = useState("good");
+  const [inspectionPackaging, setInspectionPackaging] = useState("intact");
+  const [inspectionResult, setInspectionResult] = useState("passed");
+  const [inspectionContentsMatch, setInspectionContentsMatch] = useState(true);
+  const [inspectionVisibleDamage, setInspectionVisibleDamage] = useState(false);
+  const [inspectionDiscrepancy, setInspectionDiscrepancy] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -165,14 +180,20 @@ export default function ParcelMovementsPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const payload: Record<string, unknown> = {
-        actionType: action.kind === "assign" ? "movement_worker_assigned" : "custody_handover_recorded",
+        actionType: action.kind === "assign" ? "movement_worker_assigned" : action.kind === "inspect" ? "destination_inspection_recorded" : "custody_handover_recorded",
         handoverType: action.stage, shipmentId: lookup.shipmentId, parcelId, locationId, workerId: actorWorkerId,
       };
+      if (action.kind === "inspect") {
+        payload.measurements = { weight: Number(inspectionWeight), weightUnit: "kg", length: Number(inspectionLength), width: Number(inspectionWidth), height: Number(inspectionHeight), dimensionUnit: "cm" };
+        payload.condition = inspectionCondition; payload.packagingCondition = inspectionPackaging;
+        payload.inspectionResult = inspectionResult; payload.contentsMatch = inspectionContentsMatch;
+        payload.visibleDamage = inspectionVisibleDamage; payload.discrepancy = inspectionDiscrepancy;
+      }
       if (action.kind === "assign") {
         if (!receivingWorkerId) throw new Error("Select the worker to assign.");
         payload.assignedWorkerId = receivingWorkerId;
         payload.transportMode = transportMode;
-      } else {
+      } else if (action.kind === "handover") {
         if (!acknowledged) throw new Error("Confirm that the receiving person acknowledged the physical handover.");
         payload.receiverAcknowledged = true;
         if (action.receiver === "worker" || action.receiver === "pudo") payload.receivingWorkerId = receivingWorkerId;
@@ -188,12 +209,12 @@ export default function ParcelMovementsPage() {
             payload.receivingWorkerId = receivingWorkerId;
           }
         }
-        if (!files.length) throw new Error("Upload at least one photograph of the physical handover.");
+        if (!files.length) throw new Error(action.kind === "inspect" ? "Upload at least one destination inspection photograph." : "Upload at least one photograph of the physical handover.");
         const evidenceIds: string[] = [];
         for (const file of files) {
           const form = new FormData();
           form.append("locationId", locationId); form.append("workerId", actorWorkerId);
-          form.append("activityType", "custody_handover_recorded"); form.append("shipmentId", lookup.shipmentId);
+          form.append("activityType", action.kind === "inspect" ? "destination_inspection_recorded" : "custody_handover_recorded"); form.append("shipmentId", lookup.shipmentId);
           form.append("parcelId", parcelId); form.append("file", file);
           const upload = await fetch("/api/pudo-partner/parcel-evidence", { method: "POST", headers: await headers(), body: form });
           const uploaded = await upload.json();
@@ -209,7 +230,7 @@ export default function ParcelMovementsPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to record parcel movement.");
-      setNotice(action.kind === "assign" ? "Local transport worker assigned. Custody has not changed." : data.custodyChanged ? "Physical handover recorded and custody updated." : "PUDO arrival recorded. The collection worker remains responsible until intake acceptance.");
+      setNotice(action.kind === "assign" ? "Local transport worker assigned. Custody has not changed." : action.kind === "inspect" ? "Destination inspection recorded. Custody remains with the destination PUDO." : data.custodyChanged ? "Physical handover recorded and custody updated." : "PUDO arrival recorded. The collection worker remains responsible until intake acceptance.");
       setSelected(null); setFiles([]); setAcknowledged(false);
       await refresh(lookup.shipmentId, parcelId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to record parcel movement."); }
@@ -278,11 +299,25 @@ export default function ParcelMovementsPage() {
               <label className="text-sm font-medium">Recipient phone<input className="mt-1 w-full rounded-lg border p-3" value={recipientPhone} onChange={e=>setRecipientPhone(e.target.value)} /></label>
             </>}
           </div>
-          {selected.kind === "handover" && <>
-            <label className="mt-4 block text-sm"><input type="checkbox" checked={acknowledged} onChange={e=>setAcknowledged(e.target.checked)} /> Receiving person has acknowledged this physical handover or receipt.</label>
-            <label className="mt-4 block text-sm font-medium">Handover photographs<input className="mt-2 block w-full rounded-lg border p-3" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files ?? []))} /><span className="mt-1 block text-xs text-slate-500">Upload 1–8 parcel photographs. JPG, PNG or WebP; maximum 5MB each.</span></label>
-          </>}
-          <div className="mt-5 flex gap-2"><Button onClick={()=>void submit(selected)} disabled={busy || !actorWorkerId || (selected.kind === "handover" && (!acknowledged || !files.length))}>{busy ? "Saving…" : selected.kind === "assign" ? "Save assignment" : "Confirm physical handover"}</Button><Button variant="secondary" onClick={()=>setSelected(null)} disabled={busy}>Cancel</Button></div>
+          {selected.kind === "inspect" && <div className="mt-4 space-y-3">
+            <h3 className="font-semibold">Destination physical inspection</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <label className="text-sm">Weight (kg)<input type="number" min="0.01" step="0.01" className="mt-1 w-full rounded-lg border p-3" value={inspectionWeight} onChange={e=>setInspectionWeight(e.target.value)} /></label>
+              <label className="text-sm">Length (cm)<input type="number" min="0.01" step="0.01" className="mt-1 w-full rounded-lg border p-3" value={inspectionLength} onChange={e=>setInspectionLength(e.target.value)} /></label>
+              <label className="text-sm">Width (cm)<input type="number" min="0.01" step="0.01" className="mt-1 w-full rounded-lg border p-3" value={inspectionWidth} onChange={e=>setInspectionWidth(e.target.value)} /></label>
+              <label className="text-sm">Height (cm)<input type="number" min="0.01" step="0.01" className="mt-1 w-full rounded-lg border p-3" value={inspectionHeight} onChange={e=>setInspectionHeight(e.target.value)} /></label>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <label className="text-sm">Parcel condition<select className="mt-1 w-full rounded-lg border p-3" value={inspectionCondition} onChange={e=>setInspectionCondition(e.target.value)}><option value="good">Good</option><option value="damaged">Damaged</option><option value="opened">Opened</option><option value="tampered">Tampered</option></select></label>
+              <label className="text-sm">Packaging condition<select className="mt-1 w-full rounded-lg border p-3" value={inspectionPackaging} onChange={e=>setInspectionPackaging(e.target.value)}><option value="intact">Intact</option><option value="damaged">Damaged</option><option value="repacked">Repacked</option></select></label>
+              <label className="text-sm">Inspection result<select className="mt-1 w-full rounded-lg border p-3" value={inspectionResult} onChange={e=>setInspectionResult(e.target.value)}><option value="passed">Passed</option><option value="failed">Failed</option><option value="held">Held</option></select></label>
+            </div>
+            <div className="flex flex-wrap gap-5 text-sm"><label><input type="checkbox" checked={inspectionContentsMatch} onChange={e=>setInspectionContentsMatch(e.target.checked)} /> Contents match declaration</label><label><input type="checkbox" checked={inspectionVisibleDamage} onChange={e=>setInspectionVisibleDamage(e.target.checked)} /> Visible damage observed</label></div>
+            <label className="block text-sm">Discrepancy / notes<textarea className="mt-1 w-full rounded-lg border p-3" value={inspectionDiscrepancy} onChange={e=>setInspectionDiscrepancy(e.target.value)} rows={2} /></label>
+          </div>}
+          {selected.kind === "handover" && <label className="mt-4 block text-sm"><input type="checkbox" checked={acknowledged} onChange={e=>setAcknowledged(e.target.checked)} /> Receiving person has acknowledged this physical handover or receipt.</label>}
+          {selected.kind !== "assign" && <label className="mt-4 block text-sm font-medium">{selected.kind === "inspect" ? "Destination inspection photographs" : "Handover photographs"}<input className="mt-2 block w-full rounded-lg border p-3" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files ?? []))} /><span className="mt-1 block text-xs text-slate-500">Upload 1–8 parcel photographs. JPG, PNG or WebP; maximum 5MB each.</span></label>}
+          <div className="mt-5 flex gap-2"><Button onClick={()=>void submit(selected)} disabled={busy || !actorWorkerId || (selected.kind === "handover" && (!acknowledged || !files.length)) || (selected.kind === "inspect" && (!files.length || !inspectionWeight || !inspectionLength || !inspectionWidth || !inspectionHeight))}>{busy ? "Saving…" : selected.kind === "assign" ? "Save assignment" : selected.kind === "inspect" ? "Save destination inspection" : "Confirm physical handover"}</Button><Button variant="secondary" onClick={()=>setSelected(null)} disabled={busy}>Cancel</Button></div>
         </SurfaceCard>}
 
         {timeline.length > 0 && <SurfaceCard><h2 className="text-lg font-semibold">Movement history</h2><ol className="mt-4 space-y-3">{timeline.filter(e=>e.handoverType || e.eventType === "movement_worker_assigned").map(e=><li key={e.eventId} className="border-l-2 border-slate-200 pl-4"><p className="font-semibold">{e.handoverType?.replaceAll("_"," ") ?? "worker assigned"}</p><p className="text-sm text-slate-600">{e.performedByWorkerName ?? "PUDO personnel"} · {new Date(e.occurredAt).toLocaleString()}</p>{e.summary && <p className="text-sm">{e.summary}</p>}{e.providerName && <p className="text-sm">Provider: {e.providerName} · {e.providerRepresentativeName}</p>}{e.transportMode && <p className="text-sm">Transport: {e.transportMode}</p>}{e.receiverAcknowledged && <p className="text-xs text-green-700">Receiving party acknowledged.</p>}</li>)}</ol></SurfaceCard>}
