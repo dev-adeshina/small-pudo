@@ -15,6 +15,7 @@ const row = (value: unknown): Row => value && typeof value === "object" && !Arra
 const response = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const ORIGIN_STAGES = new Set(["origin_collection", "origin_collection_arrived", "origin_dispatch", "provider_pickup", "provider_received_from_origin_dispatch"]);
+const isDestinationStage = (stage: string) => !ORIGIN_STAGES.has(stage);
 const LOCAL_WORKER_STAGES = new Set(["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"]);
 const PROVIDER_STAGES = new Set(["provider_pickup", "provider_received_from_origin_dispatch", "provider_delivery"]);
 const PUDO_RECEIVER_STAGES = new Set(["origin_collection_arrived", "provider_delivery", "destination_collection_received"]);
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
   const actionType = body.actionType;
   const handoverType = String(body.handoverType ?? "");
   if (!input || typeof input !== "object" || Array.isArray(input) ||
-      !["movement_worker_assigned", "custody_handover_recorded"].includes(String(actionType)) ||
+      !["movement_worker_assigned", "custody_handover_recorded", "destination_inspection_recorded"].includes(String(actionType)) ||
       !ID.test(String(body.shipmentId)) || !ID.test(String(body.parcelId)) ||
       !ID.test(String(body.locationId)) || !ID.test(String(body.workerId))) {
     return response({ error: "The parcel movement request is incomplete or unsupported." }, 400);
@@ -50,7 +51,8 @@ export async function POST(request: Request) {
     "actionType", "handoverType", "shipmentId", "parcelId", "locationId", "workerId",
     "assignedWorkerId", "receivingWorkerId", "providerName", "providerRepresentativeName",
     "providerRepresentativePhone", "recipientName", "recipientPhone", "transportMode",
-    "receiverAcknowledged", "photoEvidenceIds",
+    "receiverAcknowledged", "photoEvidenceIds", "measurements", "condition", "packagingCondition",
+    "inspectionResult", "contentsMatch", "visibleDamage", "discrepancy",
   ]);
   if (Object.keys(body).some(key => !allowed.has(key))) return response({ error: "The parcel movement contains unsupported fields." }, 400);
   const idempotencyKey = request.headers.get("idempotency-key")?.trim() ?? "";
@@ -58,12 +60,26 @@ export async function POST(request: Request) {
   if (!getParcelHandoverRule(handoverType)) return response({ error: "Select a supported parcel movement stage." }, 400);
 
   const photos = Array.isArray(body.photoEvidenceIds) ? body.photoEvidenceIds : [];
-  if (actionType === "custody_handover_recorded" &&
+  if (["custody_handover_recorded", "destination_inspection_recorded"].includes(String(actionType)) &&
       (photos.length < 1 || photos.length > 8 || photos.some(id => !ID.test(String(id))) || new Set(photos).size !== photos.length)) {
     return response({ error: "Attach between one and eight unique parcel photographs for the physical handover." }, 400);
   }
   if (actionType === "movement_worker_assigned" && (!ID.test(String(body.assignedWorkerId)) || !LOCAL_WORKER_STAGES.has(handoverType))) {
     return response({ error: "Select an active registered worker for a local transport stage." }, 400);
+  }
+  if (actionType === "destination_inspection_recorded") {
+    const measurements = row(body.measurements);
+    const positive = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
+    const discrepancy = body.contentsMatch !== true || body.visibleDamage === true || body.condition !== "good" || body.packagingCondition !== "intact";
+    if (!positive(measurements.weight) || !positive(measurements.length) || !positive(measurements.width) || !positive(measurements.height) ||
+        !["kg", "g"].includes(String(measurements.weightUnit)) || !["cm", "m"].includes(String(measurements.dimensionUnit)) ||
+        !["good", "damaged", "opened", "tampered"].includes(String(body.condition)) ||
+        !["intact", "damaged", "repacked"].includes(String(body.packagingCondition)) ||
+        !["passed", "failed", "held"].includes(String(body.inspectionResult)) ||
+        (body.inspectionResult === "passed" && discrepancy) ||
+        (discrepancy && !text(body.discrepancy, 500))) {
+      return response({ error: "Record valid destination measurements, condition, packaging, contents match and any discrepancy. A discrepant parcel cannot pass inspection." }, 400);
+    }
   }
   if (actionType === "custody_handover_recorded" && PUDO_RECEIVER_STAGES.has(handoverType) && !ID.test(String(body.receivingWorkerId))) {
     return response({ error: "Select the registered PUDO worker who physically received the parcel." }, 400);
@@ -150,6 +166,35 @@ export async function POST(request: Request) {
       const currentCustody = String(parcelData.custodyState ?? parcelData.custodyStatus ?? "none");
       const rule = getParcelHandoverRule(handoverType);
       if (!rule.service.includes(serviceType)) fail("This movement is not part of the selected shipment service.", 409);
+      if (photoSnapshots.length !== photos.length || photoSnapshots.some(snapshot => !snapshot.exists || snapshot.data()?.partnerUid !== auth.uid ||
+          snapshot.data()?.locationId !== String(body.locationId) || snapshot.data()?.shipmentId !== String(body.shipmentId) ||
+          snapshot.data()?.parcelId !== String(body.parcelId) || snapshot.data()?.workerId !== String(body.workerId) || snapshot.data()?.attachedToEventId)) {
+        fail("Every photograph must be uploaded for this parcel by your partner at this PUDO.", 409);
+      }
+      if (actionType === "destination_inspection_recorded") {
+        if (handoverType !== "destination_inspection_recorded" || !isDestinationStage(handoverType) || currentCustody !== "destination_pudo") {
+          fail("Destination inspection can only be recorded after the parcel physically reaches the destination PUDO.", 409);
+        }
+        const event = {
+          eventId, shipmentId: String(body.shipmentId), parcelId: String(body.parcelId),
+          eventType: "destination_inspection_recorded", handoverType, actor: { type: "pudo_partner", id: auth.uid },
+          performedByWorkerId: String(body.workerId), performedByWorkerName: worker.data()?.name ?? null,
+          performedByWorkerRole: worker.data()?.role ?? null, locationId: String(body.locationId), occurredAt: now,
+          measurements: body.measurements, condition: body.condition, packagingCondition: body.packagingCondition,
+          inspectionResult: body.inspectionResult, contentsMatch: body.contentsMatch === true,
+          visibleDamage: body.visibleDamage === true, discrepancy: body.discrepancy ?? null,
+          receiverAcknowledged: true, photoEvidenceIds: photos, visibility: ["pudo", "admin"],
+          summary: "Destination PUDO physical inspection recorded; parcel custody remains with the destination PUDO.",
+        };
+        tx.update(parcelRef, { destinationInspection: {
+          measurements: body.measurements, condition: body.condition, packagingCondition: body.packagingCondition,
+          result: body.inspectionResult, contentsMatch: body.contentsMatch === true, visibleDamage: body.visibleDamage === true,
+          discrepancy: body.discrepancy ?? null, inspectedAt: now, inspectedByWorkerId: String(body.workerId), inspectionEventId: eventId,
+        } });
+        tx.create(eventRef, event);
+        photoSnapshots.forEach((snapshot, index) => tx.update(photoRefs[index], { attachedToEventId: eventId, attachedAt: now }));
+        return { alreadyRecorded: false, eventId, custodyChanged: false, currentCustody };
+      }
 
       if (actionType === "movement_worker_assigned") {
         const requiredCustody: Record<string, string> = {
