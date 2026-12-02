@@ -39,6 +39,11 @@ test("PUDO dispatch and destination collection are distinct physical handovers",
   assert.equal(custody, "destination_pudo");
 });
 
+test("destination inspection is a non-custodial step after destination PUDO receipt", () => {
+  assert.equal(transitionParcelCustody({ handoverType: "destination_inspection_recorded", currentCustody: "destination_pudo", serviceType: "pudo_to_pudo" }), "destination_pudo");
+  assert.throws(() => transitionParcelCustody({ handoverType: "destination_inspection_recorded", currentCustody: "intercity_transport_provider", serviceType: "pudo_to_pudo" }));
+});
+
 test("invalid service stages and wrong current custodian fail closed", () => {
   assert.throws(() => transitionParcelCustody({ handoverType: "origin_collection", currentCustody: "none", serviceType: "pudo_to_pudo" }));
   assert.throws(() => transitionParcelCustody({ handoverType: "provider_pickup", currentCustody: "origin_local_transport", serviceType: "pudo_to_pudo" }));
