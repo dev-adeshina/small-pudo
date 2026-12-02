@@ -50,6 +50,7 @@ test("staging quote authority freezes exact review, DEC-047, pricing, route and 
   assert.equal(snapshot.eligibility.decisionId, "decision-1");
   assert.equal(snapshot.pricing.versionId, "pricing-version-4");
   assert.equal(snapshot.pricing.calculation.serviceOptions.originProviderHandover, "provider_pickup");
+  assert.equal(snapshot.pricing.serviceOptions.destinationProviderHandover, "provider_delivery");
   assert.equal(snapshot.money.currency, "NGN");
   assert.equal(snapshot.money.totalMinor, 110000);
   assert.equal(snapshot.money.paymentProvider, "paystack");
