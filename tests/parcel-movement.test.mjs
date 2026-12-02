@@ -96,4 +96,6 @@ test("physical provider handovers must match the customer's selected arrangement
   assert.equal(isSelectedProviderHandover({ handoverType: "destination_collection", serviceOptions: station }), true);
   assert.equal(isSelectedProviderHandover({ handoverType: "destination_collection_received", serviceOptions: station }), true);
   assert.equal(isSelectedProviderHandover({ handoverType: "provider_delivery", serviceOptions: station }), false);
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_pickup", serviceOptions: { originProviderHandover: "unknown" } }), false);
+  assert.equal(isSelectedProviderHandover({ handoverType: "provider_pickup", serviceOptions: "invalid" }), false);
 });
