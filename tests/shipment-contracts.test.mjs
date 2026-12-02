@@ -30,6 +30,10 @@ test("shipment contract enforces channel attribution and Submitted initial state
   assert.throws(() => createShipmentContract({ ...baseShipment, status: "Draft" }), /status must begin at Submitted/);
   assert.throws(() => createShipmentContract({ ...baseShipment, origin: { type: "pudo", pudoLocationId: "p1" } }), /must match the door_to_pudo service endpoints/);
   assert.throws(() => createShipmentContract({ ...baseShipment, createdBy: { type: "pudo_partner", id: "p1" } }), /createdBy must be a customer/);
+  const configured = createShipmentContract({ ...baseShipment, serviceOptions: { originProviderHandover: "pudo_dispatch", destinationProviderHandover: "pudo_collection" } });
+  assert.deepEqual(configured.serviceOptions, { originProviderHandover: "pudo_dispatch", destinationProviderHandover: "pudo_collection" });
+  assert.throws(() => createShipmentContract({ ...baseShipment, serviceOptions: { originProviderHandover: "unsupported" } }), /serviceOptions.originProviderHandover has an unsupported value/);
+  assert.throws(() => createShipmentContract({ ...baseShipment, serviceOptions: { originProviderHandover: "provider_pickup", unexpected: true } }), /serviceOptions contains unsupported provider handover choices/);
 });
 
 test("address endpoints preserve confirmed map coordinates and explicit operational collection PUDO evidence", () => {
