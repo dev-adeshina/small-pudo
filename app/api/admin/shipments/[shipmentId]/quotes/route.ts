@@ -70,7 +70,6 @@ export async function POST(request: Request, context: Context) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const readinessStore = createCommercialQuotationReadinessStore({ db });
     const commands = createQuoteCommands({
       ports: runtime.ports,
       idFactory: (prefix: string) => `${prefix}_${randomUUID()}`,
@@ -115,7 +114,15 @@ export async function POST(request: Request, context: Context) {
 
         const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
         if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated against current PUDO operations."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
-        const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, tx);
+        // Quote issuance captures one authoritative command timestamp before entering
+        // this transaction. Use that same timestamp for the live eligibility evaluation
+        // so its evaluatedAt cannot appear later than issuedAt merely because the
+        // evaluator sampled its own wall clock a few milliseconds afterward.
+        const issuanceReadinessStore = createCommercialQuotationReadinessStore({
+          db,
+          now: () => new Date(issuedAt),
+        });
+        const eligibility = await issuanceReadinessStore.evaluateEligibility(eligibilityRequest.request, tx);
         if (eligibility.eligible !== true || eligibility.outcome !== "eligible" || Date.parse(iso(eligibility.validUntil)) <= Date.parse(issuedAt)) {
           throw Object.assign(new Error("Current positive PUDO operational eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         }
