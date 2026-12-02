@@ -212,8 +212,6 @@ export default function ParcelOperationsPage() {
       ? ["worker_assigned", "destination_received"]
       : ["intake_held", "intake_refused"].includes(String(lastIntakeDecision?.eventType))
         ? ["intake_resolution_recorded"]
-        : lastIntakeDecision?.eventType === "intake_refused"
-          ? ["intake_resolution_recorded"]
           : lastIntakeDecision?.eventType === "intake_accepted"
             ? ["driver_assigned", "custody_transferred_to_driver"]
           : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
@@ -245,7 +243,7 @@ export default function ParcelOperationsPage() {
               <select className="mt-1 w-full rounded-lg border p-3" value={activityType} onChange={event => { setActivityType(event.target.value as ActivityType); setFiles([]); }}>
                 {options.map(option => <option key={option} value={option}>{labels[option]}</option>)}
               </select>
-              {lastIntakeDecision?.eventType === "intake_refused" && <span className="mt-1 block text-xs text-amber-700">This parcel was refused. No further intake action is available here.</span>}
+              {lastIntakeDecision?.eventType === "intake_refused" && <span className="mt-1 block text-xs text-amber-700">This parcel was refused. Record an explicit resolution before continuing intake.</span>}
               {lastIntakeDecision?.eventType === "intake_held" && <span className="mt-1 block text-xs text-amber-700">Record the resolution with a reason before continuing intake.</span>}
             </label>
             <label className="text-sm font-medium">Person responsible
