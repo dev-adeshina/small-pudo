@@ -41,6 +41,8 @@ test("dispatch assignment does not require photos or transfer custody", () => {
 
 test("custody moves only on accepted intake, acknowledged driver handover and destination receipt", () => {
   assert.equal(custodyTransition("intake_accepted", "none"), "origin_pudo");
+  assert.equal(custodyTransition("intake_accepted", "origin_local_transport"), "origin_pudo");
+  assert.throws(() => custodyTransition("intake_accepted", "intercity_transport_provider"));
   assert.equal(custodyTransition("custody_transferred_to_driver", "origin_pudo"), "driver");
   assert.equal(custodyTransition("destination_received", "driver", {
     assignedDriverWorkerId: "driver-2",
