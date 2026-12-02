@@ -5,7 +5,7 @@ import { transitionParcelCustody, getParcelHandoverRule, isOptionalLocalService 
 test("Address to Address supports optional origin collection and destination delivery", () => {
   let custody = transitionParcelCustody({ handoverType: "origin_collection", currentCustody: "none", serviceType: "door_to_door" });
   assert.equal(custody, "origin_local_transport");
-  custody = transitionParcelCustody({ handoverType: "origin_collection_received", currentCustody: custody, serviceType: "door_to_door" });
+  custody = transitionParcelCustody({ handoverType: "origin_collection_arrived", currentCustody: custody, serviceType: "door_to_door" });
   assert.equal(custody, "origin_pudo");
   custody = transitionParcelCustody({ handoverType: "origin_dispatch", currentCustody: custody, serviceType: "door_to_door" });
   assert.equal(custody, "origin_dispatch_transport");
