@@ -57,9 +57,11 @@ export async function GET(request: Request) {
       }
       if (!shipment?.exists) return response({ error: "The shipment for this reference was not found." }, 404);
       const data = shipment.data() ?? {};
-      const endpoint = locationId === (data.origin as Record<string, unknown> | undefined)?.pudoLocationId
-        ? "origin"
-        : locationId === (data.destination as Record<string, unknown> | undefined)?.pudoLocationId ? "destination" : null;
+      const originEndpoint = row(data.origin);
+      const destinationEndpoint = row(data.destination);
+      const originPudoId = originEndpoint.type === "pudo" ? originEndpoint.pudoLocationId : originEndpoint.operationalPudoLocationId;
+      const destinationPudoId = destinationEndpoint.type === "pudo" ? destinationEndpoint.pudoLocationId : destinationEndpoint.operationalPudoLocationId;
+      const endpoint = locationId === originPudoId ? "origin" : locationId === destinationPudoId ? "destination" : null;
       if (!endpoint) return response({ error: "This PUDO is not an endpoint on the selected shipment." }, 403);
       const paidAndConfirmed = data.status === "Confirmed" && data.paymentStatus === "successful" && Boolean(data.bookingConfirmedAt);
       const prepaymentInspection = !paidAndConfirmed
@@ -94,8 +96,10 @@ export async function GET(request: Request) {
     if (partner.data()?.accountStatus !== "approved") return response({ error: "An approved PUDO partner account is required." }, 403);
     if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== shipmentId) return response({ error: "Parcel not found." }, 404);
     const shipmentData = row(shipment.data());
-    const originId = row(shipmentData.origin).pudoLocationId;
-    const destinationId = row(shipmentData.destination).pudoLocationId;
+    const originEndpoint = row(shipmentData.origin);
+    const destinationEndpoint = row(shipmentData.destination);
+    const originId = originEndpoint.type === "pudo" ? originEndpoint.pudoLocationId : originEndpoint.operationalPudoLocationId;
+    const destinationId = destinationEndpoint.type === "pudo" ? destinationEndpoint.pudoLocationId : destinationEndpoint.operationalPudoLocationId;
     const locationIds = [originId, destinationId].filter((value): value is string => typeof value === "string");
     const endpointAccess = await Promise.all(locationIds.map(async id => {
       const [location, approval, activation] = await Promise.all([
