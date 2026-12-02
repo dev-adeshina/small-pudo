@@ -31,7 +31,7 @@ test("physical intake decisions require photographs and refusal/hold reasons", (
   assert.equal(validateParcelActivity({ ...base, activityType: "intake_accepted" }).valid, true);
   assert.equal(validateParcelActivity({ ...base, activityType: "intake_refused" }).valid, false);
   assert.equal(validateParcelActivity({ ...base, activityType: "intake_held", reason: "Packaging discrepancy" }).valid, true);
-  assert.equal(validateParcelActivity({ ...base, activityType: "intake_hold_resolved", reason: "Admin confirmed corrected packaging" }).valid, true);
+  assert.equal(validateParcelActivity({ ...base, activityType: "intake_resolution_recorded", reason: "Admin confirmed corrected packaging" }).valid, true);
 });
 
 test("dispatch assignment does not require photos or transfer custody", () => {
