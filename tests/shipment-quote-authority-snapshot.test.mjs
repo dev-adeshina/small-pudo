@@ -91,6 +91,17 @@ test("staging quote authority rejects non-NGN or non-Paystack money policies", (
   })), /approved staging NGN\/Paystack/);
 });
 
+test("staging quote authority rejects eligibility evaluated after issuance, even by one millisecond", () => {
+  const base = validSnapshot();
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...base,
+    eligibility: {
+      ...base.eligibility,
+      evaluatedAt: "2026-11-29T11:00:00.001Z",
+    },
+  }), /approvals must predate or coincide with quote issuance/);
+});
+
 test("staging quote authority requires exactly 30-minute validity", () => {
   assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
     validUntil: "2026-11-29T11:31:00.000Z",
