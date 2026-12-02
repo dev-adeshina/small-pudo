@@ -238,7 +238,7 @@ export async function POST(request: Request) {
       if (parcelData.intakeStatus === "refused" && activityType !== "intake_resolution_recorded") {
         throw httpError("This parcel was refused. Record an explicit resolution before continuing intake.", 409);
       }
-      if (["held", "refused"].includes(String(parcelData.intakeStatus)) && activityType !== "intake_resolution_recorded") {
+      if (parcelData.intakeStatus === "held" && activityType !== "intake_resolution_recorded") {
         throw httpError("This parcel has an unresolved intake decision. Record its resolution before continuing intake.", 409);
       }
       if (activityType === "intake_accepted") {
