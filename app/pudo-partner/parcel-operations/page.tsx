@@ -214,6 +214,14 @@ export default function ParcelOperationsPage() {
   const lastIntakeDecision = [...timeline].reverse().find(item => ["intake_accepted", "intake_refused", "intake_held", "intake_resolution_recorded"].includes(item.eventType));
   const intakeNeedsResolution = ["intake_held", "intake_refused"].includes(String(lastIntakeDecision?.eventType));
   const intakeAccepted = lastIntakeDecision?.eventType === "intake_accepted";
+  const canChooseIntakeOutcome = !lastIntakeDecision || lastIntakeDecision.eventType === "intake_resolution_recorded";
+  const showActionForm = activityType === "worker_assigned" ? !assignmentEvent
+    : activityType === "inspection_recorded" ? Boolean(assignmentEvent) && !physicalInspectionEvent && !intakeAccepted
+    : ["intake_accepted", "intake_refused", "intake_held"].includes(activityType) ? Boolean(physicalInspectionEvent) && canChooseIntakeOutcome
+    : activityType === "intake_resolution_recorded" ? intakeNeedsResolution
+    : ["driver_assigned", "custody_transferred_to_driver"].includes(activityType) ? intakeAccepted
+    : activityType === "destination_received" ? lookup?.endpoint === "destination"
+    : false;
   const options: ActivityType[] = lookup?.prepaymentInspectionOnly
     ? ["worker_assigned", "inspection_recorded"]
     : lookup?.endpoint === "destination"
@@ -255,15 +263,16 @@ export default function ParcelOperationsPage() {
             </div>}
             {lookup.endpoint === "origin" && <div className="rounded-xl border p-4">
               <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">2. Physical inspection</p><p className="mt-1 text-sm text-slate-600">{physicalInspectionEvent ? "Physical intake inspection has been recorded." : "Record actual measurements, parcel condition and photographs."}</p></div><span className={`rounded-full px-3 py-1 text-xs font-medium ${physicalInspectionEvent ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-800"}`}>{physicalInspectionEvent ? "Completed" : "Outstanding"}</span></div>
-              {!physicalInspectionEvent && !intakeAccepted && <Button className="mt-3" onClick={() => { setActivityType("inspection_recorded"); setFiles([]); }}>Record physical inspection</Button>}
+              {assignmentEvent && !physicalInspectionEvent && !intakeAccepted && <Button className="mt-3" onClick={() => { setActivityType("inspection_recorded"); setFiles([]); }}>Record physical inspection</Button>}
             </div>}
             <div className="rounded-xl border p-4">
               <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">{lookup.endpoint === "destination" ? "3. Destination receipt" : "3. Intake decision"}</p><p className="mt-1 text-sm text-slate-600">{intakeAccepted ? "Parcel accepted into origin PUDO custody." : intakeNeedsResolution ? "This parcel is held/refused. Record an explicit resolution before continuing." : physicalInspectionEvent ? "Choose one outcome after inspection." : "Complete physical inspection before making an intake decision."}</p></div><span className={`rounded-full px-3 py-1 text-xs font-medium ${intakeAccepted ? "bg-green-50 text-green-700" : intakeNeedsResolution ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-700"}`}>{intakeAccepted ? "Accepted" : intakeNeedsResolution ? "Resolution required" : lastIntakeDecision ? labels[lastIntakeDecision.eventType as ActivityType] : "Not completed"}</span></div>
               {intakeNeedsResolution && <Button className="mt-3" onClick={() => { setActivityType("intake_resolution_recorded"); setFiles([]); }}>Record resolution</Button>}
-              {lookup.endpoint === "origin" && physicalInspectionEvent && !lastIntakeDecision && <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => { setActivityType("intake_accepted"); setFiles([]); }}>Accept parcel</Button><Button variant="secondary" onClick={() => { setActivityType("intake_held"); setFiles([]); }}>Place on hold</Button><Button variant="secondary" onClick={() => { setActivityType("intake_refused"); setFiles([]); }}>Refuse parcel</Button></div>}
-              {intakeAccepted && <p className="mt-2 text-sm text-green-700">Origin PUDO custody is established. Driver assignment and physical handover are the next operational steps.</p>}
+              {lookup.endpoint === "origin" && physicalInspectionEvent && canChooseIntakeOutcome && <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => { setActivityType("intake_accepted"); setFiles([]); }}>Accept parcel</Button><Button variant="secondary" onClick={() => { setActivityType("intake_held"); setFiles([]); }}>Place on hold</Button><Button variant="secondary" onClick={() => { setActivityType("intake_refused"); setFiles([]); }}>Refuse parcel</Button></div>}
+              {intakeAccepted && <><p className="mt-2 text-sm text-green-700">Origin PUDO custody is established. Driver assignment and physical handover are the next operational steps.</p><div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => setActivityType("driver_assigned")}>Assign driver</Button><Button variant="secondary" onClick={() => setActivityType("custody_transferred_to_driver")}>Record physical handover</Button></div></>}
             </div>
           </div>
+          {showActionForm && <>
           {(!assignmentEvent || activityType !== "worker_assigned") && <div className="mt-5 border-t pt-4">
             <h3 className="font-semibold">{labels[activityType]}</h3>
             <p className="mt-1 text-sm text-slate-600">The authenticated partner records the activity. Select the registered person who physically performed it.</p>
@@ -308,6 +317,7 @@ export default function ParcelOperationsPage() {
             <span className="mt-1 block text-xs text-slate-500">JPG, PNG or WebP; maximum 5MB per photograph. Add up to 8 views of this parcel for this activity.</span>
           </label>}
           <div className="mt-5"><Button onClick={submitActivity} disabled={busy || !workerId || !options.includes(activityType)}>{busy ? "Saving…" : activityType === "worker_assigned" ? "Save worker assignment" : activityType === "inspection_recorded" ? "Save physical inspection" : activityType === "intake_accepted" ? "Confirm intake acceptance" : activityType === "intake_held" ? "Confirm hold" : activityType === "intake_refused" ? "Confirm refusal" : activityType === "intake_resolution_recorded" ? "Save resolution" : "Save parcel activity"}</Button><Button variant="secondary" className="ml-2" onClick={() => { setActivityType("inspection_recorded"); setFiles([]); setReason(""); }} disabled={busy}>Cancel</Button></div>
+          </>}
         </SurfaceCard>}
 
         {lookup && <SurfaceCard>
