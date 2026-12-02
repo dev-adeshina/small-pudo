@@ -31,7 +31,7 @@ const roleLabel = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g,
 const localStages = new Set(["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"]);
 const assignmentFor = (stage: string) => stage;
 
-function nextActions(lookup: Lookup, parcel: ParcelState | null): Action[] {
+function nextActions(lookup: Lookup, parcel: ParcelState | null, timeline: MovementEvent[]): Action[] {
   if (!parcel) return [];
   const state = parcel.custodyState || "none";
   const assigned = parcel.movementAssignments ?? {};
@@ -40,7 +40,7 @@ function nextActions(lookup: Lookup, parcel: ParcelState | null): Action[] {
     if (!assigned.origin_collection) actions.push({ kind: "assign", stage: "origin_collection", label: "Assign origin collection", description: "Choose the PUDO worker and transport method to collect the parcel from the sender.", receiver: "worker" });
     else actions.push({ kind: "handover", stage: "origin_collection", label: "Record collection from sender", description: "Record the physical collection from the sender by the assigned worker.", receiver: "worker" });
   }
-  if (state === "origin_local_transport" && lookup.endpoint === "origin") {
+  if (state === "origin_local_transport" && lookup.endpoint === "origin" && !timeline.some(event => event.eventType === "pudo_arrival_recorded")) {
     actions.push({ kind: "handover", stage: "origin_collection_arrived", label: "Record arrival at origin PUDO", description: "The collection worker has brought the parcel to the PUDO for inspection. Intake acceptance remains a separate step.", receiver: "pudo" });
   }
   if (state === "origin_pudo" && lookup.endpoint === "origin") {
@@ -238,9 +238,8 @@ export default function ParcelMovementsPage() {
     finally { setBusy(false); }
   }
 
-  const actions = lookup ? nextActions(lookup, parcel) : [];
+  const actions = lookup ? nextActions(lookup, parcel, timeline) : [];
   const selectedParcel = lookup?.parcels.find(item => item.parcelId === parcelId);
-  const assignedWorker = selected?.stage ? parcel?.movementAssignments?.[selected.stage] : null;
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER" navigation={nav} breadcrumbs={[{ label: "PUDO workspace", href: "/pudo-partner" }, { label: "Parcel movements" }]}>
@@ -268,11 +267,11 @@ export default function ParcelMovementsPage() {
 
         {lookup && selectedParcel && <SurfaceCard>
           <h2 className="text-lg font-semibold">Next operational step</h2>
-          {actions.length === 0 ? <p className="mt-3 text-sm text-slate-600">No movement action is currently available at this PUDO. Confirm that the parcel has completed its previous inspection, receipt or handover stage.</p> :
+          {actions.length === 0 ? <p className="mt-3 text-sm text-slate-600">{lookup.endpoint === "origin" && parcel?.custodyState === "origin_local_transport" && timeline.some(event => event.eventType === "pudo_arrival_recorded") ? <>The parcel has arrived for origin inspection. Complete inspection and intake acceptance on the <Link className="underline" href="/pudo-partner/parcel-operations">parcel timeline</Link> before continuing.</> : "No movement action is currently available at this PUDO. Confirm that the parcel has completed its previous inspection, receipt or handover stage."}</p> :
             <div className="mt-3 grid gap-3 md:grid-cols-2">{actions.map(action => <div key={action.stage} className="rounded-xl border p-4">
               <h3 className="font-semibold">{action.label}</h3><p className="mt-1 text-sm text-slate-600">{action.description}</p>
               <Button className="mt-3" variant={action.stage.includes("provider") ? "secondary" : "primary"} onClick={() => { setSelected(action); setFiles([]); setAcknowledged(false); setProviderName(""); setProviderRepresentativeName(""); setRecipientName(""); }}>
-                {action.kind === "assign" ? "Assign worker" : "Record handover"}
+                {action.kind === "assign" ? "Assign worker" : action.kind === "inspect" ? "Inspect parcel" : "Record handover"}
               </Button>
             </div>)}</div>}
         </SurfaceCard>}
