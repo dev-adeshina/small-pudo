@@ -1,38 +1,13 @@
 import { NextResponse } from "next/server";
-import {
-  createHash,
-  createHmac,
-  timingSafeEqual,
-  randomUUID,
-} from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 
 import { adminDb } from "@/lib/firebase-admin";
 import { createPaymentCommands } from "@/lib/shipment/payment-commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { isShipmentPaymentWebhook, verifyPaystackWebhookSignature } from "@/lib/shipment/paystack-webhook.mjs";
 
 export const runtime = "nodejs";
-
-function verifySignature(
-  rawBody: string,
-  signature: string | null,
-  secretKey: string
-): boolean {
-  if (!signature || !/^[a-f0-9]{128}$/i.test(signature)) {
-    return false;
-  }
-
-  const expected = createHmac("sha512", secretKey)
-    .update(rawBody)
-    .digest();
-
-  const received = Buffer.from(signature, "hex");
-
-  return (
-    received.length === expected.length &&
-    timingSafeEqual(received, expected)
-  );
-}
 
 export async function POST(request: Request) {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
@@ -50,7 +25,7 @@ export async function POST(request: Request) {
   const rawBody = await request.text();
 
   if (
-    !verifySignature(
+    !verifyPaystackWebhookSignature(
       rawBody,
       request.headers.get("x-paystack-signature"),
       secretKey
@@ -70,6 +45,7 @@ export async function POST(request: Request) {
       status?: unknown;
       amount?: unknown;
       currency?: unknown;
+      metadata?: unknown;
     };
   };
 
@@ -107,24 +83,20 @@ export async function POST(request: Request) {
   const reference = payment.reference;
 
   try {
-    // Find the order associated with this payment.
-    const orders = await adminDb
-      .collection("orders")
-      .where("paymentReference", "==", reference)
-      .limit(1)
-      .get();
-
-    if (orders.empty) {
-      // Shipment payments use the canonical Phase 3 payment repository rather
-      // than the storefront orders collection. Verify with Paystack again
-      // before allowing the shipment command to confirm booking.
+    // Shipment callbacks stay inside the explicitly selected shipment project.
+    if (isShipmentPaymentWebhook(payment.metadata)) {
+      const metadata = payment.metadata as { shipmentId: string; paymentId: string; purpose: string };
       const shipmentRuntime = createShipmentFirestoreRuntime();
       const shipmentPayment = await shipmentRuntime.ports.transaction.run(async (tx: unknown) =>
         shipmentRuntime.ports.payments.getByProviderReference(tx, reference)
       );
       if (!shipmentPayment) {
-        console.error("Successful Paystack payment has no matching order or shipment payment:", reference);
-        return NextResponse.json({ received: true });
+        console.error("Shipment Paystack webhook has no matching payment attempt:", reference);
+        return NextResponse.json({ error: "Shipment payment attempt is not available yet." }, { status: 500 });
+      }
+      if (shipmentPayment.shipmentId !== metadata.shipmentId || shipmentPayment.paymentId !== metadata.paymentId) {
+        console.error("Shipment Paystack webhook metadata does not match the recorded attempt:", reference);
+        return NextResponse.json({ error: "Shipment payment metadata mismatch." }, { status: 409 });
       }
       const commands = createPaymentCommands({
         ports: shipmentRuntime.ports,
@@ -138,13 +110,19 @@ export async function POST(request: Request) {
           const verified = await verifyResponse.json().catch(() => null);
           const verifiedPayment = verified?.data;
           return {
-            verified: verifyResponse.ok && verified?.status === true && verifiedPayment?.reference === providerReference,
+            verified: verifyResponse.ok && verified?.status === true &&
+              verifiedPayment?.reference === providerReference &&
+              verifiedPayment?.id === payment.id &&
+              verifiedPayment?.amount === payment.amount &&
+              verifiedPayment?.currency === payment.currency,
             provider: "paystack",
             providerReference: verifiedPayment?.reference,
             status: verifiedPayment?.status === "success" ? "successful" : verifiedPayment?.status,
             amountMinor: verifiedPayment?.amount,
             currency: verifiedPayment?.currency,
             verifiedAt: verifiedPayment?.paid_at,
+            providerTransactionId: verifiedPayment?.id,
+            providerStatus: verifiedPayment?.status,
           };
         },
       });
@@ -156,6 +134,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, shipmentStatus: shipmentResult.status });
     }
 
+    // The legacy storefront order payment path remains separate.
+    const orders = await adminDb.collection("orders")
+      .where("paymentReference", "==", reference).limit(1).get();
+    if (orders.empty) return NextResponse.json({ received: true });
     const orderRef = orders.docs[0].ref;
 
     // A deterministic key makes repeated delivery of this event safe.

@@ -136,6 +136,7 @@ export default function CustomerShipmentDetailPage() {
               <p>Quote valid until {date(shipment.currentQuote.validUntil)}</p>
               <p>Physical handover deadline: {shipment.currentQuote.handoverDeadline ? date(shipment.currentQuote.handoverDeadline) : "Not recorded"}</p>
               {shipment.currentQuote.lineItems?.map((line, index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, shipment.currentQuote!.currency, shipment.currentQuote!.decimalPlaces)}</p>)}
+              {shipment.paymentStatus && <p>Payment status: {pretty(shipment.paymentStatus)}</p>}
               {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
               {paymentError && <p className="customer-error" role="alert">{paymentError}</p>}
             </div>

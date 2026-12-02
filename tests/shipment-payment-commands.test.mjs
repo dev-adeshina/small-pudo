@@ -11,6 +11,7 @@ function fixture({
   verifier = async ({ providerReference }) => ({
     verified: true, provider: "paystack", providerReference,
     status: "successful", amountMinor: 50000, currency: "NGN",
+    providerTransactionId: 987654321, providerStatus: "success",
     verifiedAt: "2026-11-27T10:05:00.000Z",
   }),
 } = {}) {
@@ -150,6 +151,7 @@ test("booking is confirmed only after server-side provider verification matches 
   assert.equal(result.paymentStatus, "successful");
   assert.equal(state.shipment.bookingConfirmedAt, "2026-11-27T10:05:00.000Z");
   assert.equal(state.payments.get(attempt.paymentId).status, "successful");
+  assert.equal(state.payments.get(attempt.paymentId).providerTransactionId, 987654321);
   assert.equal(state.events.at(-1).eventType, "payment_verified_booking_confirmed");
 });
 
@@ -171,6 +173,7 @@ test("unverified provider responses and mismatched amounts cannot confirm a book
   const mismatch = fixture({ verifier: async ({ providerReference }) => ({
     verified: true, provider: "paystack", providerReference,
     status: "successful", amountMinor: 49999, currency: "NGN",
+    providerTransactionId: 987654322, providerStatus: "success",
   }) });
   const mismatchAttempt = await mismatch.commands.createPaymentAttempt({
     actor: { type: "customer", id: "customer-1" },
@@ -229,6 +232,23 @@ test("failed or abandoned attempts cannot later confirm a booking through a stal
   assert.equal(state.shipment.status, "Awaiting Payment");
 });
 
+
+test("expired payment attempts may be retried with a new provider reference", async () => {
+  const previousPayment = {
+    paymentId: "payment-expired", provider: "paystack", status: "expired",
+    providerReference: "expired-reference", amountMinor: 50000, currency: "NGN",
+    quoteRevisionId: "revision-1",
+  };
+  const { state, commands } = fixture({ paymentId: "payment-expired", previousPayment });
+  const result = await commands.createPaymentAttempt({
+    actor: { type: "customer", id: "customer-1" },
+    idempotencyKey: "retry-expired-payment",
+    shipmentId: "shipment-1",
+  });
+  assert.notEqual(result.paymentId, "payment-expired");
+  assert.notEqual(result.providerReference, "expired-reference");
+  assert.equal(state.shipment.paymentId, result.paymentId);
+});
 
 test("legacy quote revisions cannot create staging Paystack payment attempts", async () => {
   const { commands, state } = fixture();

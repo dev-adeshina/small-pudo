@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import { createShipmentEventContract } from "@/lib/shipment/contracts.mjs";
 
 import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
     if (providerPayment.status !== "success") {
       const nextStatus = providerPayment.status === "failed" ? "failed" :
         providerPayment.status === "abandoned" ? "abandoned" :
+        providerPayment.status === "expired" ? "expired" :
         ["ongoing", "pending"].includes(String(providerPayment.status)) ? "pending" : null;
       if (!nextStatus) {
         return NextResponse.json({ success: false, error: "Paystack has not reported a completed payment. Check again shortly." }, { status: 409 });
@@ -84,23 +86,41 @@ export async function POST(request: Request) {
           throw new Error("PAYMENT_NO_LONGER_CURRENT");
         }
         const timestamp = new Date().toISOString();
-        await runtime.ports.payments.updateAttempt(tx, ownership.paymentId, {
-          status: nextStatus,
-          providerStatus: String(providerPayment.status),
-          ...(nextStatus === "failed" ? { failedAt: timestamp } : {}),
-          ...(nextStatus === "abandoned" ? { abandonedAt: timestamp } : {}),
-        });
-        await runtime.ports.shipments.update(tx, ownership.shipmentId, {
-          paymentStatus: nextStatus,
-          updatedAt: timestamp,
-        });
+        if (payment.status !== nextStatus) {
+          await runtime.ports.payments.updateAttempt(tx, ownership.paymentId, {
+            status: nextStatus,
+            providerStatus: String(providerPayment.status),
+            ...(Number.isSafeInteger(providerPayment.id) ? { providerTransactionId: providerPayment.id } : {}),
+            ...(nextStatus === "failed" ? { failedAt: timestamp } : {}),
+            ...(nextStatus === "abandoned" ? { abandonedAt: timestamp } : {}),
+            ...(nextStatus === "expired" ? { expiredAt: timestamp } : {}),
+          });
+          await runtime.ports.shipments.update(tx, ownership.shipmentId, {
+            paymentStatus: nextStatus,
+            updatedAt: timestamp,
+          });
+          await runtime.ports.events.append(tx, createShipmentEventContract({
+            eventId: `payment_status_${randomUUID()}`,
+            shipmentId: ownership.shipmentId,
+            eventType: "payment_status_changed",
+            actor: { type: "customer", id: customer.uid },
+            occurredAt: timestamp,
+            visibility: ["customer", "admin"],
+            summary: `Paystack reported the payment status as ${nextStatus}.`,
+            evidenceRefs: [ownership.paymentId, reference.trim(), ...(Number.isSafeInteger(providerPayment.id) ? [String(providerPayment.id)] : [])],
+            idempotencyKey: `payment_status:${ownership.paymentId}:${nextStatus}`,
+          }));
+        }
       });
       return NextResponse.json({
         success: false,
+        shipmentId: ownership.shipmentId,
         paymentStatus: nextStatus,
         error: nextStatus === "pending"
           ? "Your payment is still processing. Check again shortly."
-          : "Paystack did not complete this payment. You can return to the shipment and try again.",
+          : nextStatus === "expired"
+            ? "This payment session has expired. Return to your shipment to start a new payment."
+            : "Paystack did not complete this payment. You can return to the shipment and try again.",
       }, { status: 409 });
     }
 
@@ -115,6 +135,8 @@ export async function POST(request: Request) {
         amountMinor: providerPayment.amount,
         currency: providerPayment.currency,
         verifiedAt: providerPayment.paid_at,
+        providerTransactionId: providerPayment.id,
+        providerStatus: providerPayment.status,
       }),
     });
     const result = await commands.confirmVerifiedPayment({

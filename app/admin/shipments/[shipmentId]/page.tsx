@@ -666,9 +666,15 @@ export default function AdminShipmentDetailPage() {
                 {shipment.payment ? <>
                   <StatusBadge label={readable(shipment.payment.status)} tone={statusTone(String(shipment.payment.status ?? ""))} />
                   <p>Provider: {text(shipment.payment.provider)}</p>
+                  <p>Provider status: {text(shipment.payment.providerStatus)}</p>
                   <p>Reference: {text(shipment.payment.providerReference)}</p>
+                  <p>Paystack transaction ID: {text(shipment.payment.providerTransactionId)}</p>
                   <p>Amount: {money(shipment.payment.amountMinor, shipment.payment.currency, ((shipment.quote?.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p>
+                  <p>Attempt created: {formatDate(shipment.payment.createdAt)}</p>
                   <p>Verified: {formatDate(shipment.payment.verifiedAt)}</p>
+                  {shipment.payment.failedAt && <p>Failed: {formatDate(shipment.payment.failedAt)}</p>}
+                  {shipment.payment.abandonedAt && <p>Abandoned: {formatDate(shipment.payment.abandonedAt)}</p>}
+                  {shipment.payment.expiredAt && <p>Expired: {formatDate(shipment.payment.expiredAt)}</p>}
                 </> : <p className="vl-admin-shipment-muted">No payment attempt is linked to this shipment.</p>}
               </section>
 
