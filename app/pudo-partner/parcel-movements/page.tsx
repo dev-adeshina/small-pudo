@@ -193,20 +193,21 @@ export default function ParcelMovementsPage() {
         if (!receivingWorkerId) throw new Error("Select the worker to assign.");
         payload.assignedWorkerId = receivingWorkerId;
         payload.transportMode = transportMode;
-      } else if (action.kind === "handover") {
-        if (!acknowledged) throw new Error("Confirm that the receiving person acknowledged the physical handover.");
-        payload.receiverAcknowledged = true;
-        if (action.receiver === "worker" || action.receiver === "pudo") payload.receivingWorkerId = receivingWorkerId;
-        if (action.receiver === "provider") {
-          payload.providerName = providerName; payload.providerRepresentativeName = providerRepresentativeName;
-          payload.providerRepresentativePhone = providerRepresentativePhone;
-        }
-        if (action.receiver === "recipient") { payload.recipientName = recipientName; payload.recipientPhone = recipientPhone; }
-        if (localStages.has(action.stage)) {
-          payload.transportMode = transportMode;
-          if (action.stage === "origin_collection" || action.stage === "origin_dispatch" ||
-              action.stage === "destination_collection" || action.stage === "destination_delivery") {
-            payload.receivingWorkerId = receivingWorkerId;
+      } else {
+        if (action.kind === "handover") {
+          if (!acknowledged) throw new Error("Confirm that the receiving person acknowledged the physical handover.");
+          payload.receiverAcknowledged = true;
+          if (action.receiver === "worker" || action.receiver === "pudo") payload.receivingWorkerId = receivingWorkerId;
+          if (action.receiver === "provider") {
+            payload.providerName = providerName; payload.providerRepresentativeName = providerRepresentativeName;
+            payload.providerRepresentativePhone = providerRepresentativePhone;
+          }
+          if (action.receiver === "recipient") { payload.recipientName = recipientName; payload.recipientPhone = recipientPhone; }
+          if (localStages.has(action.stage)) {
+            payload.transportMode = transportMode;
+            if (["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"].includes(action.stage)) {
+              payload.receivingWorkerId = receivingWorkerId;
+            }
           }
         }
         if (!files.length) throw new Error(action.kind === "inspect" ? "Upload at least one destination inspection photograph." : "Upload at least one photograph of the physical handover.");
@@ -214,11 +215,11 @@ export default function ParcelMovementsPage() {
         for (const file of files) {
           const form = new FormData();
           form.append("locationId", locationId); form.append("workerId", actorWorkerId);
-          form.append("activityType", action.kind === "inspect" ? "destination_inspection_recorded" : "custody_handover_recorded"); form.append("shipmentId", lookup.shipmentId);
-          form.append("parcelId", parcelId); form.append("file", file);
+          form.append("activityType", action.kind === "inspect" ? "destination_inspection_recorded" : "custody_handover_recorded");
+          form.append("shipmentId", lookup.shipmentId); form.append("parcelId", parcelId); form.append("file", file);
           const upload = await fetch("/api/pudo-partner/parcel-evidence", { method: "POST", headers: await headers(), body: form });
           const uploaded = await upload.json();
-          if (!upload.ok || !uploaded.evidenceId) throw new Error(uploaded.error || "A handover photograph could not be uploaded.");
+          if (!upload.ok || !uploaded.evidenceId) throw new Error(uploaded.error || "A parcel photograph could not be uploaded.");
           evidenceIds.push(uploaded.evidenceId);
         }
         payload.photoEvidenceIds = evidenceIds;
