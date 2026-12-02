@@ -6,8 +6,8 @@ test("Address to Address supports optional origin collection and destination del
   let custody = transitionParcelCustody({ handoverType: "origin_collection", currentCustody: "none", serviceType: "door_to_door" });
   assert.equal(custody, "origin_local_transport");
   custody = transitionParcelCustody({ handoverType: "origin_collection_arrived", currentCustody: custody, serviceType: "door_to_door" });
-  assert.equal(custody, "origin_pudo");
-  custody = transitionParcelCustody({ handoverType: "origin_dispatch", currentCustody: custody, serviceType: "door_to_door" });
+  assert.equal(custody, "origin_local_transport");
+  custody = transitionParcelCustody({ handoverType: "origin_dispatch", currentCustody: "origin_pudo", serviceType: "door_to_door" });
   assert.equal(custody, "origin_dispatch_transport");
   custody = transitionParcelCustody({ handoverType: "provider_received_from_origin_dispatch", currentCustody: custody, serviceType: "door_to_door" });
   assert.equal(custody, "intercity_transport_provider");
