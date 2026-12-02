@@ -296,8 +296,6 @@ export async function POST(request: Request) {
         tx.update(parcelRef, { assignedWorkerId: workerId, assignedWorkerLocationId: locationId, assignedWorkerAt: now });
         event.assignment = { assignedWorkerId: workerId, assignedWorkerName: worker.data()?.name ?? null, assignedWorkerRole: worker.data()?.role ?? null };
       } else if (activityType === "inspection_recorded") {
-        event.inspectionPhase = "physical_intake";
-        event.summary = "Origin PUDO physical parcel inspection recorded.";
         event.measurements = body.measurements;
         event.condition = body.condition;
         event.packagingCondition = body.packagingCondition;
@@ -305,15 +303,27 @@ export async function POST(request: Request) {
         event.contentsMatch = body.contentsMatch === true;
         event.visibleDamage = body.visibleDamage === true;
         event.discrepancy = typeof body.discrepancy === "string" ? body.discrepancy.trim() : null;
-        tx.update(parcelRef, {
-          intakeInspection: {
-            measurements: body.measurements, condition: body.condition,
-            packagingCondition: body.packagingCondition, result: body.inspectionResult,
-            contentsMatch: body.contentsMatch === true, visibleDamage: body.visibleDamage === true,
-            discrepancy: typeof body.discrepancy === "string" ? body.discrepancy.trim() : null,
-            inspectedAt: now, inspectedByWorkerId: workerId, inspectionEventId: eventId,
-          },
-        });
+        if (!paidAndConfirmed) {
+          event.inspectionPhase = "quotation";
+          event.summary = "Pre-payment parcel measurements recorded for quotation review.";
+          tx.update(parcelRef, {
+            actualMeasurements: body.measurements, condition: body.condition,
+            packagingCondition: body.packagingCondition, inspectionResult: body.inspectionResult,
+            lastInspectedAt: now, lastInspectedByWorkerId: workerId,
+          });
+        } else {
+          event.inspectionPhase = "physical_intake";
+          event.summary = "Origin PUDO physical parcel inspection recorded.";
+          tx.update(parcelRef, {
+            intakeInspection: {
+              measurements: body.measurements, condition: body.condition,
+              packagingCondition: body.packagingCondition, result: body.inspectionResult,
+              contentsMatch: body.contentsMatch === true, visibleDamage: body.visibleDamage === true,
+              discrepancy: typeof body.discrepancy === "string" ? body.discrepancy.trim() : null,
+              inspectedAt: now, inspectedByWorkerId: workerId, inspectionEventId: eventId,
+            },
+          });
+        }
       } else if (activityType === "intake_accepted") {
         custodyStatus = custodyTransition(activityType, custodyStatus);
         event.summary = "Parcel physically accepted into origin PUDO custody.";
