@@ -29,7 +29,6 @@ const nav: WorkspaceNavigationItem[] = [
 
 const roleLabel = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, letter => letter.toUpperCase());
 const localStages = new Set(["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"]);
-const assignmentFor = (stage: string) => stage;
 
 function nextActions(lookup: Lookup, parcel: ParcelState | null, timeline: MovementEvent[]): Action[] {
   if (!parcel || lookup.prepaymentInspectionOnly) return [];
@@ -271,7 +270,11 @@ export default function ParcelMovementsPage() {
           {actions.length === 0 ? <p className="mt-3 text-sm text-slate-600">{lookup.endpoint === "origin" && parcel?.custodyState === "origin_local_transport" && timeline.some(event => event.eventType === "pudo_arrival_recorded") ? <>The parcel has arrived for origin inspection. Complete inspection and intake acceptance on the <Link className="underline" href="/pudo-partner/parcel-operations">parcel timeline</Link> before continuing.</> : "No movement action is currently available at this PUDO. Confirm that the parcel has completed its previous inspection, receipt or handover stage."}</p> :
             <div className="mt-3 grid gap-3 md:grid-cols-2">{actions.map(action => <div key={action.stage} className="rounded-xl border p-4">
               <h3 className="font-semibold">{action.label}</h3><p className="mt-1 text-sm text-slate-600">{action.description}</p>
-              <Button className="mt-3" variant={action.stage.includes("provider") ? "secondary" : "primary"} onClick={() => { setSelected(action); setFiles([]); setAcknowledged(false); setProviderName(""); setProviderRepresentativeName(""); setRecipientName(""); }}>
+              <Button className="mt-3" variant={action.stage.includes("provider") ? "secondary" : "primary"} onClick={() => {
+                setSelected(action); setFiles([]); setAcknowledged(false); setProviderName(""); setProviderRepresentativeName(""); setRecipientName("");
+                if (["origin_collection_arrived", "provider_received_from_origin_dispatch", "destination_collection_received", "recipient_delivery"].includes(action.stage) && parcel?.currentCustodianWorkerId) setActorWorkerId(parcel.currentCustodianWorkerId);
+                if (action.receiver === "pudo") setReceivingWorkerId(workers[0]?.personnelId ?? "");
+              }}>
                 {action.kind === "assign" ? "Assign worker" : action.kind === "inspect" ? "Inspect parcel" : "Record handover"}
               </Button>
             </div>)}</div>}
@@ -285,7 +288,7 @@ export default function ParcelMovementsPage() {
               <select className="mt-1 w-full rounded-lg border p-3" value={actorWorkerId} onChange={e=>setActorWorkerId(e.target.value)}>{workers.map(w=><option key={w.personnelId} value={w.personnelId}>{w.name} — {roleLabel(w.role)}</option>)}</select>
             </label>
             {(selected.kind === "assign" || selected.receiver === "worker" || selected.receiver === "pudo") && <label className="text-sm font-medium">{selected.kind === "assign" ? "Worker to assign" : selected.receiver === "pudo" ? "PUDO receiving worker" : "Receiving local transport worker"}
-              <select className="mt-1 w-full rounded-lg border p-3" value={receivingWorkerId} onChange={e=>setReceivingWorkerId(e.target.value)}>{workers.map(w=><option key={w.personnelId} value={w.personnelId}>{w.name} — {roleLabel(w.role)}</option>)}</select>
+              <select className="mt-1 w-full rounded-lg border p-3" value={receivingWorkerId} onChange={e=>setReceivingWorkerId(e.target.value)}>{(selected.receiver === "pudo" ? workers : workers.filter(w=>["bike_rider","driver","collection_personnel","delivery_personnel"].includes(w.role))).map(w=><option key={w.personnelId} value={w.personnelId}>{w.name} — {roleLabel(w.role)}</option>)}</select>
             </label>}
             {(selected.kind === "assign" || localStages.has(selected.stage)) && <label className="text-sm font-medium">Transport method
               <select className="mt-1 w-full rounded-lg border p-3" value={transportMode} onChange={e=>setTransportMode(e.target.value)}><option value="bike">Bike</option><option value="car">Car</option><option value="van">Van</option><option value="other">Other</option></select>
