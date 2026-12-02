@@ -20,7 +20,7 @@ function stagingQuote() {
     eligibility: {
       eligible: true, outcome: "eligible", recordId: "eligibility-1", serviceCode: "express",
       origin: shipmentRecord.origin, destination: shipmentRecord.destination,
-      decidedBy: "operations-1", decidedAt: "2026-11-27T09:10:00.000Z",
+      evaluatedBy: "operations-1", evaluatedAt: issuedAt,
       validUntil: "2026-11-28T09:10:00.000Z", evidenceReferences: ["eligibility/eligibility-1"],
     },
     pricing: {
