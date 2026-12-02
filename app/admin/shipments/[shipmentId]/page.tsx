@@ -34,6 +34,7 @@ type ShipmentDetail = RecordValue & {
   documents?: RecordValue[];
   quote?: RecordValue | null;
   payment?: RecordValue | null;
+  paymentAttempts?: RecordValue[];
   customerId?: string;
   customer?: RecordValue;
   reviewFlags?: RecordValue[];
@@ -676,6 +677,19 @@ export default function AdminShipmentDetailPage() {
                   {shipment.payment.abandonedAt && <p>Abandoned: {formatDate(shipment.payment.abandonedAt)}</p>}
                   {shipment.payment.expiredAt && <p>Expired: {formatDate(shipment.payment.expiredAt)}</p>}
                 </> : <p className="vl-admin-shipment-muted">No payment attempt is linked to this shipment.</p>}
+                {(shipment.paymentAttempts ?? []).filter(attempt => attempt.paymentId !== shipment.payment?.paymentId).length > 0 && <div className="mt-4 border-t pt-4">
+                  <h3 className="mb-2 font-semibold">Previous payment attempts</h3>
+                  {(shipment.paymentAttempts ?? []).filter(attempt => attempt.paymentId !== shipment.payment?.paymentId).map(attempt => <article className="mb-3 rounded-lg border p-3" key={String(attempt.paymentId)}>
+                    <StatusBadge label={readable(attempt.status)} tone={statusTone(String(attempt.status ?? ""))} />
+                    <p>Reference: {text(attempt.providerReference)}</p>
+                    <p>Provider transaction ID: {text(attempt.providerTransactionId)}</p>
+                    <p>Amount: {money(attempt.amountMinor, attempt.currency, ((shipment.quote?.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p>
+                    <p>Created: {formatDate(attempt.createdAt)} · Verified: {formatDate(attempt.verifiedAt)}</p>
+                    {attempt.failedAt && <p>Failed: {formatDate(attempt.failedAt)}</p>}
+                    {attempt.abandonedAt && <p>Abandoned: {formatDate(attempt.abandonedAt)}</p>}
+                    {attempt.expiredAt && <p>Expired: {formatDate(attempt.expiredAt)}</p>}
+                  </article>)}
+                </div>}
               </section>
 
               <section className="vl-admin-shipment-card">
