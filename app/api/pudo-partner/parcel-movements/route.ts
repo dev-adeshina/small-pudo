@@ -154,6 +154,15 @@ export async function POST(request: Request) {
         fail("Only confirmed, successfully paid shipments can enter parcel movement.", 409);
       }
       const serviceType = String(shipmentData.serviceType ?? "");
+      const serviceOptions = row(shipmentData.serviceOptions);
+      const originProviderHandover = serviceOptions.originProviderHandover === "pudo_dispatch" ? "pudo_dispatch" : "provider_pickup";
+      const destinationProviderHandover = serviceOptions.destinationProviderHandover === "pudo_collection" ? "pudo_collection" : "provider_delivery";
+      if ((["origin_dispatch", "provider_received_from_origin_dispatch"].includes(handoverType) && originProviderHandover !== "pudo_dispatch") ||
+          (handoverType === "provider_pickup" && originProviderHandover !== "provider_pickup") ||
+          (["destination_collection", "destination_collection_received"].includes(handoverType) && destinationProviderHandover !== "pudo_collection") ||
+          (handoverType === "provider_delivery" && destinationProviderHandover !== "provider_delivery")) {
+        fail("This physical handover does not match the provider arrangement selected and priced by the customer.", 409);
+      }
       const originId = endpointPudoId(shipmentData.origin);
       const destinationId = endpointPudoId(shipmentData.destination);
       const isOriginStage = ORIGIN_STAGES.has(handoverType);
