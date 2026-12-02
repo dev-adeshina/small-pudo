@@ -229,8 +229,7 @@ export function createPudoPartnerOperationsStore({
         transaction.create(versionDocument, { locationId, ...feeRecord });
         transaction.create(auditRef, {
           action: "pudo_service_fees_configured", actorType: "pudo_partner", actorUid: partnerUid,
-          locationId, timestamp: now, version, collectionFeeNgn: serviceFees.collectionFeeNgn,
-          receivingFeeNgn: serviceFees.receivingFeeNgn, reason,
+          locationId, timestamp: now, version, ...serviceFees, reason,
         });
         return { locationId, serviceFees: { ...serviceFees, currency: "NGN", version, reason } };
       });
