@@ -211,12 +211,20 @@ export async function POST(request: Request) {
           eventType: "movement_worker_assigned", handoverType, actor: { type: "pudo_partner", id: auth.uid },
           performedByWorkerId: String(body.workerId), performedByWorkerName: worker.data()?.name ?? null,
           locationId: String(body.locationId), assignedWorkerId, assignedWorkerName: otherWorker?.data()?.name ?? null,
-          assignedWorkerRole: otherWorker?.data()?.role ?? null, occurredAt: now, visibility: ["pudo", "admin"],
+          assignedWorkerRole: otherWorker?.data()?.role ?? null,
+          assignment: { assignedWorkerId, assignedWorkerName: otherWorker?.data()?.name ?? null, assignedWorkerRole: otherWorker?.data()?.role ?? null },
+          occurredAt: now, visibility: ["pudo", "admin"],
         };
-        tx.update(parcelRef, { movementAssignments: { ...assignments, [handoverType]: {
+        const assignmentPatch: Row = { movementAssignments: { ...assignments, [handoverType]: {
           workerId: assignedWorkerId, workerName: otherWorker?.data()?.name ?? null,
           role: otherWorker?.data()?.role ?? null, locationId: String(body.locationId), transportMode: body.transportMode, assignedAt: now,
-        } } });
+        } } };
+        if (handoverType === "origin_collection") {
+          assignmentPatch.assignedWorkerId = assignedWorkerId;
+          assignmentPatch.assignedWorkerLocationId = String(body.locationId);
+          assignmentPatch.assignedWorkerAt = now;
+        }
+        tx.update(parcelRef, assignmentPatch);
         tx.create(eventRef, event);
         return { alreadyRecorded: false, eventId, custodyChanged: false };
       }
