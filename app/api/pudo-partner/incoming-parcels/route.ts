@@ -220,10 +220,12 @@ export async function POST(request: Request) {
         serviceType: selectedShipment.serviceType ?? null,
         serviceCode: selectedShipment.serviceCode ?? null,
         status: selectedShipment.status,
-        origin: { type: "pudo", pudoLocationId: locationId },
+        origin: row(selectedShipment.origin).type === "pudo"
+          ? { type: "pudo", pudoLocationId: locationId }
+          : { type: "address", addressId: row(selectedShipment.origin).addressId, operationalPudoLocationId: locationId },
         destination: row(selectedShipment.destination).type === "pudo"
           ? { type: "pudo", pudoLocationId: row(selectedShipment.destination).pudoLocationId }
-          : { type: "address" },
+          : { type: "address", addressId: row(selectedShipment.destination).addressId, operationalPudoLocationId: row(selectedShipment.destination).operationalPudoLocationId ?? null },
         parcels: selectedParcelSnapshots.map(safeParcel),
         identifiedByWorker: result.identifiedByWorker,
         custodyAccepted: false,
