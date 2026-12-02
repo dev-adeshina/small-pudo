@@ -245,6 +245,8 @@ export default function ParcelOperationsPage() {
               <select className="mt-1 w-full rounded-lg border p-3" value={activityType} onChange={event => { setActivityType(event.target.value as ActivityType); setFiles([]); }}>
                 {options.map(option => <option key={option} value={option}>{labels[option]}</option>)}
               </select>
+              {lastIntakeDecision?.eventType === "intake_refused" && <span className="mt-1 block text-xs text-amber-700">This parcel was refused. No further intake action is available here.</span>}
+              {lastIntakeDecision?.eventType === "intake_held" && <span className="mt-1 block text-xs text-amber-700">Resolve the hold with a reason before continuing intake.</span>}
             </label>
             <label className="text-sm font-medium">Person responsible
               <select className="mt-1 w-full rounded-lg border p-3" value={workerId} onChange={event => { setWorkerId(event.target.value); if (activityType !== "worker_assigned") setActivityType("worker_assigned"); setFiles([]); }}>
