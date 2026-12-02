@@ -76,10 +76,32 @@ test("staging quote authority requires exact positive DEC-047 endpoint eligibili
   })), /positive PUDO operational evaluation/);
 });
 
-test("staging quote authority blocks address endpoints until operational mapping exists", () => {
-  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
-    destination: { type: "address", city: "Lagos" },
-  })), /exact PUDO endpoint/);
+test("staging quote authority preserves address endpoints and exact operational PUDO mapping evidence", () => {
+  const origin = {
+    type: "address", addressId: "sender-address", country: "Nigeria", state: "Lagos",
+    city: "Surulere", addressDescription: "12 Example Street", operationalPudoLocationId: "pudo-origin",
+    geo: { latitude: 6.5, longitude: 3.35, candidateId: "geo-origin", provider: "openrouteservice_geocoder", formattedAddress: "12 Example Street, Lagos" },
+    operationalPudoSelection: { locationId: "pudo-origin", provider: "openrouteservice", outboundDistanceMeters: 1200, returnDistanceMeters: 1300, roundTripDistanceMeters: 2500, selectedAt: "2026-11-29T10:01:00.000Z", evidenceReferences: ["pudoLocations/pudo-origin"] },
+  };
+  const destination = {
+    type: "address", addressId: "recipient-address", country: "Nigeria", state: "Oyo",
+    city: "Ibadan", addressDescription: "8 Sample Road", operationalPudoLocationId: "pudo-destination",
+    geo: { latitude: 7.3, longitude: 3.9, candidateId: "geo-destination", provider: "openrouteservice_geocoder", formattedAddress: "8 Sample Road, Ibadan" },
+    operationalPudoSelection: { locationId: "pudo-destination", provider: "openrouteservice", outboundDistanceMeters: 2100, returnDistanceMeters: 2200, roundTripDistanceMeters: 4300, selectedAt: "2026-11-29T10:02:00.000Z", evidenceReferences: ["pudoLocations/pudo-destination"] },
+  };
+  const base = validSnapshot();
+  const snapshot = createQuoteAuthoritySnapshot({
+    ...base, origin, destination,
+    eligibility: { ...base.eligibility, origin: { type: "pudo", pudoLocationId: "pudo-origin" }, destination: { type: "pudo", pudoLocationId: "pudo-destination" } },
+  });
+  assert.equal(snapshot.origin.type, "address");
+  assert.equal(snapshot.origin.addressId, "sender-address");
+  assert.equal(snapshot.origin.operationalPudoLocationId, "pudo-origin");
+  assert.equal(snapshot.destination.type, "address");
+  assert.equal(snapshot.destination.operationalPudoLocationId, "pudo-destination");
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...base, destination: { type: "address", addressId: "unmapped", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "No mapping" },
+  }), /operationalPudoLocationId is required/);
 });
 
 test("staging quote authority rejects non-NGN or non-Paystack money policies", () => {
