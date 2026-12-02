@@ -9,6 +9,7 @@ function makeStore({ accountStatus = "approved", lifecycle = "active", activatio
   const records = new Map([
     [`pudoPartnerAccounts/${partnerUid}`, { accountStatus }],
     [`pudoLocations/${locationId}`, { partnerUid, lifecycle }],
+    [`pudoLocationApprovals/${locationId}`, { status: "approved" }],
     ...(activationStatus ? [[`pudoLocationActivations/${locationId}`, { status: activationStatus }]] : []),
   ]);
   let nextId = 0;
@@ -63,7 +64,7 @@ function makeStore({ accountStatus = "approved", lifecycle = "active", activatio
   };
 }
 
-const person = { name: "Test Worker", role: "bike_rider" };
+const person = { name: "Test Worker", phone: "+234 801 234 5678", role: "bike_rider" };
 
 test("personnel registration is blocked until the PUDO location is activated", async () => {
   const { store } = makeStore({ lifecycle: "submitted", activationStatus: null });
@@ -89,13 +90,13 @@ test("personnel registration accepts a valid role only for an activated owned lo
   const saved = records.get(`pudoLocations/${locationId}/personnel/${created.personnelId}`);
   assert.equal(saved.partnerUid, partnerUid);
   assert.equal(saved.createdBy, partnerUid);
-  assert.equal(records.get(`pudoLocations/${locationId}/auditEvents/generated-2`)?.action, "pudo_personnel_registered");
+  assert.equal(records.get(`pudoLocations/${locationId}/auditEvents/generated-2`)?.action, "pudo_worker_registered");
 });
 
 test("personnel registration rejects arbitrary role values", async () => {
   const { store } = makeStore();
   await assert.rejects(
-    store.create(partnerUid, locationId, { name: "Test Worker", role: "super_admin" }),
+    store.create(partnerUid, locationId, { name: "Test Worker", phone: "+234 801 234 5678", role: "super_admin" }),
     /Select a valid PUDO operational role/,
   );
 });

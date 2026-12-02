@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { Activity, ClipboardList, Package, Camera, Bike, CalendarClock, MapPin, Plus, LogOut, LayoutDashboard } from "lucide-react";
+import { Activity, ClipboardList, Package, PackageSearch, Camera, Bike, CalendarClock, MapPin, Plus, LogOut, LayoutDashboard } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { WorkspaceShell, type WorkspaceNavigationItem } from "@/components/design-system/WorkspaceShell";
 import { PageHeader } from "@/components/design-system/PageHeader";
@@ -12,6 +12,7 @@ import { SurfaceCard } from "@/components/design-system/SurfaceCard";
 import { Button } from "@/components/design-system/Button";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
+import { NIGERIAN_STATES } from "@/lib/geo/nigeria-location";
 
 type PartnerProfile = {
   businessName: string;
@@ -48,6 +49,8 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Parcel intake", href: "/pudo-partner#intake", section: "OPERATIONS", icon: Camera },
   { label: "Door pickup", href: "/pudo-partner#door-pickup", section: "OPERATIONS", icon: Bike },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
+  { label: "Incoming parcels", href: "/pudo-partner/incoming-parcels", section: "OPERATIONS", icon: PackageSearch },
+  { label: "Parcel timeline", href: "/pudo-partner/parcel-operations", section: "OPERATIONS", icon: ClipboardList },
   { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
@@ -107,6 +110,8 @@ export default function PudoPartnerDashboard() {
   const [identityConsent, setIdentityConsent] = useState(false);
   const [locationName, setLocationName] = useState("");
   const [address, setAddress] = useState("");
+  const [locationState, setLocationState] = useState("");
+  const [locationCity, setLocationCity] = useState("");
   const [note, setNote] = useState("");
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
@@ -204,7 +209,7 @@ export default function PudoPartnerDashboard() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          locationName, address, registrationNote: note,
+          locationName, address, state: locationState, city: locationCity, registrationNote: note,
           latitude: Number(latitude), longitude: Number(longitude), captureMethod: "manual",
         }),
       });
@@ -367,9 +372,9 @@ export default function PudoPartnerDashboard() {
           )}
         </SurfaceCard>
 
-        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Operational queues will appear as shipment identification and custody workflows are implemented.</p></div></div>
+        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Identify confirmed incoming bookings, record physical intake and manage dispatch handovers.</p></div></div>
         <section className="vl-pudo-operations-grid">
-          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Incoming parcels</h3><p>Identify expected shipments addressed to your activated station.</p><span className="vl-pudo-coming">Parcel identification is scheduled for M6.4</span></div></article>
+          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Incoming parcels</h3><p>Match a confirmed shipment or parcel reference to a booking for this origin PUDO.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/incoming-parcels">Identify incoming parcel</Link></div></article>
           <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Record physical receipt, photographs, measured weight, dimensions and condition.</p><span className="vl-pudo-coming">Physical intake workflow is scheduled for M6.5</span></div></article>
           <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>See pickup requests, customer addresses, schedules and responsible personnel.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
           <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p>{profile.accountStatus === "approved" ? <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link> : <span className="vl-pudo-coming">Available after Admin approval</span>}</div></article>
@@ -407,6 +412,8 @@ export default function PudoPartnerDashboard() {
           <SurfaceCard>
             {profile.accountStatus !== "approved" ? <FeedbackState variant="empty" title="Admin approval required" description="Location registration becomes available after your partner account is approved." /> : <form className="vl-pudo-form" onSubmit={submitApplication}>
               <label className="vl-field"><span className="vl-field__label">Location name</span><input className="vl-field__input" required maxLength={160} value={locationName} onChange={e=>setLocationName(e.target.value)} disabled={busy}/></label>
+              <label className="vl-field"><span className="vl-field__label">State</span><select className="vl-field__input" required value={locationState} onChange={e=>setLocationState(e.target.value)} disabled={busy}><option value="">Select state</option>{NIGERIAN_STATES.map(state=><option key={state} value={state}>{state}</option>)}</select></label>
+              <label className="vl-field"><span className="vl-field__label">City / area</span><input className="vl-field__input" required maxLength={120} value={locationCity} onChange={e=>setLocationCity(e.target.value)} placeholder="e.g. Bariga, Ikeja, GRA" disabled={busy}/><small>Enter the actual city, town or neighbourhood where this station is located.</small></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Physical address</span><textarea className="vl-field__input" required maxLength={1000} rows={3} value={address} onChange={e=>setAddress(e.target.value)} disabled={busy}/></label>
               <label className="vl-field vl-pudo-form-wide"><span className="vl-field__label">Additional information (optional)</span><textarea className="vl-field__input" maxLength={1000} rows={2} value={note} onChange={e=>setNote(e.target.value)} disabled={busy}/></label>
               <label className="vl-field"><span className="vl-field__label">Latitude</span><input className="vl-field__input" type="number" step="any" required value={latitude} onChange={e=>setLatitude(e.target.value)} disabled={busy}/></label>

@@ -41,7 +41,9 @@ type ShipmentDetail = RecordValue & {
   roadRouteSnapshots?: RecordValue[];
   quotationPreflight?: {
     status: string;
+    preparationAllowed: boolean;
     issuanceAllowed: boolean;
+    issuanceNotice: string;
     blockers: string[];
     serviceType: string;
     serviceLevel: string | null;
@@ -466,12 +468,13 @@ export default function AdminShipmentDetailPage() {
             <section className="vl-admin-shipment-card">
               <h2>Quotation readiness</h2>
               <StatusBadge
-                label={shipment.quotationPreflight?.issuanceAllowed ? "Ready for controlled issuance" : "Quotation blocked"}
-                tone={shipment.quotationPreflight?.issuanceAllowed ? "success" : "warning"}
+                label={shipment.quotationPreflight?.preparationAllowed ? "Non-payable preparation ready" : "Preparation blocked"}
+                tone={shipment.quotationPreflight?.preparationAllowed ? "success" : "warning"}
               />
               <p className="vl-admin-shipment-muted">
                 {shipment.quotationPreflight?.explanation ?? "The read-only quotation preflight is unavailable."}
               </p>
+              {shipment.quotationPreflight?.issuanceNotice ? <p className="vl-admin-shipment-muted">{shipment.quotationPreflight.issuanceNotice}</p> : null}
               <div className="vl-admin-shipment-two-col">
                 <div><span>SHIPMENT SERVICE</span><strong>{readable(shipment.quotationPreflight?.serviceType ?? shipment.serviceType)}</strong></div>
                 <div><span>REQUESTED SERVICE LEVEL</span><strong>{readable(shipment.serviceCode ?? shipment.quotationPreflight?.serviceLevel ?? "not recorded")}</strong></div>

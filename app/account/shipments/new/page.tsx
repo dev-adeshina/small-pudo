@@ -13,6 +13,7 @@ import { WorkspaceShell } from "@/components/design-system/WorkspaceShell";
 import { customerWorkspaceNavigation } from "@/components/design-system/workspace-navigation";
 import { Button } from "@/components/design-system/Button";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
+import { NIGERIAN_STATES } from "@/lib/geo/nigeria-location";
 
 type ServiceType = "pudo_to_pudo" | "door_to_pudo" | "pudo_to_door" | "door_to_door";
 type ServiceCode = "standard" | "express" | "scheduled";
@@ -25,7 +26,7 @@ type Address = {
   addressId: string; label: string; fullName: string; phone: string; email?: string;
   country: string; state: string; city: string; addressDescription: string;
 };
-type Pudo = { locationId: string; name: string; address: string; partnerBusinessName?: string };
+type Pudo = { locationId: string; name: string; address: string; state: string; city: string; partnerBusinessName?: string };
 
 const SERVICES: Array<{ value: ServiceType; label: string; description: string; origin: string; destination: string }> = [
   { value: "pudo_to_pudo", label: "PUDO to PUDO", description: "Drop off and collect at convenient VeriLyft partner points.", origin: "PUDO drop-off", destination: "PUDO collection" },
@@ -55,6 +56,10 @@ export default function NewShipmentPage() {
   const [recipientAddressId, setRecipientAddressId] = useState("");
   const [originPudoId, setOriginPudoId] = useState("");
   const [destinationPudoId, setDestinationPudoId] = useState("");
+  const [originState, setOriginState] = useState("");
+  const [originCity, setOriginCity] = useState("");
+  const [destinationState, setDestinationState] = useState("");
+  const [destinationCity, setDestinationCity] = useState("");
   const [senderName, setSenderName] = useState("");
   const [senderPhone, setSenderPhone] = useState("");
   const [senderEmail, setSenderEmail] = useState("");
@@ -78,8 +83,10 @@ export default function NewShipmentPage() {
   const submissionKey = useRef<string | null>(null);
 
   const kinds = useMemo(() => endpointKinds(serviceType), [serviceType]);
-  const originPudos = useMemo(() => pudos.filter(p => p.locationId !== destinationPudoId), [pudos, destinationPudoId]);
-  const destinationPudos = useMemo(() => pudos.filter(p => p.locationId !== originPudoId), [pudos, originPudoId]);
+  const originCities = useMemo(() => [...new Set(pudos.filter(p => p.state === originState).map(p => p.city))].sort((a, b) => a.localeCompare(b)), [pudos, originState]);
+  const destinationCities = useMemo(() => [...new Set(pudos.filter(p => p.state === destinationState).map(p => p.city))].sort((a, b) => a.localeCompare(b)), [pudos, destinationState]);
+  const originPudos = useMemo(() => pudos.filter(p => p.state === originState && p.city === originCity && p.locationId !== destinationPudoId), [pudos, originState, originCity, destinationPudoId]);
+  const destinationPudos = useMemo(() => pudos.filter(p => p.state === destinationState && p.city === destinationCity && p.locationId !== originPudoId), [pudos, destinationState, destinationCity, originPudoId]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async currentUser => {
@@ -264,8 +271,15 @@ export default function NewShipmentPage() {
               <div className="shipment-endpoint-card">
                 <div className="shipment-endpoint-heading"><span>ORIGIN</span><strong>{kinds.origin === "pudo" ? "Choose a drop-off PUDO" : "Sender's collection address"}</strong></div>
                 {kinds.origin === "pudo" ? <>
-                  <label className="shipment-field"><span>PUDO location</span><select required value={originPudoId} onChange={e => setOriginPudoId(e.target.value)} disabled={loadingReferences || originPudos.length === 0}>
-                    <option value="">{loadingReferences ? "Loading operational PUDOs…" : originPudos.length ? "Choose an origin PUDO" : "No operational PUDOs available"}</option>
+                  <label className="shipment-field"><span>State</span><select required value={originState} onChange={e => { setOriginState(e.target.value); setOriginCity(""); setOriginPudoId(""); }} disabled={loadingReferences || pudos.length === 0}>
+                    <option value="">Select origin state</option>{NIGERIAN_STATES.map(state => <option key={state} value={state}>{state}</option>)}
+                  </select></label>
+                  <label className="shipment-field"><span>City / area</span><select required value={originCity} onChange={e => { setOriginCity(e.target.value); setOriginPudoId(""); }} disabled={!originState || originCities.length === 0}>
+                    <option value="">{!originState ? "Select a state first" : originCities.length ? "Choose city or area" : "No PUDO locations in this state yet"}</option>
+                    {originCities.map(city => <option key={city} value={city}>{city}</option>)}
+                  </select></label>
+                  <label className="shipment-field"><span>PUDO location</span><select required value={originPudoId} onChange={e => setOriginPudoId(e.target.value)} disabled={!originCity || originPudos.length === 0}>
+                    <option value="">{originPudos.length ? "Choose an origin PUDO" : "No PUDOs in this area"}</option>
                     {originPudos.map(p => <option key={p.locationId} value={p.locationId}>{p.name}{p.partnerBusinessName ? " · " + p.partnerBusinessName : ""} — {p.address || "Address not recorded"}</option>)}
                   </select></label>
                 </> : addressOptions(senderAddressId, prefillSender, "Sender address", true)}
@@ -273,8 +287,15 @@ export default function NewShipmentPage() {
               <div className="shipment-endpoint-card">
                 <div className="shipment-endpoint-heading"><span>DESTINATION</span><strong>{kinds.destination === "pudo" ? "Choose a collection PUDO" : "Recipient's delivery address"}</strong></div>
                 {kinds.destination === "pudo" ? <>
-                  <label className="shipment-field"><span>PUDO location</span><select required value={destinationPudoId} onChange={e => setDestinationPudoId(e.target.value)} disabled={loadingReferences || destinationPudos.length === 0}>
-                    <option value="">{loadingReferences ? "Loading operational PUDOs…" : destinationPudos.length ? "Choose a destination PUDO" : "No operational PUDOs available"}</option>
+                  <label className="shipment-field"><span>State</span><select required value={destinationState} onChange={e => { setDestinationState(e.target.value); setDestinationCity(""); setDestinationPudoId(""); }} disabled={loadingReferences || pudos.length === 0}>
+                    <option value="">Select destination state</option>{NIGERIAN_STATES.map(state => <option key={state} value={state}>{state}</option>)}
+                  </select></label>
+                  <label className="shipment-field"><span>City / area</span><select required value={destinationCity} onChange={e => { setDestinationCity(e.target.value); setDestinationPudoId(""); }} disabled={!destinationState || destinationCities.length === 0}>
+                    <option value="">{!destinationState ? "Select a state first" : destinationCities.length ? "Choose city or area" : "No PUDO locations in this state yet"}</option>
+                    {destinationCities.map(city => <option key={city} value={city}>{city}</option>)}
+                  </select></label>
+                  <label className="shipment-field"><span>PUDO location</span><select required value={destinationPudoId} onChange={e => setDestinationPudoId(e.target.value)} disabled={!destinationCity || destinationPudos.length === 0}>
+                    <option value="">{destinationPudos.length ? "Choose a destination PUDO" : "No PUDOs in this area"}</option>
                     {destinationPudos.map(p => <option key={p.locationId} value={p.locationId}>{p.name}{p.partnerBusinessName ? " · " + p.partnerBusinessName : ""} — {p.address || "Address not recorded"}</option>)}
                   </select></label>
                 </> : addressOptions(recipientAddressId, prefillRecipient, "Recipient address", true)}
@@ -282,7 +303,7 @@ export default function NewShipmentPage() {
             </div>
             {loadingReferences && <p className="shipment-loading-note">Loading saved addresses and active PUDO locations…</p>}
             {!loadingReferences && addresses.length === 0 && (kinds.origin === "address" || kinds.destination === "address") && <p className="shipment-inline-note">You need a saved address for an address-based endpoint. <Link href="/account/addresses">Add an address</Link>.</p>}
-            {!loadingReferences && pudos.length === 0 && (kinds.origin === "pudo" || kinds.destination === "pudo") && <p className="shipment-inline-note">No activated, verified and capability-approved PUDO locations are currently available. You can still use a door-based service.</p>}
+            {!loadingReferences && pudos.length === 0 && (kinds.origin === "pudo" || kinds.destination === "pudo") && <p className="shipment-inline-note">No Admin-approved active PUDO locations with an approved partner account and the required endpoint capabilities are currently available. You can still use a door-based service.</p>}
           </section>
 
           <section className="shipment-section">

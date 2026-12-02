@@ -5,6 +5,7 @@ import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentCommands } from "@/lib/shipment/commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -184,13 +185,27 @@ export async function POST(request: Request) {
     const runtime = createShipmentFirestoreRuntime();
     for (const endpoint of [origin, destination]) {
       if (endpoint.type !== "pudo") continue;
-      const [location, activation] = await Promise.all([
-        runtime.db.collection("pudoLocations").doc(endpoint.pudoLocationId).get(),
+      const locationRef = runtime.db.collection("pudoLocations").doc(endpoint.pudoLocationId);
+      const [location, activation, approval, capability] = await Promise.all([
+        locationRef.get(),
         runtime.db.collection("pudoLocationActivations").doc(endpoint.pudoLocationId).get(),
+        runtime.db.collection("pudoLocationApprovals").doc(endpoint.pudoLocationId).get(),
+        runtime.db.collection("pudoLocationCapabilities").doc(endpoint.pudoLocationId).get(),
       ]);
-      if (!location.exists || location.data()?.lifecycle !== "active" ||
-          !activation.exists || activation.data()?.status !== "active") {
-        return NextResponse.json({ error: "One of the selected PUDO locations is not currently active." }, { status: 409 });
+      const partnerUid = typeof location.data()?.partnerUid === "string" ? location.data()!.partnerUid : "";
+      const partner = partnerUid
+        ? await runtime.db.collection("pudoPartnerAccounts").doc(partnerUid).get()
+        : null;
+      const requiredCapability = endpoint === origin ? "parcel_handover" : "custody_acceptance";
+      const enabledCapabilities = capability.data()?.capabilities;
+      if (!hasPudoBookingAuthority({
+        lifecycle: location.data()?.lifecycle,
+        activationStatus: activation.data()?.status,
+        approvalStatus: approval.data()?.status,
+        partnerAccountStatus: partner?.data()?.accountStatus,
+        capabilities: enabledCapabilities,
+      }, [requiredCapability])) {
+        return NextResponse.json({ error: "Each selected PUDO must have current Admin location approval, activation, an approved partner account, and the capability required for its shipment endpoint." }, { status: 409 });
       }
     }
 

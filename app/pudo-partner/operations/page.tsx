@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarClock, LayoutDashboard, LogOut } from "lucide-react";
+import { Activity, CalendarClock, LayoutDashboard, LogOut, PackageSearch } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { WorkspaceShell, type WorkspaceNavigationItem } from "@/components/design-system/WorkspaceShell";
 import { PageHeader } from "@/components/design-system/PageHeader";
@@ -48,6 +48,7 @@ const EMPTY_WEEK = DAYS.map((_, dayOfWeek) => ({ dayOfWeek, intervals: [] as Int
 const navigation: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner", section: "WORKSPACE", icon: LayoutDashboard },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
+  { label: "Incoming parcels", href: "/pudo-partner/incoming-parcels", section: "OPERATIONS", icon: PackageSearch },
   { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
 ];
 

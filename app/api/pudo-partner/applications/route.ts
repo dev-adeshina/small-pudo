@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { return response({ error: "A valid JSON body is required." }, 400); }
   try {
     const application = await pudoPartnerPortalStore.createApplication(auth.uid, body as {
-      locationName: string; address: string; registrationNote?: string;
+      locationName: string; address: string; state: string; city: string; registrationNote?: string;
       latitude: number; longitude: number; captureMethod: "device" | "manual"; accuracyMeters?: number;
     });
     return response({ application }, 201);
