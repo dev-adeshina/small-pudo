@@ -258,6 +258,7 @@ export async function POST(request: Request, context: Context) {
           formula: "(intercity parcel transport + base origin and destination PUDO fees + selected optional local PUDO services) × 1.10",
           routeSnapshotId: routeDoc.id,
           routeSnapshotReference: `verilyftShipmentData/v1/shipments/${shipmentId}/roadRouteSnapshots/${routeDoc.id}`,
+          serviceOptions: pricing.serviceOptions ?? shipment.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
           routeProvider: route.provider,
           pricingProfileId: currentPricing.profileId ?? "legacy-current",
           pricingProfileName: currentPricing.profileName ?? "Transport Pricing 1",
