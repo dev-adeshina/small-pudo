@@ -183,7 +183,7 @@ export async function POST(request: Request) {
           measurements: body.measurements, condition: body.condition, packagingCondition: body.packagingCondition,
           inspectionResult: body.inspectionResult, contentsMatch: body.contentsMatch === true,
           visibleDamage: body.visibleDamage === true, discrepancy: body.discrepancy ?? null,
-          receiverAcknowledged: true, photoEvidenceIds: photos, visibility: ["pudo", "admin"],
+          photoEvidenceIds: photos, visibility: ["pudo", "admin"],
           summary: "Destination PUDO physical inspection recorded; parcel custody remains with the destination PUDO.",
         };
         tx.update(parcelRef, { destinationInspection: {
