@@ -13,7 +13,7 @@ import { Button } from "@/components/design-system/Button";
 
 type Location = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
-type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; serviceType: string; prepaymentInspectionOnly?: boolean; parcels: Array<{ parcelId: string; parcelReference: string; description: string; packageType: string }> };
+type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; serviceType: string; serviceOptions?: { originProviderHandover?: "provider_pickup" | "pudo_dispatch"; destinationProviderHandover?: "provider_delivery" | "pudo_collection" }; prepaymentInspectionOnly?: boolean; parcels: Array<{ parcelId: string; parcelReference: string; description: string; packageType: string }> };
 type ParcelState = { custodyState: string; currentCustodianType?: string | null; currentCustodianWorkerId?: string | null; currentCustodianProviderName?: string | null; movementAssignments?: Record<string, { workerId: string; workerName?: string; transportMode?: string }>; destinationInspection?: { result?: string; discrepancy?: string | null } | null };
 type MovementEvent = { eventId: string; eventType: string; handoverType?: string; occurredAt: string; performedByWorkerName?: string; fromCustody?: string; toCustody?: string; providerName?: string; providerRepresentativeName?: string; transportMode?: string; summary?: string; receiverAcknowledged?: boolean };
 type Action = { kind: "assign" | "handover" | "inspect"; stage: string; label: string; description: string; receiver: "worker" | "provider" | "pudo" | "recipient" | "none" };
@@ -43,17 +43,25 @@ function nextActions(lookup: Lookup, parcel: ParcelState | null, timeline: Movem
     actions.push({ kind: "handover", stage: "origin_collection_arrived", label: "Record arrival at origin PUDO", description: "The collection worker has brought the parcel to the PUDO for inspection. Intake acceptance remains a separate step.", receiver: "pudo" });
   }
   if (state === "origin_pudo" && lookup.endpoint === "origin") {
-    actions.push({ kind: "handover", stage: "provider_pickup", label: "Provider collects from this PUDO", description: "Record the independent transport provider's representative collecting the parcel here.", receiver: "provider" });
-    if (!assigned.origin_dispatch) actions.push({ kind: "assign", stage: "origin_dispatch", label: "Assign PUDO dispatch", description: "Assign local PUDO transport to take the parcel to the provider's station.", receiver: "worker" });
-    else actions.push({ kind: "handover", stage: "origin_dispatch", label: "Hand over to PUDO dispatch worker", description: "Record the parcel physically leaving PUDO custody with the assigned local worker.", receiver: "worker" });
+    if ((lookup.serviceOptions?.originProviderHandover ?? "provider_pickup") === "provider_pickup") {
+      actions.push({ kind: "handover", stage: "provider_pickup", label: "Provider collects from this PUDO", description: "Record the independent transport provider's representative collecting the parcel here.", receiver: "provider" });
+    } else if (!assigned.origin_dispatch) {
+      actions.push({ kind: "assign", stage: "origin_dispatch", label: "Assign PUDO dispatch", description: "Assign local PUDO transport to take the parcel to the provider's station.", receiver: "worker" });
+    } else {
+      actions.push({ kind: "handover", stage: "origin_dispatch", label: "Hand over to PUDO dispatch worker", description: "Record the parcel physically leaving PUDO custody with the assigned local worker.", receiver: "worker" });
+    }
   }
   if (state === "origin_dispatch_transport" && lookup.endpoint === "origin") {
     actions.push({ kind: "handover", stage: "provider_received_from_origin_dispatch", label: "Provider receives dispatched parcel", description: "Record the provider representative receiving the parcel at the provider's station.", receiver: "provider" });
   }
   if (state === "intercity_transport_provider" && lookup.endpoint === "destination") {
-    actions.push({ kind: "handover", stage: "provider_delivery", label: "Provider delivers to destination PUDO", description: "Record the provider's representative handing the parcel directly to this PUDO.", receiver: "pudo" });
-    if (!assigned.destination_collection) actions.push({ kind: "assign", stage: "destination_collection", label: "Assign collection from provider station", description: "Assign local PUDO transport to collect the parcel from the provider's station.", receiver: "worker" });
-    else actions.push({ kind: "handover", stage: "destination_collection", label: "Provider hands over to collection worker", description: "Record the provider handing the parcel to the assigned destination PUDO worker.", receiver: "worker" });
+    if ((lookup.serviceOptions?.destinationProviderHandover ?? "provider_delivery") === "provider_delivery") {
+      actions.push({ kind: "handover", stage: "provider_delivery", label: "Provider delivers to destination PUDO", description: "Record the provider's representative handing the parcel directly to this PUDO.", receiver: "pudo" });
+    } else if (!assigned.destination_collection) {
+      actions.push({ kind: "assign", stage: "destination_collection", label: "Assign collection from provider station", description: "Assign local PUDO transport to collect the parcel from the provider's station.", receiver: "worker" });
+    } else {
+      actions.push({ kind: "handover", stage: "destination_collection", label: "Provider hands over to collection worker", description: "Record the provider handing the parcel to the assigned destination PUDO worker.", receiver: "worker" });
+    }
   }
   if (state === "destination_collection_transport" && lookup.endpoint === "destination") {
     actions.push({ kind: "handover", stage: "destination_collection_received", label: "Record arrival at destination PUDO", description: "Record the assigned collection worker handing the parcel into destination PUDO receiving.", receiver: "pudo" });
@@ -258,6 +266,7 @@ export default function ParcelMovementsPage() {
           </div>
           {lookup && selectedParcel && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm">
             <p><strong>{lookup.shipmentReference}</strong> · {lookup.serviceType?.replaceAll("_", " ").toUpperCase()}</p>
+            <p className="mt-1 text-xs text-slate-600">Priced provider handling: {roleLabel(lookup.serviceOptions?.originProviderHandover ?? "provider_pickup")} at origin · {roleLabel(lookup.serviceOptions?.destinationProviderHandover ?? "provider_delivery")} at destination.</p>
             <p className="mt-1">{selectedParcel.parcelReference} · {selectedParcel.description || selectedParcel.packageType}</p>
             <p className="mt-2">Current custodian: <strong>{parcel?.currentCustodianType ?? parcel?.custodyState ?? "Not yet in custody"}</strong>{parcel?.currentCustodianProviderName ? ` · ${parcel.currentCustodianProviderName}` : ""}</p>
             {lookup.endpoint === "origin" && parcel?.custodyState === "origin_local_transport" && <p className="mt-2 text-amber-800">The collection worker has brought the parcel to the PUDO. Complete physical inspection and intake acceptance on the <Link className="underline" href="/pudo-partner/parcel-operations">parcel timeline</Link> before dispatch.</p>}
