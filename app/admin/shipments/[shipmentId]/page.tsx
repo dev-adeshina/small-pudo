@@ -24,6 +24,7 @@ type ShipmentDetail = RecordValue & {
   status?: string;
   serviceType?: string;
   serviceCode?: string;
+  serviceOptions?: RecordValue;
   submittedAt?: string | null;
   sender?: RecordValue;
   recipient?: RecordValue;
@@ -521,10 +522,11 @@ export default function AdminShipmentDetailPage() {
                 {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
                   <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} full operational route distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
                   <p>Inter-PUDO transport distance charged by VeriLyft: {text((roadRouteCalculation.charge as RecordValue).transportDistanceKm)} km</p>
-                  <p className="vl-admin-shipment-muted">Base origin inspection/collection/acceptance and destination receiving/inspection fees are partner-managed. Optional origin address collection and destination address delivery fees are included only for the selected address services. The intercity transport tariff is separate.</p>
+                  <p className="vl-admin-shipment-muted">Base origin and destination fees and all selected local PUDO services are partner-managed. Address collection/delivery fees follow the endpoint service. Provider handover options were selected by the customer before quotation; only the selected dispatch or station-collection fees are included. The intercity transport tariff is separate.</p>
                   <p>Intercity transport: ₦{text((roadRouteCalculation.charge as RecordValue).centralTransportTotal)} · Base origin PUDO fee: ₦{text((roadRouteCalculation.charge as RecordValue).originCollectionFee)} · Base destination PUDO fee: ₦{text((roadRouteCalculation.charge as RecordValue).destinationReceivingFee)}</p>
-                  <p>Selected optional origin address collection: ₦{text((roadRouteCalculation.charge as RecordValue).originAddressCollectionFee)} · Selected optional destination address delivery: ₦{text((roadRouteCalculation.charge as RecordValue).destinationAddressDeliveryFee)}</p>
-                  <p className="vl-admin-shipment-muted">Provider-station dispatch and collection fees are partner-configured but are not included in the initial quote yet; the PUDO partner selects those handover methods during physical operations. Their settlement must remain separate until that customer-charge step is defined.</p>
+                  <p>Selected origin address collection: ₦{text((roadRouteCalculation.charge as RecordValue).originAddressCollectionFee)} · Selected origin PUDO dispatch: ₦{text((roadRouteCalculation.charge as RecordValue).originDispatchFee)}</p>
+                  <p>Selected destination provider-station collection: ₦{text((roadRouteCalculation.charge as RecordValue).destinationProviderCollectionFee)} · Selected destination address delivery: ₦{text((roadRouteCalculation.charge as RecordValue).destinationAddressDeliveryFee)}</p>
+                  <p>Customer-selected provider handling: {text(shipment.serviceOptions?.originProviderHandover, "provider_pickup")} at origin · {text(shipment.serviceOptions?.destinationProviderHandover, "provider_delivery")} at destination.</p>
                   <p>Subtotal: ₦{text((roadRouteCalculation.charge as RecordValue).subtotal)} · 10% uplift: ₦{text((roadRouteCalculation.charge as RecordValue).upliftAmount)}</p>
                   <p>Pricing basis: {readable((roadRouteCalculation.charge as RecordValue).pricingBasis)}</p>
                   <p>Default rate: ₦{text((roadRouteCalculation.charge as RecordValue).baseRatePerKm)} per km</p>
