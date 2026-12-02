@@ -210,7 +210,7 @@ export default function ParcelOperationsPage() {
 
   const selectedParcel = lookup?.parcels.find(item => item.parcelId === parcelId);
   const latest = (type: string) => [...timeline].reverse().find(item => item.eventType === type);
-  const assignmentEvent = latest("worker_assigned");
+  const assignmentEvent = latest("worker_assigned") ?? [...timeline].reverse().find(item => item.eventType === "movement_worker_assigned" && item.handoverType === "origin_collection");
   const physicalInspectionEvent = [...timeline].reverse().find(item => item.eventType === "inspection_recorded" && item.inspectionPhase === "physical_intake");
   const lastIntakeDecision = [...timeline].reverse().find(item => ["intake_accepted", "intake_refused", "intake_held", "intake_resolution_recorded"].includes(item.eventType));
   const intakeNeedsResolution = ["intake_held", "intake_refused"].includes(String(lastIntakeDecision?.eventType));
