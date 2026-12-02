@@ -88,6 +88,7 @@ export async function GET(request: Request, context: Context) {
         shipmentReference: shipmentData.shipmentReference,
         serviceType: shipmentData.serviceType,
         serviceCode: shipmentData.serviceCode ?? null,
+        serviceOptions: shipmentData.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
         status: shipmentData.status,
         createdAt: shipmentData.createdAt,
         submittedAt: shipmentData.submittedAt,
