@@ -220,8 +220,8 @@ export default function ParcelOperationsPage() {
     : activityType === "inspection_recorded" ? Boolean(assignmentEvent) && !physicalInspectionEvent && !intakeAccepted
     : ["intake_accepted", "intake_refused", "intake_held"].includes(activityType) ? Boolean(physicalInspectionEvent) && canChooseIntakeOutcome
     : activityType === "intake_resolution_recorded" ? intakeNeedsResolution
-    : ["driver_assigned", "custody_transferred_to_driver"].includes(activityType) ? intakeAccepted
-    : activityType === "destination_received" ? lookup?.endpoint === "destination"
+    : ["driver_assigned", "custody_transferred_to_driver"].includes(activityType) ? false
+    : activityType === "destination_received" ? false
     : false;
   const options: ActivityType[] = lookup?.prepaymentInspectionOnly
     ? ["worker_assigned", "inspection_recorded"]
@@ -268,10 +268,10 @@ export default function ParcelOperationsPage() {
             </div>}
             <div className="rounded-xl border p-4">
               <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">{lookup.endpoint === "destination" ? "3. Destination receipt" : "3. Intake decision"}</p><p className="mt-1 text-sm text-slate-600">{lookup.endpoint === "destination" ? "Confirm the parcel has physically arrived and the receiving worker has acknowledged it." : intakeAccepted ? "Parcel accepted into origin PUDO custody." : intakeNeedsResolution ? "This parcel is held/refused. Record an explicit resolution before continuing." : physicalInspectionEvent ? "Choose one outcome after inspection." : "Complete physical inspection before making an intake decision."}</p></div><span className={`rounded-full px-3 py-1 text-xs font-medium ${intakeAccepted ? "bg-green-50 text-green-700" : intakeNeedsResolution ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-700"}`}>{intakeAccepted ? "Accepted" : intakeNeedsResolution ? "Resolution required" : lastIntakeDecision ? labels[lastIntakeDecision.eventType as ActivityType] : "Not completed"}</span></div>
-              {lookup.endpoint === "destination" && <Button className="mt-3" onClick={() => { setActivityType("destination_received"); setFiles([]); }}>Record destination receipt</Button>}
+              {lookup.endpoint === "destination" && <p className="mt-3 text-sm text-slate-600">Provider handover, destination collection and destination inspection are handled in <Link className="underline" href="/pudo-partner/parcel-movements">Parcel movements</Link>.</p>}
               {intakeNeedsResolution && <Button className="mt-3" onClick={() => { setActivityType("intake_resolution_recorded"); setFiles([]); }}>Record resolution</Button>}
               {lookup.endpoint === "origin" && physicalInspectionEvent && canChooseIntakeOutcome && <div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => { setActivityType("intake_accepted"); setFiles([]); }}>Accept parcel</Button><Button variant="secondary" onClick={() => { setActivityType("intake_held"); setFiles([]); }}>Place on hold</Button><Button variant="secondary" onClick={() => { setActivityType("intake_refused"); setFiles([]); }}>Refuse parcel</Button></div>}
-              {intakeAccepted && <><p className="mt-2 text-sm text-green-700">Origin PUDO custody is established. Driver assignment and physical handover are the next operational steps.</p><div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => setActivityType("driver_assigned")}>Assign driver</Button><Button variant="secondary" onClick={() => setActivityType("custody_transferred_to_driver")}>Record physical handover</Button></div></>}
+              {intakeAccepted && <><p className="mt-2 text-sm text-green-700">Origin PUDO custody is established. The next step is provider pickup or dispatch through the PUDO&apos;s local transport.</p><Link className="mt-3 inline-block text-sm font-medium underline" href="/pudo-partner/parcel-movements">Continue to parcel movements</Link></>}
             </div>
           </div>
           {showActionForm && <>
