@@ -37,7 +37,8 @@ function actorId(value: unknown): string {
 }
 function pudoId(value: unknown): string | null {
   const endpoint = asRow(value);
-  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string" ? endpoint.pudoLocationId : null;
+  const locationId = endpoint.type === "pudo" ? endpoint.pudoLocationId : endpoint.operationalPudoLocationId;
+  return typeof locationId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(locationId) ? locationId : null;
 }
 function projectMatches(projectId: string) {
   return Boolean(process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID === projectId);
@@ -128,11 +129,10 @@ export async function POST(request: Request, context: Context) {
         }
 
         const originEndpoint = asRow(shipment.origin);
-        const originId = pudoId(shipment.origin) ??
-          (shipment.serviceType === "door_to_pudo" && typeof originEndpoint.operationalPudoLocationId === "string"
-            ? originEndpoint.operationalPudoLocationId : null);
+        const destinationEndpoint = asRow(shipment.destination);
+        const originId = pudoId(shipment.origin);
         const destinationId = pudoId(shipment.destination);
-        if (!originId || !destinationId) throw Object.assign(new Error("Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."), { code: "QUOTE_ADDRESS_MAPPING_REQUIRED" });
+        if (!originId || !destinationId) throw Object.assign(new Error("Both shipment endpoints must retain their confirmed operational PUDO mappings."), { code: "QUOTE_ADDRESS_MAPPING_REQUIRED" });
         const [originPudoSnapshot, destinationPudoSnapshot, originOperationsSnapshot, destinationOperationsSnapshot] = await Promise.all([
           tx.get(db.collection("pudoLocations").doc(originId)),
           tx.get(db.collection("pudoLocations").doc(destinationId)),
@@ -146,12 +146,16 @@ export async function POST(request: Request, context: Context) {
         const routeRecord = asRow(routeDoc.data());
         const route = asRow(routeRecord.route);
         const routePricing = asRow(routeRecord.pricing);
+        const expectedOriginRouteRef = originEndpoint.type === "address"
+          ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(originEndpoint.addressId ?? "")
+          : "pudoLocations/" + originId;
+        const expectedDestinationRouteRef = destinationEndpoint.type === "address"
+          ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(destinationEndpoint.addressId ?? "")
+          : "pudoLocations/" + destinationId;
         if (!route || !routePricing || routeRecord.shipmentId !== shipmentId || route?.method !== "road_network" ||
             !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
-            route.originEndpointRef !== (shipment.serviceType === "door_to_pudo"
-              ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(originEndpoint.addressId ?? "")
-              : "pudoLocations/" + originId) ||
-            route.destinationEndpointRef !== "pudoLocations/" + destinationId ||
+            route.originEndpointRef !== expectedOriginRouteRef ||
+            route.destinationEndpointRef !== expectedDestinationRouteRef ||
             !routePricing.transportRoute ||
             asRow(routePricing.transportRoute).originEndpointRef !== "pudoLocations/" + originId ||
             asRow(routePricing.transportRoute).destinationEndpointRef !== "pudoLocations/" + destinationId) {
