@@ -187,3 +187,30 @@ test("adds origin collection and destination receiving fees before applying the 
   assertClose(result.upliftAmount, 855.73);
   assertClose(result.total, 9413.03);
 });
+
+import { resolveSelectedPudoServiceFees } from "../lib/shipment/selected-pudo-service-fees.mjs";
+
+test("resolves partner fees for all four shipment service combinations and provider handover choices", () => {
+  const originFees = { originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200 };
+  const destinationFees = { destinationProviderCollectionFeeNgn: 250, destinationAddressDeliveryFeeNgn: 400 };
+  const direct = { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" };
+  const station = { originProviderHandover: "pudo_dispatch", destinationProviderHandover: "pudo_collection" };
+
+  assert.deepEqual(resolveSelectedPudoServiceFees({ serviceType: "pudo_to_pudo", serviceOptions: direct, originFees, destinationFees }), {
+    serviceOptions: direct, originAddressCollectionFee: 0, originDispatchFee: 0,
+    destinationProviderCollectionFee: 0, destinationAddressDeliveryFee: 0,
+  });
+  assert.deepEqual(resolveSelectedPudoServiceFees({ serviceType: "door_to_pudo", serviceOptions: station, originFees, destinationFees }), {
+    serviceOptions: station, originAddressCollectionFee: 300, originDispatchFee: 200,
+    destinationProviderCollectionFee: 250, destinationAddressDeliveryFee: 0,
+  });
+  assert.deepEqual(resolveSelectedPudoServiceFees({ serviceType: "pudo_to_door", serviceOptions: station, originFees, destinationFees }), {
+    serviceOptions: station, originAddressCollectionFee: 0, originDispatchFee: 200,
+    destinationProviderCollectionFee: 250, destinationAddressDeliveryFee: 400,
+  });
+  assert.deepEqual(resolveSelectedPudoServiceFees({ serviceType: "door_to_door", serviceOptions: direct, originFees, destinationFees }), {
+    serviceOptions: direct, originAddressCollectionFee: 300, originDispatchFee: 0,
+    destinationProviderCollectionFee: 0, destinationAddressDeliveryFee: 400,
+  });
+  assert.throws(() => resolveSelectedPudoServiceFees({ serviceType: "pudo_to_pudo", serviceOptions: { originProviderHandover: "invalid" }, originFees, destinationFees }), /unsupported provider handover selection/);
+});
