@@ -293,7 +293,7 @@ export default function ParcelMovementsPage() {
             {(selected.kind === "assign" || localStages.has(selected.stage)) && <label className="text-sm font-medium">Transport method
               <select className="mt-1 w-full rounded-lg border p-3" value={transportMode} onChange={e=>setTransportMode(e.target.value)}><option value="bike">Bike</option><option value="car">Car</option><option value="van">Van</option><option value="other">Other</option></select>
             </label>}
-            {selected.receiver === "provider" && <>
+            {["provider_pickup", "provider_received_from_origin_dispatch", "provider_delivery", "destination_collection"].includes(selected.stage) && <>
               <label className="text-sm font-medium">Independent transport provider<input className="mt-1 w-full rounded-lg border p-3" value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="e.g. GIG Logistics" /></label>
               <label className="text-sm font-medium">Provider representative<input className="mt-1 w-full rounded-lg border p-3" value={providerRepresentativeName} onChange={e=>setProviderRepresentativeName(e.target.value)} /></label>
               <label className="text-sm font-medium">Representative phone (optional)<input className="mt-1 w-full rounded-lg border p-3" value={providerRepresentativePhone} onChange={e=>setProviderRepresentativePhone(e.target.value)} /></label>
