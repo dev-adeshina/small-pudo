@@ -220,8 +220,10 @@ export async function POST(request: Request) {
         throw httpError("The selected parcel is not linked to this shipment.", 404);
       }
       const shipmentData = row(shipment.data());
-      const originId = row(shipmentData.origin).pudoLocationId;
-      const destinationId = row(shipmentData.destination).pudoLocationId;
+      const originEndpoint = row(shipmentData.origin);
+      const destinationEndpoint = row(shipmentData.destination);
+      const originId = originEndpoint.type === "pudo" ? originEndpoint.pudoLocationId : originEndpoint.operationalPudoLocationId;
+      const destinationId = destinationEndpoint.type === "pudo" ? destinationEndpoint.pudoLocationId : destinationEndpoint.operationalPudoLocationId;
       const isOrigin = originId === locationId;
       const isDestination = destinationId === locationId;
       if (!isOrigin && !isDestination) throw httpError("This PUDO is not an endpoint on the selected shipment.", 403);
