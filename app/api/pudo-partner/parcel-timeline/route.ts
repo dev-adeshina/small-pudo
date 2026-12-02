@@ -114,7 +114,16 @@ export async function GET(request: Request) {
       .where("parcelId", "==", parcelId).get();
     const timeline: Row[] = events.docs.map((doc): Row => ({ ...doc.data(), eventId: doc.id }))
       .sort((a, b) => String(a.occurredAt ?? "").localeCompare(String(b.occurredAt ?? "")));
-    return response({ timeline, parcel: { parcelId, custodyStatus: parcel.data()?.custodyStatus ?? "none" } });
+    return response({ timeline, parcel: {
+      parcelId,
+      custodyStatus: parcel.data()?.custodyStatus ?? "none",
+      custodyState: parcel.data()?.custodyState ?? parcel.data()?.custodyStatus ?? "none",
+      currentCustodianType: parcel.data()?.currentCustodianType ?? null,
+      currentCustodianWorkerId: parcel.data()?.currentCustodianWorkerId ?? null,
+      currentCustodianLocationId: parcel.data()?.currentCustodianLocationId ?? null,
+      currentCustodianProviderName: parcel.data()?.currentCustodianProviderName ?? null,
+      movementAssignments: parcel.data()?.movementAssignments ?? {},
+    } });
   } catch (error) {
     console.error("Parcel timeline read failed:", error);
     return response({ error: "Unable to load the parcel timeline." }, 503);
