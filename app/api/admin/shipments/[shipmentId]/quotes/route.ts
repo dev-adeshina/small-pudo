@@ -254,7 +254,12 @@ export async function POST(request: Request, context: Context) {
             preparedTransport?.routeSnapshotId !== routeDoc.id ||
             preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total ||
             preparedTransport?.originServiceFeeVersion !== currentOriginFee.version ||
-            preparedTransport?.destinationServiceFeeVersion !== currentDestinationFee.version) {
+            preparedTransport?.destinationServiceFeeVersion !== currentDestinationFee.version ||
+            preparedTransport?.originAddressCollectionFee !== charge.originAddressCollectionFee ||
+            preparedTransport?.originDispatchFee !== charge.originDispatchFee ||
+            preparedTransport?.destinationProviderCollectionFee !== charge.destinationProviderCollectionFee ||
+            preparedTransport?.destinationAddressDeliveryFee !== charge.destinationAddressDeliveryFee ||
+            preparedTransport?.optionalPudoServiceFeesTotal !== charge.optionalPudoServiceFeesTotal) {
           throw Object.assign(new Error("The preparation no longer matches the current shipment, review, PUDO operating configuration, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
         }
 
