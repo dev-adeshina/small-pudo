@@ -282,6 +282,9 @@ export async function POST(request: Request, context: Context) {
       ...transportLeg,
       retrievedAt: roadRoute.retrievedAt,
     });
+    const serviceOptions = (shipment.serviceOptions && typeof shipment.serviceOptions === "object" ? shipment.serviceOptions : {}) as Row;
+    const originProviderHandover = serviceOptions.originProviderHandover === "pudo_dispatch" ? "pudo_dispatch" : "provider_pickup";
+    const destinationProviderHandover = serviceOptions.destinationProviderHandover === "pudo_collection" ? "pudo_collection" : "provider_delivery";
     const charge = calculateAddressTransportCharge({
       roadRoute,
       transportRoadRoute,
@@ -296,6 +299,8 @@ export async function POST(request: Request, context: Context) {
       originCollectionFee: originServiceFee.amountNgn,
       destinationReceivingFee: destinationServiceFee.amountNgn,
       originAddressCollectionFee: addressOrigin ? originServiceFee.originAddressCollectionFeeNgn : 0,
+      originDispatchFee: originProviderHandover === "pudo_dispatch" ? originServiceFee.originDispatchFeeNgn : 0,
+      destinationProviderCollectionFee: destinationProviderHandover === "pudo_collection" ? destinationServiceFee.destinationProviderCollectionFeeNgn : 0,
       destinationAddressDeliveryFee: addressDestination ? destinationServiceFee.destinationAddressDeliveryFeeNgn : 0,
       upliftRate: 0.10,
     });
@@ -326,6 +331,7 @@ export async function POST(request: Request, context: Context) {
         destinationProviderCollectionFee: charge.destinationProviderCollectionFee,
         destinationAddressDeliveryFee: charge.destinationAddressDeliveryFee,
         optionalPudoServiceFeesTotal: charge.optionalPudoServiceFeesTotal,
+        serviceOptions: { originProviderHandover, destinationProviderHandover },
         pudoServiceFeeSnapshot: { origin: originServiceFee, destination: destinationServiceFee },
         subtotal: charge.subtotal,
         upliftRate: charge.upliftRate,
@@ -346,7 +352,7 @@ export async function POST(request: Request, context: Context) {
       charge,
       currency: "NGN",
       quotationIssued: false,
-      note: "The route records selected address-to-PUDO or PUDO-to-address local legs for evidence. The central transport tariff applies only to the intercity PUDO-to-PUDO road leg. Base origin and destination PUDO fees, plus selected address collection or delivery fees, are included before the 10% customer pricing uplift. Provider pickup versus PUDO dispatch and direct provider delivery versus PUDO station collection remain separately recorded operational choices; their optional partner fees are not added to the initial payable quote until their settlement timing is agreed.",
+      note: "The central transport tariff applies only to the intercity PUDO-to-PUDO road leg. Base origin and destination PUDO fees, address collection/delivery fees selected by the endpoint service, and provider-station dispatch/collection fees selected by the customer are included before the 10% customer pricing uplift. Partner fee versions and the selected provider handover arrangements are retained in this immutable route snapshot.",
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error
