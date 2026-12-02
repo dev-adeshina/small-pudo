@@ -164,10 +164,8 @@ export async function GET(request: Request) {
     const shipment = await root.collection("shipments").doc(String(record.shipmentId)).get();
     if (!shipment.exists) return response({ error: "Photo evidence is not available to this partner account." }, 404);
     const shipmentData = shipment.data() ?? {};
-    const endpointIds = [
-      (shipmentData.origin as Record<string, unknown> | undefined)?.pudoLocationId,
-      (shipmentData.destination as Record<string, unknown> | undefined)?.pudoLocationId,
-    ].filter((value): value is string => typeof value === "string");
+    const endpointIds = [endpointPudoId(shipmentData.origin), endpointPudoId(shipmentData.destination)]
+      .filter((value): value is string => typeof value === "string");
     const endpointAccess = await Promise.all(endpointIds.map(async id => {
       const [location, approval, activation] = await Promise.all([
         runtime.db.collection("pudoLocations").doc(id).get(),
