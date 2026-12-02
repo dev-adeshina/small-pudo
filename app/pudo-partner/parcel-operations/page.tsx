@@ -16,7 +16,7 @@ type Worker = { personnelId: string; name: string; role: string; status: "active
 type Parcel = { parcelId: string; parcelReference: string; packageType: string; description: string; declaredWeight?: number | null; dimensions?: unknown };
 type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; prepaymentInspectionOnly?: boolean; parcels: Parcel[] };
 type Event = { eventId: string; eventType: string; occurredAt: string; performedByWorkerName?: string; performedByWorkerRole?: string; measurements?: Record<string, unknown>; condition?: string; packagingCondition?: string; inspectionResult?: string; intakeOutcome?: string; reason?: string; photoEvidenceIds?: string[]; assignment?: { driverName?: string; assignedWorkerName?: string }; receivedByWorkerId?: string; receiverAcknowledged?: boolean };
-type ActivityType = "worker_assigned" | "inspection_recorded" | "intake_accepted" | "intake_refused" | "intake_held" | "driver_assigned" | "custody_transferred_to_driver" | "destination_received";
+type ActivityType = "worker_assigned" | "inspection_recorded" | "intake_accepted" | "intake_refused" | "intake_held" | "intake_hold_resolved" | "driver_assigned" | "custody_transferred_to_driver" | "destination_received";
 
 const nav: WorkspaceNavigationItem[] = [
   { label: "Overview", href: "/pudo-partner", section: "WORKSPACE", icon: LayoutDashboard },
@@ -33,6 +33,7 @@ const labels: Record<ActivityType, string> = {
   intake_accepted: "Intake accepted",
   intake_refused: "Intake refused",
   intake_held: "Intake held",
+  intake_hold_resolved: "Resolve intake hold",
   driver_assigned: "Driver assigned",
   custody_transferred_to_driver: "Physical handover to driver",
   destination_received: "Received at destination PUDO",
@@ -170,7 +171,7 @@ export default function ParcelOperationsPage() {
         payload.inspectionResult = inspectionResult; payload.contentsMatch = contentsMatch;
         payload.visibleDamage = visibleDamage; payload.discrepancy = discrepancy;
       }
-      if (activityType === "intake_refused" || activityType === "intake_held") payload.reason = reason;
+      if (activityType === "intake_refused" || activityType === "intake_held" || activityType === "intake_hold_resolved") payload.reason = reason;
       if (activityType === "driver_assigned" || activityType === "custody_transferred_to_driver") {
         if (!driverWorkerId) throw new Error("Select a registered driver.");
         payload.driverWorkerId = driverWorkerId;
@@ -196,11 +197,16 @@ export default function ParcelOperationsPage() {
   }
 
   const selectedParcel = lookup?.parcels.find(item => item.parcelId === parcelId);
+  const lastIntakeDecision = [...timeline].reverse().find(item => ["intake_accepted", "intake_refused", "intake_held", "intake_hold_resolved"].includes(item.eventType));
   const options: ActivityType[] = lookup?.prepaymentInspectionOnly
     ? ["worker_assigned", "inspection_recorded"]
     : lookup?.endpoint === "destination"
       ? ["worker_assigned", "destination_received"]
-      : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
+      : lastIntakeDecision?.eventType === "intake_held"
+        ? ["intake_hold_resolved"]
+        : lastIntakeDecision?.eventType === "intake_refused" || lastIntakeDecision?.eventType === "intake_accepted"
+          ? ["worker_assigned"]
+          : ["worker_assigned", "inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"];
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER" navigation={nav} breadcrumbs={[{ label: "PUDO workspace", href: "/pudo-partner" }, { label: "Parcel timeline" }]}>
@@ -256,7 +262,7 @@ export default function ParcelOperationsPage() {
             <label className="block text-sm">Discrepancy / inspection notes<textarea className="mt-1 w-full rounded-lg border p-3" value={discrepancy} onChange={e => setDiscrepancy(e.target.value)} rows={2} /></label>
           </div>}
 
-          {(activityType === "intake_refused" || activityType === "intake_held") && <label className="mt-4 block text-sm font-medium">Reason<textarea className="mt-1 w-full rounded-lg border p-3" value={reason} onChange={e => setReason(e.target.value)} rows={3} /></label>}
+          {(activityType === "intake_refused" || activityType === "intake_held" || activityType === "intake_hold_resolved") && <label className="mt-4 block text-sm font-medium">Reason<textarea className="mt-1 w-full rounded-lg border p-3" value={reason} onChange={e => setReason(e.target.value)} rows={3} /></label>}
 
           {(activityType === "driver_assigned" || activityType === "custody_transferred_to_driver") && <label className="mt-4 block text-sm font-medium">Registered driver / bike rider
             <select className="mt-1 w-full rounded-lg border p-3" value={driverWorkerId} onChange={e => setDriverWorkerId(e.target.value)}>{workers.filter(item => ["driver", "bike_rider"].includes(item.role)).map(item => <option key={item.personnelId} value={item.personnelId}>{item.name} — {roleLabel(item.role)}</option>)}</select>
