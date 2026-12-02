@@ -70,12 +70,13 @@ export async function GET(request: Request, context: RouteContext) {
     const shipment = shipmentSnapshot.data() ?? {};
     const shipmentOrigin = shipment.origin as RecordValue | undefined;
     const pricingOriginPudoId = pudoId(shipment.origin) ?? (typeof shipmentOrigin?.operationalPudoLocationId === "string" ? shipmentOrigin.operationalPudoLocationId : null);
-    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot, customerSnapshot, originPudoSnapshot, destinationPudoSnapshot, originOperationsSnapshot, destinationOperationsSnapshot, roadRouteSnapshotQuery] = await Promise.all([
+    const [parcelSnapshot, eventSnapshot, documentSnapshot, quoteLineageSnapshot, paymentSnapshot, paymentAttemptsSnapshot, flagsSnapshot, decisionsSnapshot, resolutionsSnapshot, customerSnapshot, originPudoSnapshot, destinationPudoSnapshot, originOperationsSnapshot, destinationOperationsSnapshot, roadRouteSnapshotQuery] = await Promise.all([
       root.collection("parcels").where("shipmentId", "==", shipmentId).get(),
       shipmentRef.collection("events").orderBy("occurredAt", "asc").get(),
       shipmentRef.collection("documents").orderBy("generatedAt", "asc").get(),
       typeof shipment.quoteId === "string" ? root.collection("quoteLineages").doc(shipment.quoteId).get() : Promise.resolve(null),
       typeof shipment.paymentId === "string" ? root.collection("payments").doc(shipment.paymentId).get() : Promise.resolve(null),
+      root.collection("payments").where("shipmentId", "==", shipmentId).get(),
       shipmentRef.collection("reviewFlags").orderBy("createdAt", "asc").get(),
       shipmentRef.collection("reviewDecisions").orderBy("createdAt", "asc").get(),
       shipmentRef.collection("reviewFlagResolutions").orderBy("createdAt", "asc").get(),
@@ -303,6 +304,18 @@ export async function GET(request: Request, context: RouteContext) {
         }),
         quote,
         payment: paymentSnapshot?.exists ? { ...paymentSnapshot.data(), paymentId: paymentSnapshot.id } : null,
+        paymentAttempts: paymentAttemptsSnapshot.docs.map((document: { id: string; data(): RecordValue }) => {
+          const attempt = document.data();
+          return {
+            ...attempt,
+            paymentId: document.id,
+            createdAt: asIso(attempt.createdAt),
+            verifiedAt: asIso(attempt.verifiedAt),
+            failedAt: asIso(attempt.failedAt),
+            abandonedAt: asIso(attempt.abandonedAt),
+            expiredAt: asIso(attempt.expiredAt),
+          };
+        }).sort((left: RecordValue, right: RecordValue) => String(left.createdAt ?? "").localeCompare(String(right.createdAt ?? ""))),
         roadRouteSnapshots: roadRouteSnapshotQuery.docs.map((document: { id: string; data(): RecordValue }) => ({ ...document.data(), snapshotId: document.id, createdAt: asIso(document.data().createdAt) })),
       },
     }, { headers: { "Cache-Control": "private, no-store" } });
