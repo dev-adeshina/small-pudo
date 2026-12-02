@@ -60,7 +60,19 @@ async function loadPudoServiceFees(db: Firestore, locationId: string, feeType: "
       typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
     throw new TypeError("PUDO " + locationId + " must configure and save its " + feeType + " service fee before transport pricing can be calculated.");
   }
-  return { locationId, feeType, amountNgn: amount, version: Number(version), currency: "NGN", configuredBy: fees.configuredBy, configuredByType: fees.configuredByType };
+  const optionalFee = (field: string) => {
+    const value = fees[field] ?? 0;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new TypeError("PUDO " + locationId + " has an invalid optional service fee: " + field + ".");
+    return value;
+  };
+  return {
+    locationId, feeType, amountNgn: amount, version: Number(version), currency: "NGN",
+    configuredBy: fees.configuredBy, configuredByType: fees.configuredByType,
+    originAddressCollectionFeeNgn: optionalFee("originAddressCollectionFeeNgn"),
+    originDispatchFeeNgn: optionalFee("originDispatchFeeNgn"),
+    destinationProviderCollectionFeeNgn: optionalFee("destinationProviderCollectionFeeNgn"),
+    destinationAddressDeliveryFeeNgn: optionalFee("destinationAddressDeliveryFeeNgn"),
+  };
 }
 
 async function loadApprovedPudoForRoute(db: Firestore, locationId: string, requiredActions: string[]) {
@@ -121,16 +133,13 @@ export async function POST(request: Request, context: Context) {
 
     const shipment = shipmentSnapshot.data() ?? {};
     const parcelSnapshot = await root.collection("parcels").where("shipmentId", "==", shipmentId).get();
-    if (!["pudo_to_pudo", "door_to_pudo"].includes(String(shipment.serviceType))) {
-      return NextResponse.json({
-        error: "Road-distance calculation currently supports PUDO-to-PUDO and Address-to-PUDO collection. PUDO-to-Address and Address-to-Address delivery routing require their own confirmed last-mile operational workflow.",
-      }, { status: 409 });
-    }
-
     const destination = shipment.destination as Row | undefined;
     const origin = shipment.origin as Row | undefined;
-    const destinationId = destination?.type === "pudo" ? id(destination.pudoLocationId) : null;
-    const addressOrigin = shipment.serviceType === "door_to_pudo";
+    const addressOrigin = origin?.type === "address";
+    const addressDestination = destination?.type === "address";
+    const destinationId = addressDestination
+      ? id(destination?.operationalPudoLocationId)
+      : destination?.type === "pudo" ? id(destination.pudoLocationId) : null;
     const collectionPudoId = addressOrigin
       ? id(origin?.operationalPudoLocationId)
       : origin?.type === "pudo" ? id(origin.pudoLocationId) : null;
@@ -143,16 +152,18 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Admin must create, publish and activate a new parcel-based pricing profile before calculating transport charges. Legacy additive pricing profiles are not reused." }, { status: 409 });
     }
     const provider = routeProvider(configuration);
-    if (addressOrigin) {
-      const selection = origin?.operationalPudoSelection as Row | undefined;
-      if (!selection || selection.locationId !== collectionPudoId || selection.provider !== provider) {
-        return NextResponse.json({ error: "The selected collection PUDO was ranked using a different or missing routing-provider snapshot. Reconfirm the nearest collection PUDO before calculating this route." }, { status: 409 });
+    for (const [endpoint, locationId, label] of [[origin, collectionPudoId, "origin"], [destination, destinationId, "destination"]] as const) {
+      if (endpoint?.type === "address") {
+        const selection = endpoint.operationalPudoSelection as Row | undefined;
+        if (!selection || selection.locationId !== locationId || selection.provider !== provider) {
+          return NextResponse.json({ error: "The selected " + label + " PUDO was ranked using a different or missing routing-provider snapshot. Reconfirm the operational PUDO for that address before calculating this route." }, { status: 409 });
+        }
       }
     }
-    const collectionActions = addressOrigin ? ["parcel_handover", "custody_acceptance"] : ["parcel_handover"];
+    const requiredPudoActions = ["parcel_handover", "custody_acceptance"];
     const [collectionPudoCoordinates, destinationPudoCoordinates, originServiceFee, destinationServiceFee] = await Promise.all([
-      loadApprovedPudoForRoute(db, collectionPudoId, collectionActions),
-      loadApprovedPudoForRoute(db, destinationId, ["custody_acceptance"]),
+      loadApprovedPudoForRoute(db, collectionPudoId, requiredPudoActions),
+      loadApprovedPudoForRoute(db, destinationId, requiredPudoActions),
       loadPudoServiceFees(db, collectionPudoId, "collection"),
       loadPudoServiceFees(db, destinationId, "receiving"),
     ]);
