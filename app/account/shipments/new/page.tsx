@@ -93,8 +93,8 @@ export default function NewShipmentPage() {
   const kinds = useMemo(() => endpointKinds(serviceType), [serviceType]);
   const originCities = useMemo(() => [...new Set(pudos.filter(p => p.state === originState).map(p => p.city))].sort((a, b) => a.localeCompare(b)), [pudos, originState]);
   const destinationCities = useMemo(() => [...new Set(pudos.filter(p => p.state === destinationState).map(p => p.city))].sort((a, b) => a.localeCompare(b)), [pudos, destinationState]);
-  const originPudos = useMemo(() => pudos.filter(p => p.state === originState && p.city === originCity && p.locationId !== destinationPudoId), [pudos, originState, originCity, destinationPudoId]);
-  const destinationPudos = useMemo(() => pudos.filter(p => p.state === destinationState && p.city === destinationCity && p.locationId !== originPudoId), [pudos, destinationState, destinationCity, originPudoId]);
+  const originPudos = useMemo(() => pudos.filter(p => p.state === originState && p.city === originCity && p.locationId !== destinationPudoId && p.locationId !== destinationOperationalPudoId), [pudos, originState, originCity, destinationPudoId, destinationOperationalPudoId]);
+  const destinationPudos = useMemo(() => pudos.filter(p => p.state === destinationState && p.city === destinationCity && p.locationId !== originPudoId && p.locationId !== originOperationalPudoId), [pudos, destinationState, destinationCity, originPudoId, originOperationalPudoId]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async currentUser => {
@@ -153,7 +153,8 @@ export default function NewShipmentPage() {
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error ?? "Unable to find collection PUDOs for this address.");
         if (!active) return;
-        const locations = Array.isArray(data.locations) ? data.locations as CollectionPudo[] : [];
+        const otherPudoId = kinds.destination === "pudo" ? destinationPudoId : destinationOperationalPudoId;
+        const locations = (Array.isArray(data.locations) ? data.locations as CollectionPudo[] : []).filter(item => item.locationId !== otherPudoId);
         setCollectionPudos(locations);
         setOriginOperationalPudoId(locations[0]?.locationId ?? "");
         if (locations.length === 0) setError("No eligible collection PUDO with a valid road route is currently available for this address.");
@@ -164,7 +165,7 @@ export default function NewShipmentPage() {
       }
     })();
     return () => { active = false; };
-  }, [user, serviceType, senderAddressId, addresses]);
+  }, [user, serviceType, senderAddressId, addresses, kinds.destination, destinationPudoId, destinationOperationalPudoId]);
 
   useEffect(() => {
     if (!user || !["pudo_to_door", "door_to_door"].includes(serviceType) || !recipientAddressId) return;
@@ -185,7 +186,8 @@ export default function NewShipmentPage() {
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error ?? "Unable to find destination PUDOs for this address.");
         if (!active) return;
-        const locations = Array.isArray(data.locations) ? data.locations as CollectionPudo[] : [];
+        const otherPudoId = kinds.origin === "pudo" ? originPudoId : originOperationalPudoId;
+        const locations = (Array.isArray(data.locations) ? data.locations as CollectionPudo[] : []).filter(item => item.locationId !== otherPudoId);
         setDestinationOperationalPudos(locations);
         setDestinationOperationalPudoId(locations[0]?.locationId ?? "");
         if (locations.length === 0) setError("No eligible destination PUDO with a valid road route is currently available for this address.");
@@ -196,7 +198,7 @@ export default function NewShipmentPage() {
       }
     })();
     return () => { active = false; };
-  }, [user, serviceType, recipientAddressId, addresses]);
+  }, [user, serviceType, recipientAddressId, addresses, kinds.origin, originPudoId, originOperationalPudoId]);
 
   function prefillSender(id: string) {
     setSenderAddressId(id);
@@ -371,7 +373,7 @@ export default function NewShipmentPage() {
                   </select></label>
                 </> : <>
                   {addressOptions(senderAddressId, prefillSender, "Sender address", true)}
-                  {serviceType === "door_to_pudo" && <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  {["door_to_pudo", "door_to_door"].includes(serviceType) && <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <label className="shipment-field"><span>Collection PUDO — nearest by road distance</span>
                       <select required value={originOperationalPudoId} onChange={event => setOriginOperationalPudoId(event.target.value)} disabled={collectionPudosLoading || collectionPudos.length === 0}>
                         <option value="">{collectionPudosLoading ? "Finding eligible nearby PUDOs…" : collectionPudos.length ? "Choose collection PUDO" : "No eligible collection PUDO found"}</option>
