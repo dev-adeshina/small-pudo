@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { transitionParcelCustody, getParcelHandoverRule, isOptionalLocalService } from "../lib/shipment/parcel-movement.mjs";
+import { custodyTransition } from "../lib/shipment/parcel-timeline.mjs";
 
 test("Address to Address supports optional origin collection and destination delivery", () => {
   let custody = transitionParcelCustody({ handoverType: "origin_collection", currentCustody: "none", serviceType: "door_to_door" });
   assert.equal(custody, "origin_local_transport");
   custody = transitionParcelCustody({ handoverType: "origin_collection_arrived", currentCustody: custody, serviceType: "door_to_door" });
   assert.equal(custody, "origin_local_transport");
-  custody = transitionParcelCustody({ handoverType: "origin_dispatch", currentCustody: "origin_pudo", serviceType: "door_to_door" });
+  custody = custodyTransition("intake_accepted", custody);
+  assert.equal(custody, "origin_pudo");
+  custody = transitionParcelCustody({ handoverType: "origin_dispatch", currentCustody: custody, serviceType: "door_to_door" });
   assert.equal(custody, "origin_dispatch_transport");
   custody = transitionParcelCustody({ handoverType: "provider_received_from_origin_dispatch", currentCustody: custody, serviceType: "door_to_door" });
   assert.equal(custody, "intercity_transport_provider");
@@ -49,6 +52,27 @@ test("invalid service stages and wrong current custodian fail closed", () => {
   assert.throws(() => transitionParcelCustody({ handoverType: "provider_pickup", currentCustody: "origin_local_transport", serviceType: "pudo_to_pudo" }));
   assert.throws(() => transitionParcelCustody({ handoverType: "destination_delivery", currentCustody: "destination_pudo", serviceType: "pudo_to_pudo" }));
   assert.equal(getParcelHandoverRule("made_up"), null);
+});
+
+
+test("Address to PUDO supports origin collection but ends with recipient collection at destination", () => {
+  let custody = transitionParcelCustody({ handoverType: "origin_collection", currentCustody: "none", serviceType: "door_to_pudo" });
+  custody = transitionParcelCustody({ handoverType: "origin_collection_arrived", currentCustody: custody, serviceType: "door_to_pudo" });
+  custody = custodyTransition("intake_accepted", custody);
+  custody = transitionParcelCustody({ handoverType: "provider_pickup", currentCustody: custody, serviceType: "door_to_pudo" });
+  custody = transitionParcelCustody({ handoverType: "provider_delivery", currentCustody: custody, serviceType: "door_to_pudo" });
+  custody = transitionParcelCustody({ handoverType: "destination_inspection_recorded", currentCustody: custody, serviceType: "door_to_pudo" });
+  custody = transitionParcelCustody({ handoverType: "recipient_collection", currentCustody: custody, serviceType: "door_to_pudo" });
+  assert.equal(custody, "recipient");
+});
+
+test("PUDO to Address supports final local delivery after destination inspection", () => {
+  let custody = transitionParcelCustody({ handoverType: "provider_pickup", currentCustody: "origin_pudo", serviceType: "pudo_to_door" });
+  custody = transitionParcelCustody({ handoverType: "provider_delivery", currentCustody: custody, serviceType: "pudo_to_door" });
+  custody = transitionParcelCustody({ handoverType: "destination_inspection_recorded", currentCustody: custody, serviceType: "pudo_to_door" });
+  custody = transitionParcelCustody({ handoverType: "destination_delivery", currentCustody: custody, serviceType: "pudo_to_door" });
+  custody = transitionParcelCustody({ handoverType: "recipient_delivery", currentCustody: custody, serviceType: "pudo_to_door" });
+  assert.equal(custody, "recipient");
 });
 
 test("local collection and delivery are optional service-specific operations", () => {
