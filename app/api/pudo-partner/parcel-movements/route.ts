@@ -166,7 +166,7 @@ export async function POST(request: Request) {
         };
         tx.update(parcelRef, { movementAssignments: { ...assignments, [handoverType]: {
           workerId: assignedWorkerId, workerName: otherWorker?.data()?.name ?? null,
-          role: otherWorker?.data()?.role ?? null, locationId: String(body.locationId), assignedAt: now,
+          role: otherWorker?.data()?.role ?? null, locationId: String(body.locationId), transportMode: body.transportMode, assignedAt: now,
         } } });
         tx.create(eventRef, event);
         return { alreadyRecorded: false, eventId, custodyChanged: false };
@@ -226,7 +226,7 @@ export async function POST(request: Request) {
         handoverType, actor: { type: "pudo_partner", id: auth.uid },
         performedByWorkerId: String(body.workerId), performedByWorkerName: worker.data()?.name ?? null,
         locationId: String(body.locationId), fromCustody: currentCustody, toCustody: nextCustody,
-        transportMode: body.transportMode ?? null,
+        transportMode: body.transportMode ?? (assignments[handoverType === "origin_collection_arrived" ? "origin_collection" : handoverType === "provider_received_from_origin_dispatch" ? "origin_dispatch" : handoverType === "destination_collection_received" ? "destination_collection" : handoverType === "recipient_delivery" ? "destination_delivery" : handoverType]?.transportMode) ?? null,
         providerName: body.providerName ?? null,
         providerRepresentativeName: body.providerRepresentativeName ?? null,
         providerRepresentativePhone: body.providerRepresentativePhone ?? null,
