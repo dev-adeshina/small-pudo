@@ -13,7 +13,7 @@ import { Button } from "@/components/design-system/Button";
 
 type Location = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
-type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; serviceType: string; parcels: Array<{ parcelId: string; parcelReference: string; description: string; packageType: string }> };
+type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; serviceType: string; prepaymentInspectionOnly?: boolean; parcels: Array<{ parcelId: string; parcelReference: string; description: string; packageType: string }> };
 type ParcelState = { custodyState: string; currentCustodianType?: string | null; currentCustodianWorkerId?: string | null; currentCustodianProviderName?: string | null; movementAssignments?: Record<string, { workerId: string; workerName?: string; transportMode?: string }>; destinationInspection?: { result?: string; discrepancy?: string | null } | null };
 type MovementEvent = { eventId: string; eventType: string; handoverType?: string; occurredAt: string; performedByWorkerName?: string; fromCustody?: string; toCustody?: string; providerName?: string; providerRepresentativeName?: string; transportMode?: string; summary?: string; receiverAcknowledged?: boolean };
 type Action = { kind: "assign" | "handover" | "inspect"; stage: string; label: string; description: string; receiver: "worker" | "provider" | "pudo" | "recipient" | "none" };
@@ -32,7 +32,7 @@ const localStages = new Set(["origin_collection", "origin_dispatch", "destinatio
 const assignmentFor = (stage: string) => stage;
 
 function nextActions(lookup: Lookup, parcel: ParcelState | null, timeline: MovementEvent[]): Action[] {
-  if (!parcel) return [];
+  if (!parcel || lookup.prepaymentInspectionOnly) return [];
   const state = parcel.custodyState || "none";
   const assigned = parcel.movementAssignments ?? {};
   const actions: Action[] = [];
@@ -267,6 +267,7 @@ export default function ParcelMovementsPage() {
 
         {lookup && selectedParcel && <SurfaceCard>
           <h2 className="text-lg font-semibold">Next operational step</h2>
+          {lookup.prepaymentInspectionOnly && <p className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">This shipment is not yet paid and confirmed. Only the separate pre-payment measurement inspection is available; physical collection and custody movements remain locked.</p>}
           {actions.length === 0 ? <p className="mt-3 text-sm text-slate-600">{lookup.endpoint === "origin" && parcel?.custodyState === "origin_local_transport" && timeline.some(event => event.eventType === "pudo_arrival_recorded") ? <>The parcel has arrived for origin inspection. Complete inspection and intake acceptance on the <Link className="underline" href="/pudo-partner/parcel-operations">parcel timeline</Link> before continuing.</> : "No movement action is currently available at this PUDO. Confirm that the parcel has completed its previous inspection, receipt or handover stage."}</p> :
             <div className="mt-3 grid gap-3 md:grid-cols-2">{actions.map(action => <div key={action.stage} className="rounded-xl border p-4">
               <h3 className="font-semibold">{action.label}</h3><p className="mt-1 text-sm text-slate-600">{action.description}</p>
