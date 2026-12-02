@@ -262,6 +262,7 @@ export default function NewShipmentPage() {
           recipient: { fullName: recipientName, phone: recipientPhone, email: recipientEmail || null },
           origin,
           destination,
+          serviceOptions: { originProviderHandover, destinationProviderHandover },
           parcels: [{
             packageType: itemType === "Document" ? "document" : itemType === "Parcel" ? "parcel" : itemType === "Box or package" ? "box" : "other",
             description: `Item type: ${itemType}. Approximate weight range: ${weightBand}. ${description}`,
