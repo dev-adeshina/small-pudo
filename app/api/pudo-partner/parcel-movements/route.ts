@@ -17,6 +17,7 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
 const ORIGIN_STAGES = new Set(["origin_collection", "origin_collection_arrived", "origin_dispatch", "provider_pickup", "provider_received_from_origin_dispatch"]);
 const LOCAL_WORKER_STAGES = new Set(["origin_collection", "origin_dispatch", "destination_collection", "destination_delivery"]);
 const PROVIDER_STAGES = new Set(["provider_pickup", "provider_received_from_origin_dispatch", "provider_delivery"]);
+const PUDO_RECEIVER_STAGES = new Set(["origin_collection_arrived", "provider_delivery", "destination_collection_received"]);
 const TRANSPORT_MODES = new Set(["bike", "car", "van", "other"]);
 const WORKER_ROLES = new Set(["bike_rider", "driver", "collection_personnel", "delivery_personnel"]);
 
@@ -63,6 +64,9 @@ export async function POST(request: Request) {
   }
   if (actionType === "movement_worker_assigned" && (!ID.test(String(body.assignedWorkerId)) || !LOCAL_WORKER_STAGES.has(handoverType))) {
     return response({ error: "Select an active registered worker for a local transport stage." }, 400);
+  }
+  if (actionType === "custody_handover_recorded" && PUDO_RECEIVER_STAGES.has(handoverType) && !ID.test(String(body.receivingWorkerId))) {
+    return response({ error: "Select the registered PUDO worker who physically received the parcel." }, 400);
   }
   if (actionType === "custody_handover_recorded" && body.receiverAcknowledged !== true) {
     return response({ error: "The receiving person must acknowledge the physical handover." }, 400);
