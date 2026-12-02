@@ -155,8 +155,6 @@ export async function POST(request: Request) {
       }
       const serviceType = String(shipmentData.serviceType ?? "");
       const serviceOptions = row(shipmentData.serviceOptions);
-      const originProviderHandover = serviceOptions.originProviderHandover === "pudo_dispatch" ? "pudo_dispatch" : "provider_pickup";
-      const destinationProviderHandover = serviceOptions.destinationProviderHandover === "pudo_collection" ? "pudo_collection" : "provider_delivery";
       if (!isSelectedProviderHandover({ handoverType, serviceOptions })) {
         fail("This physical handover does not match the provider arrangement selected and priced by the customer.", 409);
       }
