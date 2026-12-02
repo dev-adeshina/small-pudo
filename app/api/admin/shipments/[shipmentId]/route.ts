@@ -183,7 +183,7 @@ export async function GET(request: Request, context: RouteContext) {
             route.method !== "road_network" || route.provider !== expectedProvider ||
             route.originEndpointRef !== originEndpointRef ||
             route.destinationEndpointRef !== destinationEndpointRef ||
-            routeLegs.length !== expectedLegCount || !legsMatch ||
+            !legsMatch ||
             savedPricing.configurationVersionId !== configuration.versionId ||
             savedPricing.pricingProfileId !== configuration.profileId) {
           pricingPreview.blockers = ["The saved route legs or pricing version do not match the exact shipment endpoints and current Admin configuration. Recalculate the route."];
