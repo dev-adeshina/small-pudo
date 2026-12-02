@@ -235,7 +235,7 @@ export async function POST(request: Request) {
       if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
         throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
       }
-      if (parcelData.intakeStatus === "refused" && activityType !== "worker_assigned") {
+      if (parcelData.intakeStatus === "refused") {
         throw httpError("This parcel was refused. A new ordinary intake decision is not permitted.", 409);
       }
       if (parcelData.intakeStatus === "held" && activityType !== "intake_hold_resolved") {
