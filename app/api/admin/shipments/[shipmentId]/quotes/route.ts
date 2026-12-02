@@ -253,6 +253,8 @@ export async function POST(request: Request, context: Context) {
             preparedMoney?.currency !== money.currency || preparedMoney?.decimalPlaces !== money.decimalPlaces ||
             preparedMoney?.rounding !== money.rounding || preparedMoney?.totalMinor !== money.totalMinor ||
             preparedTransport?.routeSnapshotId !== routeDoc.id ||
+            JSON.stringify(preparedTransport?.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" }) !==
+              JSON.stringify(routePricing.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" }) ||
             preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total ||
             preparedTransport?.originServiceFeeVersion !== currentOriginFee.version ||
             preparedTransport?.destinationServiceFeeVersion !== currentDestinationFee.version ||
@@ -299,7 +301,10 @@ export async function POST(request: Request, context: Context) {
             versionId,
             versionNumber: version.versionNumber ?? currentPricing.versionNumber ?? null,
             publishedAt: pricingPublishedAt,
-            calculation: charge,
+            calculation: {
+              ...charge,
+              serviceOptions: routePricing.serviceOptions ?? shipment.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
+            },
           },
           money,
           route: {
