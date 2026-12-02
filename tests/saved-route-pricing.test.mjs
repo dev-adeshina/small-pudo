@@ -37,21 +37,23 @@ test("builds final pricing inputs only from locked, attributed and photographed 
 });
 
 test("rejects stale or mismatched PUDO partner fee versions", () => {
-  const current = { collectionFeeNgn: 950, receivingFeeNgn: 1250, version: 3, currency: "NGN", configuredByType: "pudo_partner", configuredBy: "partner-1" };
-  const saved = { locationId: "origin", feeType: "collection", amountNgn: 950, version: 3, currency: "NGN", configuredBy: "partner-1", configuredByType: "pudo_partner" };
+  const current = { collectionFeeNgn: 950, receivingFeeNgn: 1250, originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200, destinationProviderCollectionFeeNgn: 250, destinationAddressDeliveryFeeNgn: 400, version: 3, currency: "NGN", configuredByType: "pudo_partner", configuredBy: "partner-1" };
+  const saved = { locationId: "origin", feeType: "collection", amountNgn: 950, originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200, destinationProviderCollectionFeeNgn: 250, destinationAddressDeliveryFeeNgn: 400, version: 3, currency: "NGN", configuredBy: "partner-1", configuredByType: "pudo_partner" };
   assert.deepEqual(validatePudoServiceFeeSnapshot(current, saved, "origin", "collection", "partner-1"), { amountNgn: 950, version: 3 });
   assert.throws(() => validatePudoServiceFeeSnapshot({ ...current, version: 4 }, saved, "origin", "collection", "partner-1"), /missing or stale/);
+  assert.throws(() => validatePudoServiceFeeSnapshot({ ...current, originDispatchFeeNgn: 300 }, saved, "origin", "collection", "partner-1"), /missing or stale/);
   assert.throws(() => validatePudoServiceFeeSnapshot(current, saved, "destination", "collection", "partner-1"), /missing or stale/);
 });
 
 test("recalculates the complete customer total from saved route, parcel rates and partner fees", () => {
   const feeSnapshot = {
-    origin: { locationId: "origin", feeType: "collection", amountNgn: 950, version: 3, currency: "NGN" },
-    destination: { locationId: "destination", feeType: "receiving", amountNgn: 1250, version: 2, currency: "NGN" },
+    origin: { locationId: "origin", feeType: "collection", amountNgn: 950, originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200, destinationProviderCollectionFeeNgn: 250, destinationAddressDeliveryFeeNgn: 400, version: 3, currency: "NGN" },
+    destination: { locationId: "destination", feeType: "receiving", amountNgn: 1250, originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200, destinationProviderCollectionFeeNgn: 250, destinationAddressDeliveryFeeNgn: 400, version: 2, currency: "NGN" },
   };
   const calculated = calculateAddressTransportCharge({
     roadRoute: route, configuration, parcels, pricingBasis: "final",
     originCollectionFee: 950, destinationReceivingFee: 1250,
+    originAddressCollectionFee: 300, destinationAddressDeliveryFee: 400,
   });
   const savedPricing = {
     ...calculated,
@@ -69,5 +71,8 @@ test("recalculates the complete customer total from saved route, parcel rates an
   assert.equal(charge.total, calculated.total);
   assert.equal(charge.originCollectionFee, 950);
   assert.equal(charge.destinationReceivingFee, 1250);
+  assert.equal(charge.originAddressCollectionFee, 300);
+  assert.equal(charge.destinationAddressDeliveryFee, 400);
+  assert.equal(charge.optionalPudoServiceFeesTotal, 700);
   assert.equal(charge.upliftPercent, 10);
 });
