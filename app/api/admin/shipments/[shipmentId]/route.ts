@@ -38,7 +38,9 @@ function asIso(value: unknown): string | null {
 function pudoId(value: unknown): string | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const endpoint = value as RecordValue;
-  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string" ? endpoint.pudoLocationId : null;
+  const locationId = endpoint.type === "pudo" ? endpoint.pudoLocationId
+    : endpoint.type === "address" ? endpoint.operationalPudoLocationId : null;
+  return typeof locationId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(locationId) ? locationId : null;
 }
 
 function safeText(value: unknown, max = 1000): string {
@@ -139,17 +141,20 @@ export async function GET(request: Request, context: RouteContext) {
       const latestRouteDoc = roadRouteSnapshotQuery.docs[0];
       const origin = shipment.origin as RecordValue | undefined;
       const destination = shipment.destination as RecordValue | undefined;
-      const originPudoLocationId = origin?.type === "pudo"
-        ? pudoId(origin) : typeof origin?.operationalPudoLocationId === "string" ? origin.operationalPudoLocationId : null;
+      const originPudoLocationId = pudoId(origin);
       const destinationPudoLocationId = pudoId(destination);
-      const supportedService = shipment.serviceType === "pudo_to_pudo" || shipment.serviceType === "door_to_pudo";
-      const originEndpointRef = origin?.type === "address"
-        ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(origin.addressId)
+      const addressOrigin = origin?.type === "address";
+      const addressDestination = destination?.type === "address";
+      const originEndpointRef = addressOrigin
+        ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(origin?.addressId ?? "")
         : originPudoLocationId ? "pudoLocations/" + originPudoLocationId : null;
-      const destinationEndpointRef = destinationPudoLocationId ? "pudoLocations/" + destinationPudoLocationId : null;
+      const destinationEndpointRef = addressDestination
+        ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(destination?.addressId ?? "")
+        : destinationPudoLocationId ? "pudoLocations/" + destinationPudoLocationId : null;
 
-      if (!supportedService || !originPudoLocationId || !destinationPudoLocationId || !originEndpointRef || !destinationEndpointRef) {
-        pricingPreview.blockers = ["Final route pricing currently supports PUDO-to-PUDO and Address-to-PUDO collection with an explicit operational collection PUDO. Other address delivery workflows remain blocked."];
+      if (!originPudoLocationId || !destinationPudoLocationId || !originEndpointRef || !destinationEndpointRef ||
+          originPudoLocationId === destinationPudoLocationId) {
+        pricingPreview.blockers = ["Both shipment endpoints must retain distinct, confirmed operational PUDO mappings for intercity routing and operational eligibility."];
       } else if (!configuration) {
         pricingPreview.blockers = ["The new Admin parcel-pricing profile is unavailable. Create, publish and activate the new pricing rules before calculating a charge."];
       } else if (!latestRouteDoc) {
@@ -160,16 +165,20 @@ export async function GET(request: Request, context: RouteContext) {
         const savedPricing = routeRecord.pricing as RecordValue | undefined;
         const expectedProvider = configuration.routingProvider === "google_maps"
           ? "google_maps_routes_v2" : "openrouteservice_directions";
-        const expectedLegCount = shipment.serviceType === "door_to_pudo" ? 3 : 1;
         const routeLegs = Array.isArray(route?.legs) ? route.legs as RecordValue[] : [];
         const collectionRef = "pudoLocations/" + originPudoLocationId;
-        const legsMatch = shipment.serviceType === "door_to_pudo"
-          ? routeLegs.length === 3 &&
-            routeLegs[0].originEndpointRef === collectionRef && routeLegs[0].destinationEndpointRef === originEndpointRef &&
-            routeLegs[1].originEndpointRef === originEndpointRef && routeLegs[1].destinationEndpointRef === collectionRef &&
-            routeLegs[2].originEndpointRef === collectionRef && routeLegs[2].destinationEndpointRef === destinationEndpointRef
-          : routeLegs.length === 1 &&
-            routeLegs[0].originEndpointRef === originEndpointRef && routeLegs[0].destinationEndpointRef === destinationEndpointRef;
+        const destinationRef = "pudoLocations/" + destinationPudoLocationId;
+        const expectedLegs: Array<[string, string]> = [];
+        if (addressOrigin) {
+          expectedLegs.push([collectionRef, originEndpointRef], [originEndpointRef, collectionRef]);
+        }
+        expectedLegs.push([collectionRef, destinationRef]);
+        if (addressDestination) {
+          expectedLegs.push([destinationRef, destinationEndpointRef], [destinationEndpointRef, destinationRef]);
+        }
+        const legsMatch = routeLegs.length === expectedLegs.length && expectedLegs.every(([from, to], index) =>
+          routeLegs[index]?.originEndpointRef === from && routeLegs[index]?.destinationEndpointRef === to
+        );
         if (!route || !savedPricing || routeRecord.shipmentId !== shipmentId ||
             route.method !== "road_network" || route.provider !== expectedProvider ||
             route.originEndpointRef !== originEndpointRef ||
@@ -205,6 +214,7 @@ export async function GET(request: Request, context: RouteContext) {
             },
             originFee: currentOriginFee.amountNgn,
             destinationFee: currentDestinationFee.amountNgn,
+            serviceOptions: shipment.serviceOptions,
           });
           const pricingMatches = savedPricing.pricingProfileId === configuration.profileId &&
             savedPricing.configurationVersionId === configuration.versionId &&
@@ -228,6 +238,12 @@ export async function GET(request: Request, context: RouteContext) {
               centralTransportTotal: charge.centralTransportTotal,
               originCollectionFee: charge.originCollectionFee,
               destinationReceivingFee: charge.destinationReceivingFee,
+              originAddressCollectionFee: charge.originAddressCollectionFee,
+              originDispatchFee: charge.originDispatchFee,
+              destinationProviderCollectionFee: charge.destinationProviderCollectionFee,
+              destinationAddressDeliveryFee: charge.destinationAddressDeliveryFee,
+              optionalPudoServiceFeesTotal: charge.optionalPudoServiceFeesTotal,
+              serviceOptions: savedPricing.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
               subtotal: charge.subtotal,
               upliftPercent: charge.upliftPercent,
               upliftAmount: charge.upliftAmount,
