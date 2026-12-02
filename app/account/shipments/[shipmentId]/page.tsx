@@ -104,7 +104,10 @@ export default function CustomerShipmentDetailPage() {
       const data = await response.json();
       if (!response.ok || !data.success || typeof data.authorizationUrl !== "string") {
         paymentIdempotencyKey.current = null;
-        throw new Error(data.error ?? "Unable to initialize payment.");
+        const reconciliation = data.requiresReconciliation && data.paymentReference
+          ? ` Do not retry yet. Payment reference: ${data.paymentReference}.`
+          : "";
+        throw new Error((data.error ?? "Unable to initialize payment.") + reconciliation);
       }
       window.location.assign(data.authorizationUrl);
     } catch (cause) {
