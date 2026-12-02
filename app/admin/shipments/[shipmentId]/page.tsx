@@ -685,9 +685,9 @@ export default function AdminShipmentDetailPage() {
                     <p>Provider transaction ID: {text(attempt.providerTransactionId)}</p>
                     <p>Amount: {money(attempt.amountMinor, attempt.currency, ((shipment.quote?.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p>
                     <p>Created: {formatDate(attempt.createdAt)} · Verified: {formatDate(attempt.verifiedAt)}</p>
-                    {attempt.failedAt && <p>Failed: {formatDate(attempt.failedAt)}</p>}
-                    {attempt.abandonedAt && <p>Abandoned: {formatDate(attempt.abandonedAt)}</p>}
-                    {attempt.expiredAt && <p>Expired: {formatDate(attempt.expiredAt)}</p>}
+                    {typeof attempt.failedAt === "string" && <p>Failed: {formatDate(attempt.failedAt)}</p>}
+                    {typeof attempt.abandonedAt === "string" && <p>Abandoned: {formatDate(attempt.abandonedAt)}</p>}
+                    {typeof attempt.expiredAt === "string" && <p>Expired: {formatDate(attempt.expiredAt)}</p>}
                   </article>)}
                 </div>}
               </section>
