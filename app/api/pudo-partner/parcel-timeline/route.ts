@@ -232,8 +232,9 @@ export async function POST(request: Request) {
       }
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
       
-      if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
-        throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
+      if (activityType === "inspection_recorded" && parcelData.custodyStatus &&
+          !["none", "origin_local_transport"].includes(String(parcelData.custodyStatus))) {
+        throw httpError("Initial intake inspection is closed after the parcel enters origin PUDO custody.", 409);
       }
       if (parcelData.intakeStatus === "refused" && activityType !== "intake_resolution_recorded") {
         throw httpError("This parcel was refused. Record an explicit resolution before continuing intake.", 409);
@@ -251,8 +252,8 @@ export async function POST(request: Request) {
         throw httpError("Only a held or refused parcel can have its intake decision resolved.", 409);
       }
       if (["intake_refused", "intake_held"].includes(activityType) &&
-          parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
-        throw httpError("A parcel already in physical custody cannot be refused or held as a new intake.", 409);
+          parcelData.custodyStatus && !["none", "origin_local_transport"].includes(String(parcelData.custodyStatus))) {
+        throw httpError("A parcel already accepted into PUDO custody cannot be refused or held as a new intake.", 409);
       }
       if (activityType === "custody_transferred_to_driver") {
         if (!driver || !driver.exists || driver.data()?.partnerUid !== auth.uid || driver.data()?.status !== "active" ||
