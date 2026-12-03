@@ -317,7 +317,7 @@ export async function POST(request: Request) {
       });
       return { alreadyRecorded: false, eventId, custodyChanged: changesCustody, currentCustody: nextCustody };
     });
-    if (!result.alreadyRecorded && result.eventId) {
+    if (result.eventId) {
       try { await processShipmentMilestone({ runtime, shipmentId: String(body.shipmentId), eventId: result.eventId }); }
       catch (deliveryError) { console.error("Shipment movement document/email processing failed:", deliveryError); }
     }
