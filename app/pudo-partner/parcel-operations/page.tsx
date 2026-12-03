@@ -134,9 +134,15 @@ export default function ParcelOperationsPage() {
     if (!response.ok) throw new Error(data.error || "Unable to load parcel history.");
     const events = (data.timeline ?? []) as Event[];
     setTimeline(events);
-    const collectionAssignment = [...events].reverse().find(event => event.eventType === "movement_worker_assigned" && event.handoverType === "origin_collection");
-    const assignedWorkerId = collectionAssignment?.assignment?.assignedWorkerId;
-    if (assignedWorkerId && workers.some(worker => worker.personnelId === assignedWorkerId)) setWorkerId(assignedWorkerId);
+    const assignedEvent = [...events].reverse().find(event =>
+      event.eventType === "worker_assigned" ||
+      (event.eventType === "movement_worker_assigned" && event.handoverType === "origin_collection")
+    );
+    const assignedWorkerId = assignedEvent?.assignment?.assignedWorkerId ??
+      (assignedEvent as Event & { assignedWorkerId?: string } | undefined)?.assignedWorkerId;
+    if (assignedWorkerId && workers.some(worker => worker.personnelId === assignedWorkerId)) {
+      setWorkerId(assignedWorkerId);
+    }
   }
 
   async function viewEvidence(evidenceId: string) {
