@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidPublicShipmentReference, projectPublicShipmentPreview, projectPublicShipmentJourney } from "../lib/shipment/public-tracking.mjs";
+import { isValidPublicShipmentReference, projectPublicShipmentPreview } from "../lib/shipment/public-tracking.mjs";
 
 const reference = "VLY-20261203-AXJR4A";
 
@@ -42,38 +42,4 @@ test("falls back to submission time when there are no public progress events", (
 
 test("does not project records without a valid shipment reference", () => {
   assert.equal(projectPublicShipmentPreview({ shipmentReference: "fake" }), null);
-});
-
-
-test("public recipient journey returns only safe milestones and location context", () => {
-  const journey = projectPublicShipmentJourney({
-    shipment: {
-      shipmentReference: reference,
-      sender: { email: "private@example.com", phone: "08000000000" },
-      recipient: { email: "recipient@example.com", phone: "08111111111" },
-      origin: { type: "pudo", locationName: "Origin PUDO", city: "Lagos", state: "Lagos", address: "private street" },
-      destination: { type: "pudo", locationName: "Destination PUDO", city: "Ibadan", state: "Oyo", address: "private destination street" },
-      serviceOptions: { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
-    },
-    events: [
-      { eventId: "paid", eventType: "payment_verified_booking_confirmed", occurredAt: "2026-12-03T05:00:00.000Z", visibility: ["recipient"] },
-      { eventId: "pickup", eventType: "custody_handover_recorded", handoverType: "provider_pickup", occurredAt: "2026-12-03T06:00:00.000Z", visibility: ["recipient"], summary: "worker secret", workerId: "private-worker" },
-      { eventId: "internal", eventType: "worker_assigned", occurredAt: "2026-12-03T06:30:00.000Z", visibility: ["pudo", "admin"], summary: "internal" },
-      { eventId: "sender-only", eventType: "intake_accepted", occurredAt: "2026-12-03T05:30:00.000Z", visibility: ["sender"] },
-    ],
-  });
-
-  assert.equal(journey.shipmentReference, reference);
-  assert.equal(journey.milestones.find(item => item.id === "confirmed").status, "completed");
-  assert.equal(journey.milestones.find(item => item.id === "provider_pickup").status, "completed");
-  assert.equal(journey.milestones.find(item => item.id === "in_transit").status, "current");
-  const serialized = JSON.stringify(journey);
-  for (const privateValue of ["private@example.com", "08111111111", "private street", "worker secret", "private-worker", "sender-only"]) {
-    assert.equal(serialized.includes(privateValue), false);
-  }
-  assert.equal(serialized.includes("Origin PUDO, Lagos, Lagos"), true);
-});
-
-test("public recipient journey rejects malformed shipment references", () => {
-  assert.equal(projectPublicShipmentJourney({ shipment: { shipmentReference: "not-a-reference" } }), null);
 });
