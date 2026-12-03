@@ -112,7 +112,12 @@ export async function POST(request: Request) {
     });
     const estimate = calculateLandingRouteEstimate({
       roadRoute,
-      configuration,
+      configuration: {
+        routingProvider: configuration.routingProvider,
+        baseRatePerKm: configuration.baseRatePerKm,
+        packageRatesPerKgPerKm: configuration.packageRatesPerKgPerKm,
+        volumetricDivisorCm3PerKg: configuration.volumetricDivisorCm3PerKg,
+      },
       parcel: selectedParcel,
     });
     return NextResponse.json({
