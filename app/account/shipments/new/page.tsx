@@ -106,8 +106,10 @@ export default function NewShipmentPage() {
       const text = (key: string) => typeof draft[key] === "string" ? String(draft[key]) : "";
       const originStateValue = text("originState");
       const destinationStateValue = text("destinationState");
-      if (NIGERIAN_STATES.some(state => state === originStateValue)) setOriginState(originStateValue);
-      if (NIGERIAN_STATES.some(state => state === destinationStateValue)) setDestinationState(destinationStateValue);
+      const matchedOriginState = NIGERIAN_STATES.find(state => state === originStateValue);
+      if (matchedOriginState) setOriginState(matchedOriginState);
+      const matchedDestinationState = NIGERIAN_STATES.find(state => state === destinationStateValue);
+      if (matchedDestinationState) setDestinationState(matchedDestinationState);
       setOriginCity(text("originCity"));
       setDestinationCity(text("destinationCity"));
       setSenderName(text("fullName"));
