@@ -153,15 +153,11 @@ The sender/recipient document email policy continues to respect verified account
 - No Admin authentication is exposed or bypassed, no Admin route endpoint is made public, and no Firebase rules, resources, or stored records are changed by this landing-page flow.
 
 
-## Public recipient tracking by shipment reference
 
-The landing-page tracker now offers a dedicated `/track-shipment` experience. A recipient enters the shipment reference shared by the sender and can view the recipient-facing milestone journey without creating an account or signing in.
+## Recipient tracking from the customer account
 
-The public API returns only:
-- the shipment reference;
-- approved milestone labels, descriptions and timestamps;
-- broad PUDO name/city/state context where appropriate.
+The landing-page tracker remains a limited public preview: shipment reference, latest recipient-visible update label and timestamp only. It does not expose the full shipment timeline.
 
-The public projection filters source events to those explicitly visible to the `recipient` party and to an explicit milestone/handover allowlist. It does not return sender or recipient contact details, full street addresses, payment or quote information, worker identities/assignments, internal notes, photo evidence, or downloadable documents. Authenticated shipment tracking and document access remain behind the existing verified-account authorization boundary.
+A recipient signs in or creates a customer account using the same email address recorded in the shipment recipient details. From Customer → Shipment history, the recipient enters the tracking reference shared by the sender. The authenticated lookup resolves the exact shipment reference and grants access only when the account email is verified and matches the shipment recipient email. The lookup returns the shipment ID only; the existing authenticated shipment-detail API then applies the recipient access rules and the dedicated account tracking page renders the full recipient-safe milestone journey.
 
-The shipment reference is a bearer capability for this limited public view. Before enabling broad public production traffic, the endpoint must be protected by a distributed edge/API rate limit and monitoring; an in-process limiter is not sufficient in a serverless deployment. This public page does not grant access to documents or shipment actions.
+The reference lookup does not grant access based on the reference alone, does not add the recipient as a booking customer, and does not change shipment data. A sender or unrelated account cannot use this recipient lookup. Existing verified-email party access and document audience rules remain in force. The public landing preview does not include a full tracking page or full timeline.
