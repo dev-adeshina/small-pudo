@@ -6,6 +6,7 @@ import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime
 import { custodyTransition, isAssignedParcelWorker, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
 import { evaluatePrepaymentInspection } from "@/lib/shipment/prepayment-inspection.mjs";
 import { shipmentEventVisibility } from "@/lib/shipment/customer-tracking.mjs";
+import { processShipmentMilestone } from "@/lib/shipment/phase7-delivery.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -396,6 +397,10 @@ export async function POST(request: Request) {
       });
       return { alreadyRecorded: false, eventId };
     });
+    if (!result.alreadyRecorded && result.eventId) {
+      try { await processShipmentMilestone({ runtime, shipmentId: String(body.shipmentId), eventId: result.eventId }); }
+      catch (deliveryError) { console.error("Shipment intake document/email processing failed:", deliveryError); }
+    }
     return response({ success: true, ...result });
   } catch (error) {
     const status = typeof error === "object" && error !== null && "status" in error ? Number((error as { status: unknown }).status) : 503;
