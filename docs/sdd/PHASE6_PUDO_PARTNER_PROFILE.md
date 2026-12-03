@@ -1,3 +1,6 @@
+> **PARTIALLY SUPERSEDED — STAGING AUTHORITY**
+> This document contains earlier verification and personnel assumptions. The current staging authority is Admin partner-account approval plus Admin PUDO-location approval/activation. Partner personnel roster records are not Worker identities; M6.3 must implement a distinct Worker identity and authorization model. Do not restore Staff accounts, permissions, or legacy Operations verification.
+
 # Phase 6 — PUDO partner dashboard, profile and account management
 
 **Implementation slice:** Partner dashboard, profile completion and Admin account management  

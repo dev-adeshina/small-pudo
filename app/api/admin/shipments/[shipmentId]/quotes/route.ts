@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { type Transaction } from "firebase-admin/firestore";
 import { NextResponse } from "next/server";
 
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
@@ -76,7 +76,7 @@ export async function POST(request: Request, context: Context) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
+    const readinessStore = createCommercialQuotationReadinessStore({ db });
     const commands = createQuoteCommands({
       ports: runtime.ports,
       idFactory: (prefix: string) => `${prefix}_${randomUUID()}`,
@@ -120,10 +120,10 @@ export async function POST(request: Request, context: Context) {
         if (openFlags.length) throw Object.assign(new Error("Resolve every shipment review flag before issuing a quote."), { code: "QUOTE_REVIEW_FLAGS_OPEN" });
 
         const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
-        if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated for DEC-047."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
+        if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated against current PUDO operations."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, tx);
         if (eligibility.eligible !== true || eligibility.outcome !== "eligible" || Date.parse(iso(eligibility.validUntil)) <= Date.parse(issuedAt)) {
-          throw Object.assign(new Error("Current positive DEC-047 eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
+          throw Object.assign(new Error("Current positive PUDO operational eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         }
 
         const originId = pudoId(shipment.origin);
@@ -235,7 +235,7 @@ export async function POST(request: Request, context: Context) {
             preparedMoney?.rounding !== money.rounding || preparedMoney?.totalMinor !== money.totalMinor ||
             preparedTransport?.routeSnapshotId !== routeDoc.id ||
             preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total) {
-          throw Object.assign(new Error("The preparation no longer matches the current shipment, review, DEC-047, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
+          throw Object.assign(new Error("The preparation no longer matches the current shipment, review, PUDO operating configuration, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
         }
 
         const resolvedFlagReferences = [...resolvedFlags.entries()].map(([flagId, resolution]) =>
@@ -263,8 +263,8 @@ export async function POST(request: Request, context: Context) {
             outcome: "eligible",
             origin: eligibilityOrigin,
             destination: eligibilityDestination,
-            decidedBy: actorId(eligibility.decidedBy),
-            decidedAt: iso(eligibility.decidedAt),
+            evaluatedBy: eligibility.evaluatedBy,
+            evaluatedAt: iso(eligibility.evaluatedAt),
             validUntil: iso(eligibility.validUntil),
           },
           pricing: {

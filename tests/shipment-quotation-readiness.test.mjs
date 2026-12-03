@@ -17,7 +17,7 @@ test("preflight blocks issuance even when Admin review is complete and parcel sc
   assert.equal(result.checks.serviceLevel, "blocked");
   assert.ok(result.blockers.some((item) => item.includes("service level")));
   assert.ok(result.blockers.some((item) => item.includes("staging transport charge")));
-  assert.ok(result.blockers.some((item) => item.includes("DEC-047")));
+  assert.ok(result.blockers.some((item) => item.includes("PUDO operational eligibility")));
 });
 
 test("latest review decision takes precedence over an earlier completed decision", () => {
@@ -57,7 +57,7 @@ test("resolved flags and one explicit service level pass only their local checks
   assert.equal(result.checks.eligibility, "blocked");
 });
 
-test("each DEC-046 service level is recognised without authorising quotation issuance", () => {
+test("each supported service level is recognised without authorising quotation issuance", () => {
   for (const serviceCode of ["standard", "express", "scheduled"]) {
     const result = evaluateShipmentQuotationPreflight({
       ...base,
@@ -79,7 +79,7 @@ test("a shipment outside review cannot pass preflight", () => {
 });
 
 
-test("canonical shipment maps all four endpoint combinations to exact DEC-047 endpoint identities", () => {
+test("canonical shipment maps all four endpoint combinations to exact PUDO operational eligibility endpoint identities", () => {
   const cases = [
     {
       serviceType: "pudo_to_pudo",
@@ -121,7 +121,7 @@ test("canonical shipment maps all four endpoint combinations to exact DEC-047 en
   }
 });
 
-test("DEC-047 mapping fails closed when the requested service or exact endpoints are missing or inconsistent", () => {
+test("PUDO operational eligibility mapping fails closed when the requested service or exact endpoints are missing or inconsistent", () => {
   const missingService = buildShipmentEligibilityRequest({
     serviceType: "pudo_to_pudo",
     origin: { type: "pudo", pudoLocationId: "origin_1" },
@@ -149,7 +149,7 @@ test("DEC-047 mapping fails closed when the requested service or exact endpoints
   assert.match(missingPudoId.reason, /origin PUDO location ID/i);
 });
 
-test("quotation preflight requires a positive DEC-047 decision for the exact requested service and endpoints", () => {
+test("quotation preflight requires current PUDO operational eligibility checks for the exact requested service and endpoints", () => {
   const shipment = {
     ...base.shipment,
     serviceCode: "standard",
@@ -164,13 +164,13 @@ test("quotation preflight requires a positive DEC-047 decision for the exact req
     eligibilityEvaluation: {
       eligible: false,
       outcome: "pending_verification",
-      reason: "No DEC-047 eligibility decision has been recorded.",
+      reason: "The PUDO endpoints have not passed current operational checks.",
     },
   });
   assert.equal(blocked.checks.eligibility, "blocked");
   assert.equal(blocked.eligibility.request.originPudoLocationId, "origin_1");
   assert.equal(blocked.eligibility.request.destinationPudoLocationId, "destination_1");
-  assert.ok(blocked.blockers.some((item) => item.includes("No DEC-047 eligibility decision")));
+  assert.ok(blocked.blockers.some((item) => item.includes("The PUDO endpoints have not passed current operational checks.")));
 
   const passedEligibility = evaluateShipmentQuotationPreflight({
     ...base,
@@ -180,7 +180,7 @@ test("quotation preflight requires a positive DEC-047 decision for the exact req
       eligible: true,
       outcome: "eligible",
       recordId: "standard__pudo__pudo__origin_1__destination_1",
-      evidenceReferences: ["commercialOperationalEvidence/coverage_1"],
+      evidenceReferences: ["pudoLocationOperations/origin_1"],
     },
   });
   assert.equal(passedEligibility.checks.eligibility, "passed");
@@ -189,7 +189,7 @@ test("quotation preflight requires a positive DEC-047 decision for the exact req
   assert.ok(passedEligibility.blockers.some((item) => item.includes("staging transport charge")));
 });
 
-test("conditional DEC-047 eligibility does not pass quotation preflight until conditions are satisfied", () => {
+test("conditional PUDO operational eligibility does not pass quotation preflight until conditions are satisfied", () => {
   const result = evaluateShipmentQuotationPreflight({
     ...base,
     shipment: { ...base.shipment, serviceCode: "express" },
@@ -197,7 +197,7 @@ test("conditional DEC-047 eligibility does not pass quotation preflight until co
       eligible: true,
       outcome: "conditionally_eligible",
       reason: "Conditional eligibility requirements remain.",
-      conditions: ["commercialOperationalEvidence/condition_1"],
+      conditions: ["pudoLocationOperations/condition_1"],
     },
   });
   assert.equal(result.checks.eligibility, "blocked");
@@ -226,7 +226,7 @@ test("approved pricing preview can pass preparation but never authorises quotati
       eligible: true,
       outcome: "eligible",
       recordId: "standard__pudo__pudo__origin_1__destination_1",
-      evidenceReferences: ["commercialOperationalEvidence/coverage_1"],
+      evidenceReferences: ["pudoLocationOperations/origin_1"],
     },
     pricingPreview: {
       status: "ready_for_commercial_review",
@@ -261,7 +261,7 @@ test("missing staging GeoMap calculation remains an explicit blocker", () => {
 });
 
 
-test("pricing preview cannot pass readiness without review, parcel and exact DEC-047 gates", () => {
+test("pricing preview cannot pass readiness without review, parcel and exact PUDO operational eligibility gates", () => {
   const result = evaluateShipmentQuotationPreflight({
     ...base,
     shipment: { ...base.shipment, serviceCode: "standard" },

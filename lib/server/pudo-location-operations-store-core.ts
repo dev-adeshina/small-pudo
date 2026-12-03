@@ -1,7 +1,3 @@
-import type { DocumentReference, FieldValue, Firestore, Transaction } from "firebase-admin/firestore";
-import { hasStaffActionPermission, hasStaffActionPermissionInTransaction } from "./staff-permission-grants-core.ts";
-
-export const PUDO_OPERATIONS_PERMISSION = "pudo_location.manage_operations";
 const CAPABILITIES = [
   "walk_in_intake",
   "parcel_measurement",
@@ -25,24 +21,6 @@ export type Availability = {
 };
 export type CapacityLimit = { capabilityId: Capability; maximum: number; unit: string; basis: CapacityBasis };
 
-interface Dependencies { db: Firestore; serverTimestamp: () => FieldValue }
-
-function assertActor(uid: string) {
-  if (typeof uid !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
-    throw new TypeError("A valid authenticated staff identity is required.");
-  }
-}
-export function assertLocationId(id: string) {
-  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
-    throw new TypeError("A valid PUDO location ID is required.");
-  }
-}
-export function requiredReason(value: unknown): string {
-  if (typeof value !== "string" || !value.trim() || value.length > 1000) {
-    throw new TypeError("A reason for the operational configuration change is required (maximum 1000 characters).");
-  }
-  return value.trim();
-}
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -175,8 +153,17 @@ export function validateCapacity(value: unknown, capabilities: unknown): Capacit
   return limits;
 }
 
-const PUDO_DIRECTORY_PERMISSION = "pudo_location.view_directory";
-
+export function assertLocationId(id: string) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new TypeError("A valid PUDO location ID is required.");
+  }
+}
+export function requiredReason(value: unknown): string {
+  if (typeof value !== "string" || !value.trim() || value.length > 1000) {
+    throw new TypeError("A reason for the operational configuration change is required (maximum 1000 characters).");
+  }
+  return value.trim();
+}
 export function resolveCurrentAvailability(availability: unknown, now = new Date()):
   "not_configured" | "temporarily_unavailable" | "open_now" | "closed_now" {
   if (!isRecord(availability)) return "not_configured";
@@ -226,218 +213,3 @@ export function resolveCurrentAvailability(availability: unknown, now = new Date
   return open ? "open_now" : "closed_now";
 }
 
-export function createPudoLocationOperationsStore({ db, serverTimestamp }: Dependencies) {
-  const candidates = db.collection("pudoLocations");
-  const activations = db.collection("pudoLocationActivations");
-  const verifications = db.collection("pudoLocationVerifications");
-  const capabilities = db.collection("pudoLocationCapabilities");
-  const operations = db.collection("pudoLocationOperations");
-
-  async function requirePermission(actorUid: string, transaction?: Transaction) {
-    assertActor(actorUid);
-    const allowed = transaction
-      ? await hasStaffActionPermissionInTransaction(transaction, db, actorUid, PUDO_OPERATIONS_PERMISSION)
-      : await hasStaffActionPermission(db, actorUid, PUDO_OPERATIONS_PERMISSION);
-    if (!allowed) throw new Error("You are not authorised to manage PUDO availability and capacity.");
-  }
-
-  async function activeLocation(locationId: string, transaction?: Transaction) {
-    const read = (ref: DocumentReference) => transaction ? transaction.get(ref) : ref.get();
-    const [candidate, activation, verification, capability] = await Promise.all([
-      read(candidates.doc(locationId)),
-      read(activations.doc(locationId)),
-      read(verifications.doc(locationId)),
-      read(capabilities.doc(locationId)),
-    ]);
-    if (!candidate.exists) throw new Error("PUDO location not found.");
-    if (candidate.data()?.lifecycle !== "active" || !activation.exists ||
-      activation.data()?.status !== "active") {
-      throw new Error("Only an activated and operationally active PUDO location can manage availability and capacity.");
-    }
-    if (verification.data()?.status !== "approved_to_activate") {
-      throw new Error("Operations verification approval is required.");
-    }
-    const enabled = capability.data()?.capabilities;
-    if (!Array.isArray(enabled) || enabled.length === 0) {
-      throw new Error("At least one approved PUDO capability is required.");
-    }
-    return { candidate, activation, verification, capability };
-  }
-
-  return {
-    async listActiveLocations(actorUid: string) {
-      await requirePermission(actorUid);
-      const snapshot = await candidates.where("lifecycle", "==", "active").limit(200).get();
-      const locations = await Promise.all(snapshot.docs.map(async (document) => {
-        const activation = await activations.doc(document.id).get();
-        if (!activation.exists || activation.data()?.status !== "active") return null;
-        const data = document.data();
-        return {
-          locationId: document.id,
-          name: typeof data.name === "string" ? data.name : "PUDO location",
-          address: typeof data.address === "string" ? data.address : "",
-          partnerBusinessName: typeof data.partnerBusinessName === "string" ? data.partnerBusinessName : "",
-          operationalStatus: activation.data()?.status ?? "unknown",
-        };
-      }));
-      return locations.filter((item) => item !== null).sort((a, b) => a.name.localeCompare(b.name));
-    },
-
-    async listOperationalDirectory(actorUid: string) {
-      assertActor(actorUid);
-      if (!await hasStaffActionPermission(db, actorUid, PUDO_DIRECTORY_PERMISSION)) {
-        throw new Error("You are not authorised to view the operational PUDO directory.");
-      }
-
-      const snapshot = await candidates.where("lifecycle", "==", "active").limit(200).get();
-      const records = await Promise.all(snapshot.docs.map(async (document) => {
-        const [activation, verification, capability, operation] = await Promise.all([
-          activations.doc(document.id).get(),
-          verifications.doc(document.id).get(),
-          capabilities.doc(document.id).get(),
-          operations.doc(document.id).get(),
-        ]);
-        if (!activation.exists || activation.data()?.status !== "active" ||
-          verification.data()?.status !== "approved_to_activate") return null;
-
-        const enabled = capability.data()?.capabilities;
-        if (!Array.isArray(enabled) || enabled.length === 0) return null;
-
-        const candidate = document.data();
-        const geo = isRecord(candidate.geo) ? candidate.geo : null;
-        const latitude = typeof geo?.latitude === "number" &&
-          Number.isFinite(geo.latitude) && geo.latitude >= -90 && geo.latitude <= 90
-          ? geo.latitude : null;
-        const longitude = typeof geo?.longitude === "number" &&
-          Number.isFinite(geo.longitude) && geo.longitude >= -180 && geo.longitude <= 180
-          ? geo.longitude : null;
-        const operationData = operation.exists ? operation.data()! : null;
-        const capabilityVersion = Number(capability.data()?.version ?? 0);
-        const capacityConfigurationStale = Boolean(operation.exists &&
-          Number(operationData?.capabilityVersion ?? 0) !== capabilityVersion);
-        const availability = operationData?.availability ?? null;
-
-        return {
-          locationId: document.id,
-          name: typeof candidate.name === "string" ? candidate.name : "PUDO location",
-          partnerBusinessName: typeof candidate.partnerBusinessName === "string" ? candidate.partnerBusinessName : "",
-          address: typeof candidate.address === "string" ? candidate.address : "",
-          operationalStatus: "active" as const,
-          geo: latitude !== null && longitude !== null ? {
-            latitude, longitude,
-            captureMethod: geo?.captureMethod === "device" || geo?.captureMethod === "manual"
-              ? geo.captureMethod : null,
-            accuracyMeters: typeof geo?.accuracyMeters === "number" &&
-              Number.isFinite(geo.accuracyMeters) && geo.accuracyMeters >= 0
-              ? geo.accuracyMeters : null,
-          } : null,
-          capabilities: enabled.filter((item): item is Capability =>
-            typeof item === "string" && CAPABILITIES.includes(item as Capability)),
-          availabilityState: resolveCurrentAvailability(availability),
-          availabilityConfigured: Boolean(availability),
-          capacity: capacityConfigurationStale ? [] :
-            (Array.isArray(operationData?.capacity) ? operationData.capacity : []),
-          capacityConfigurationStale,
-          configurationVersion: typeof operationData?.version === "number" ? operationData.version : 0,
-        };
-      }));
-
-      return records.filter((item): item is NonNullable<typeof item> => item !== null)
-        .sort((a, b) => a.name.localeCompare(b.name));
-    },
-
-    async getOperations(actorUid: string, locationId: string) {
-      assertLocationId(locationId);
-      await requirePermission(actorUid);
-      const records = await activeLocation(locationId);
-      const snapshot = await operations.doc(locationId).get();
-      const data = snapshot.exists ? snapshot.data()! : null;
-      const capabilityVersion = Number(records.capability.data()?.version ?? 0);
-      const capacityConfigurationStale = Boolean(snapshot.exists &&
-        Number(data?.capabilityVersion ?? 0) !== capabilityVersion);
-      return {
-        location: {
-          locationId,
-          name: records.candidate.data()?.name ?? "PUDO location",
-          address: records.candidate.data()?.address ?? "",
-          partnerBusinessName: records.candidate.data()?.partnerBusinessName ?? "",
-          operationalStatus: records.activation.data()?.status ?? "unknown",
-        },
-        capabilities: records.capability.data()?.capabilities as Capability[],
-        availability: data?.availability ?? null,
-        capacity: capacityConfigurationStale ? [] : (data?.capacity ?? []) as CapacityLimit[],
-        capacityConfigurationStale,
-        version: typeof data?.version === "number" ? data.version : 0,
-        configuredBy: data?.configuredBy ?? null,
-        configuredAt: data?.configuredAt ?? null,
-        reason: data?.reason ?? null,
-        history: snapshot.exists
-          ? (await operations.doc(locationId).collection("versions")
-            .orderBy("version", "desc").limit(25).get()).docs.map((item) => ({
-              versionId: item.id, ...item.data(),
-            }))
-          : [],
-      };
-    },
-
-    async saveOperations(actorUid: string, locationId: string, input: {
-      availability: unknown; capacity: unknown; reason: unknown;
-    }) {
-      assertActor(actorUid);
-      assertLocationId(locationId);
-      const availability = validateAvailability(input?.availability);
-      const reason = requiredReason(input?.reason);
-      const candidateRef = candidates.doc(locationId);
-      const activationRef = activations.doc(locationId);
-      const verificationRef = verifications.doc(locationId);
-      const capabilityRef = capabilities.doc(locationId);
-      const operationRef = operations.doc(locationId);
-      const versionRef = operationRef.collection("versions");
-      const auditRef = candidateRef.collection("auditEvents").doc();
-
-      return db.runTransaction(async (transaction) => {
-        await requirePermission(actorUid, transaction);
-        const [candidate, activation, verification, capability, current] = await Promise.all([
-          transaction.get(candidateRef),
-          transaction.get(activationRef),
-          transaction.get(verificationRef),
-          transaction.get(capabilityRef),
-          transaction.get(operationRef),
-        ]);
-        if (!candidate.exists) throw new Error("PUDO location not found.");
-        if (candidate.data()?.lifecycle !== "active" || !activation.exists ||
-          activation.data()?.status !== "active") {
-          throw new Error("Only an activated and operationally active PUDO location can manage availability and capacity.");
-        }
-        if (verification.data()?.status !== "approved_to_activate") {
-          throw new Error("Operations verification approval is required.");
-        }
-        const enabled = capability.data()?.capabilities;
-        if (!Array.isArray(enabled) || enabled.length === 0) {
-          throw new Error("At least one approved PUDO capability is required.");
-        }
-        const capacity = validateCapacity(input?.capacity, enabled);
-        const previous = current.exists ? current.data()! : null;
-        const version = Number(previous?.version ?? 0) + 1;
-        const capabilityVersion = Number(capability.data()?.version ?? 0);
-        const now = serverTimestamp();
-        const versionDocument = versionRef.doc(`v${String(version).padStart(6, "0")}`);
-        const versionData = {
-          locationId, version, capabilityVersion, availability, capacity, reason,
-          configuredBy: actorUid, configuredAt: now, schemaVersion: 1,
-        };
-        transaction.set(operationRef, {
-          locationId, version, capabilityVersion, availability, capacity, reason,
-          configuredBy: actorUid, configuredAt: now, schemaVersion: 1,
-        });
-        transaction.create(versionDocument, versionData);
-        transaction.create(auditRef, {
-          action: "availability_capacity_configured", locationId, actorUid,
-          timestamp: now, version, availabilityStatus: availability.status,
-          capacityLimitCount: capacity.length, reason,
-        });
-        return { locationId, version, availability, capacity };
-      });
-    },
-  };
-}

@@ -1,3 +1,6 @@
+> **SUPERSEDED — NOT STAGING AUTHORITY**
+> This earlier implementation note describes the retired Operations verification and Staff workspace model. For staging, Admin approval of a PUDO location also activates it and grants standard default capabilities; partner-account approval remains separate. The PUDO Partner alone configures availability and declared capacity for its own approved locations. Do not implement or restore Staff routes, permissions, or Operations approval from this document.
+
 # Phase 6 — PUDO partner operational availability and capacity
 
 **Implementation slice:** Partner-managed location availability and declared capacity  

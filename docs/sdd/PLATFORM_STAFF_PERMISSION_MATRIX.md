@@ -1,3 +1,6 @@
+> **HISTORICAL / RETIRED FOR STAGING**
+> The Staff permission matrix described here is not part of the staging architecture. Retained only for historical provenance; it must not authorize new staging workflows.
+
 # VeriLyft Staff Action-Level Permission Matrix
 
 **Status:** Owner policy decisions PM-01–PM-12 accepted; detailed action-level design remains open — not implementation approval  

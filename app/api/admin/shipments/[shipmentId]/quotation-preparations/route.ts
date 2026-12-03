@@ -73,7 +73,7 @@ export async function POST(request: Request, context: Context) {
     const shipmentRef = root.collection("shipments").doc(shipmentId);
     const currentPricingRef = db.collection("verilyftTransportPricing").doc("current");
     const pricingSettingsRef = db.collection("verilyftTransportPricingSettings").doc("current");
-    const readinessStore = createCommercialQuotationReadinessStore({ db, serverTimestamp: () => FieldValue.serverTimestamp() });
+    const readinessStore = createCommercialQuotationReadinessStore({ db });
     const now = new Date();
 
     const result = await db.runTransaction(async (transaction) => {
@@ -96,10 +96,10 @@ export async function POST(request: Request, context: Context) {
       if (openFlags.length) throw Object.assign(new Error("Resolve all shipment review flags before preparing a quotation."), { status: 409 });
 
       const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
-      if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The exact shipment service and endpoints cannot be evaluated for DEC-047."), { status: 409 });
+      if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The exact shipment service and endpoints cannot be evaluated against current PUDO operations."), { status: 409 });
       const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, transaction);
       if (eligibility.eligible !== true || eligibility.outcome !== "eligible") {
-        throw Object.assign(new Error("DEC-047 is not positively eligible for this exact service and endpoint combination: " + String(eligibility.reason ?? eligibility.outcome)), { status: 409 });
+        throw Object.assign(new Error("PUDO operational eligibility failed for this exact service and endpoint combination: " + String(eligibility.reason ?? eligibility.outcome)), { status: 409 });
       }
 
       const originId = pudoId(shipment.origin);
@@ -235,8 +235,8 @@ export async function POST(request: Request, context: Context) {
         eligibility: {
           decisionId: eligibility.recordId,
           outcome: eligibility.outcome,
-          decidedBy: eligibility.decidedBy ?? null,
-          decidedAt: iso(eligibility.decidedAt),
+          evaluatedBy: eligibility.evaluatedBy,
+          evaluatedAt: iso(eligibility.evaluatedAt),
           validUntil: iso(eligibility.validUntil),
           evidenceReferences: eligibility.evidenceReferences,
           serviceCoverageEvidenceReferences: eligibility.serviceCoverageEvidenceReferences,

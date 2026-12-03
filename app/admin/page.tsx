@@ -53,7 +53,7 @@ const plannedAreas = [
   { title: "Customers", description: "Customer profiles, shipment history and authorised account details.", icon: Users },
   { title: "Bookings", description: "Confirmed shipment bookings and their payment and fulfilment state.", icon: CalendarCheck },
   { title: "Transactions", description: "Store and shipment payment records, provider references and outcomes.", icon: Receipt },
-  { title: "PUDO network", description: "Partner locations, verification, station personnel and operational readiness.", icon: MapPinned },
+  { title: "PUDO operations", description: "Approved locations, partner accounts, station personnel, availability and capacity.", icon: MapPinned },
   { title: "Routing & delivery", description: "Collection, delivery and transfer assignments with operational progress.", icon: Truck },
   { title: "Messages & support", description: "Shipment conversations and basic customer enquiry or complaint cases.", icon: Headset },
   { title: "Documents", description: "Quotations, receipts, waybills, intake receipts and delivery confirmations.", icon: FileStack },
