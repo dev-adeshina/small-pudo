@@ -174,7 +174,7 @@ export async function GET(request: Request) {
         ).filter(Boolean),
       };
     }));
-    const visibleShipments = shipments.filter((shipment): shipment is NonNullable<typeof shipment> => shipment !== null);
+    const visibleShipments = shipments.filter(shipment => shipment !== null);
     visibleShipments.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
     return NextResponse.json({ success: true, shipments: visibleShipments }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
