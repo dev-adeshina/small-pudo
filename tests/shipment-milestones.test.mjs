@@ -23,7 +23,8 @@ test("PUDO to PUDO provider pickup journey uses confirmed physical milestones", 
     "destination_pudo", "destination_inspection", "ready_for_collection", "recipient_collection",
   ]);
   assert.equal(milestones.find(item => item.id === "in_transit").status, "completed");
-  assert.equal(milestones.find(item => item.id === "recipient_collection").status, "current");
+  assert.equal(milestones.find(item => item.id === "ready_for_collection").status, "current");
+  assert.equal(milestones.find(item => item.id === "recipient_collection").status, "upcoming");
 });
 
 test("PUDO dispatch journey does not claim provider handover until provider receipt", () => {
