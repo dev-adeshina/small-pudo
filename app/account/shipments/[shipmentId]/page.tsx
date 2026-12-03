@@ -21,7 +21,8 @@ type ShipmentDetail = {
   createdAt: string; submittedAt: string; sender: Record<string, string | null>;
   recipient: Record<string, string | null>; origin: Record<string, string>;
   destination: Record<string, string>; parcels: Array<Record<string, unknown>>;
-  events: Array<{ eventId: string; eventType: string; summary: string; occurredAt: string }>;
+  serviceOptions?: { originProviderHandover?: string; destinationProviderHandover?: string };
+  events: Array<{ eventId: string; eventType: string; handoverType?: string; summary: string; occurredAt: string }>;
   documents: Array<{ documentId: string; documentType: string; version: number; generatedAt: string }>;
   paymentStatus?: string;
   currentQuote?: { revisionId: string; revisionNumber: number; totalMinor: number; currency: string; decimalPlaces: number | null; validUntil: string; handoverDeadline?: string | null; lineItems: Array<{ code: string; description: string; amountMinor: number }> } | null;
@@ -179,8 +180,9 @@ export default function CustomerShipmentDetailPage() {
           <section className="customer-panel shipment-detail-card shipment-detail-parcels"><div className="customer-panel-heading"><div><span className="section-label">03 / PARCELS</span><h2>Parcel information</h2></div><Package size={22}/></div>
             {(shipment.parcels ?? []).map((parcel, index) => <article className="shipment-draft-row" key={String(parcel.parcelId ?? index)}><div><strong>{String(parcel.description ?? "Parcel")}</strong><p>Quantity: {String(parcel.quantity ?? 1)} · Declared weight: {String(parcel.declaredWeight ?? "—")} {String(parcel.weightUnit ?? "")}</p><p>Dimensions: {String((parcel.dimensions as Record<string, unknown> | undefined)?.length ?? "—")} × {String((parcel.dimensions as Record<string, unknown> | undefined)?.width ?? "—")} × {String((parcel.dimensions as Record<string, unknown> | undefined)?.height ?? "—")} {String((parcel.dimensions as Record<string, unknown> | undefined)?.unit ?? "")}</p></div></article>)}
           </section>
-          <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">04 / TRACKING</span><h2>Shipment timeline</h2></div><Truck size={22}/></div>
-            {(shipment.events ?? []).length === 0 ? <p>No tracking events have been recorded yet.</p> : <div className="shipment-draft-list">{shipment.events.map(event => <article className="shipment-draft-row" key={event.eventId}><div><span className="shipment-draft-status">{pretty(event.eventType)}</span><strong>{event.summary}</strong><small>{date(event.occurredAt)}</small></div></article>)}</div>}
+          <section className="customer-panel"><div className="customer-panel-heading"><div><span className="section-label">04 / TRACKING</span><h2>Your shipment journey</h2></div><Truck size={22}/></div>
+            <p>Follow your parcel through each confirmed milestone, from shipment confirmation to recipient collection or delivery.</p>
+            <Link href={`/account/shipments/${encodeURIComponent(shipmentId)}/tracking`} className="customer-secondary-action">Open dedicated tracking page <Truck size={16}/></Link>
           </section>
           <section className="customer-panel shipment-detail-card shipment-detail-documents"><div className="customer-panel-heading"><div><span className="section-label">05 / DOCUMENTS</span><h2>Shipment documents</h2></div><FileText size={22}/></div>
             {(shipment.documents ?? []).length === 0 ? <p>Documents will appear here when they are issued for your shipment.</p> : (shipment.documents ?? []).map(document => <article className="shipment-draft-row" key={document.documentId}><div><strong>{pretty(document.documentType)}</strong><small>Version {document.version} · {date(document.generatedAt)}</small></div><button type="button" className="customer-secondary-action" disabled={documentDownloadingId !== null} onClick={() => void downloadDocument(document.documentId)}>{documentDownloadingId === document.documentId ? "Preparing PDF..." : "Download PDF"}</button></article>)}
