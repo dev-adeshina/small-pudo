@@ -397,7 +397,7 @@ export async function POST(request: Request) {
       });
       return { alreadyRecorded: false, eventId };
     });
-    if (!result.alreadyRecorded && result.eventId) {
+    if (result.eventId) {
       try { await processShipmentMilestone({ runtime, shipmentId: String(body.shipmentId), eventId: result.eventId }); }
       catch (deliveryError) { console.error("Shipment intake document/email processing failed:", deliveryError); }
     }
