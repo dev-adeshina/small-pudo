@@ -144,7 +144,7 @@ export async function POST(request: Request) {
       providerReference: reference.trim(),
       idempotencyKey: `customer_callback_${reference.trim()}`,
     });
-    if (result.eventId) {
+    if (result.status === "Confirmed") {
       try { await processShipmentMilestone({ runtime, shipmentId: result.shipmentId, eventId: result.eventId }); }
       catch (deliveryError) { console.error("Shipment confirmation document/email processing failed:", deliveryError); }
     }
