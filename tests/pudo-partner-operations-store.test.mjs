@@ -181,3 +181,62 @@ test("capacity is treated as stale when approved capabilities change", async () 
   assert.equal(result.capacityConfigurationStale, true);
   assert.deepEqual(result.capacity, []);
 });
+
+
+test("partner can configure independently versioned collection and receiving fees with audit attribution", async () => {
+  const { db, store } = setup();
+  const result = await store.saveServiceFees(partnerUid, locationId, {
+    serviceFees: { collectionFeeNgn: 950, receivingFeeNgn: 1250, originAddressCollectionFeeNgn: 300, originDispatchFeeNgn: 200, destinationProviderCollectionFeeNgn: 250, destinationAddressDeliveryFeeNgn: 400 },
+    reason: "Set partner collection and receiving service rates.",
+  });
+  assert.equal(result.serviceFees.collectionFeeNgn, 950);
+  assert.equal(result.serviceFees.receivingFeeNgn, 1250);
+  assert.equal(result.serviceFees.originAddressCollectionFeeNgn, 300);
+  assert.equal(result.serviceFees.originDispatchFeeNgn, 200);
+  assert.equal(result.serviceFees.destinationProviderCollectionFeeNgn, 250);
+  assert.equal(result.serviceFees.destinationAddressDeliveryFeeNgn, 400);
+  assert.equal(result.serviceFees.currency, "NGN");
+  assert.equal(result.serviceFees.version, 1);
+  const current = db.records.get(`pudoLocationOperations/${locationId}`);
+  assert.equal(current.serviceFees.configuredBy, partnerUid);
+  assert.equal(current.serviceFees.configuredByType, "pudo_partner");
+  assert.equal(db.records.get(`pudoLocationOperations/${locationId}/serviceFeeVersions/v000001`).receivingFeeNgn, 1250);
+  assert.equal(db.records.get(`pudoLocationOperations/${locationId}/serviceFeeVersions/v000001`).originDispatchFeeNgn, 200);
+  const audit = [...db.records.entries()].find(([path]) => path.startsWith(`pudoLocations/${locationId}/auditEvents/`) && path !== `pudoLocations/${locationId}/auditEvents/`)?.[1];
+  assert.equal(audit.action, "pudo_service_fees_configured");
+  assert.equal(audit.actorType, "pudo_partner");
+  assert.equal(audit.actorUid, partnerUid);
+});
+
+test("partner may explicitly configure a free service but cannot save invalid fees or omit the reason", async () => {
+  const { db, store } = setup();
+  const free = await store.saveServiceFees(partnerUid, locationId, {
+    serviceFees: { collectionFeeNgn: 0, receivingFeeNgn: 1250 },
+    reason: "Collection is temporarily complimentary.",
+  });
+  assert.equal(free.serviceFees.collectionFeeNgn, 0);
+  assert.equal(free.serviceFees.originAddressCollectionFeeNgn, 0);
+  assert.equal(free.serviceFees.destinationAddressDeliveryFeeNgn, 0);
+  await assert.rejects(store.saveServiceFees(partnerUid, locationId, {
+    serviceFees: { collectionFeeNgn: -1, receivingFeeNgn: 100 },
+    reason: "Invalid negative fee.",
+  }), /finite NGN amount/);
+  await assert.rejects(store.saveServiceFees(partnerUid, locationId, {
+    serviceFees: { collectionFeeNgn: 10, receivingFeeNgn: 20 },
+    reason: " ",
+  }), /reason for the operational configuration change is required/);
+  assert.equal(db.records.get(`pudoLocationOperations/${locationId}`).serviceFees.version, 1);
+});
+
+test("service fee changes preserve fees when availability and capacity are later saved", async () => {
+  const { db, store } = setup();
+  await store.saveServiceFees(partnerUid, locationId, {
+    serviceFees: { collectionFeeNgn: 500, receivingFeeNgn: 700 },
+    reason: "Initial service fees.",
+  });
+  await store.saveOperations(partnerUid, locationId, input);
+  const current = db.records.get(`pudoLocationOperations/${locationId}`);
+  assert.equal(current.serviceFees.collectionFeeNgn, 500);
+  assert.equal(current.serviceFees.receivingFeeNgn, 700);
+  assert.equal(current.serviceFees.version, 1);
+});

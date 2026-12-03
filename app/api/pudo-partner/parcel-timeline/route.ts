@@ -4,6 +4,7 @@ import type { DocumentSnapshot, QueryDocumentSnapshot } from "firebase-admin/fir
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { custodyTransition, isAssignedParcelWorker, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
+import { evaluatePrepaymentInspection } from "@/lib/shipment/prepayment-inspection.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,16 +57,24 @@ export async function GET(request: Request) {
       }
       if (!shipment?.exists) return response({ error: "The shipment for this reference was not found." }, 404);
       const data = shipment.data() ?? {};
-      const endpoint = locationId === (data.origin as Record<string, unknown> | undefined)?.pudoLocationId
-        ? "origin"
-        : locationId === (data.destination as Record<string, unknown> | undefined)?.pudoLocationId ? "destination" : null;
+      const originEndpoint = row(data.origin);
+      const destinationEndpoint = row(data.destination);
+      const originPudoId = originEndpoint.type === "pudo" ? originEndpoint.pudoLocationId : originEndpoint.operationalPudoLocationId;
+      const destinationPudoId = destinationEndpoint.type === "pudo" ? destinationEndpoint.pudoLocationId : destinationEndpoint.operationalPudoLocationId;
+      const endpoint = locationId === originPudoId ? "origin" : locationId === destinationPudoId ? "destination" : null;
       if (!endpoint) return response({ error: "This PUDO is not an endpoint on the selected shipment." }, 403);
-      if (data.status !== "Confirmed" || data.paymentStatus !== "successful" || !data.bookingConfirmedAt) {
-        return response({ error: "Only confirmed, successfully paid shipments can be processed." }, 409);
+      const paidAndConfirmed = data.status === "Confirmed" && data.paymentStatus === "successful" && Boolean(data.bookingConfirmedAt);
+      const prepaymentInspection = !paidAndConfirmed
+        ? evaluatePrepaymentInspection(data, locationId, "worker_assigned")
+        : { eligible: false, status: 409, reason: null };
+      if (!paidAndConfirmed && (!prepaymentInspection.eligible || endpoint !== "origin")) {
+        return response({ error: prepaymentInspection.reason ?? "Only confirmed, successfully paid shipments can enter post-payment parcel handling." }, prepaymentInspection.status);
       }
       return response({
         shipmentId: shipment.id, shipmentReference: data.shipmentReference ?? shipment.id,
-        serviceType: data.serviceType ?? null, endpoint,
+        serviceType: data.serviceType ?? null,
+        serviceOptions: data.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
+        endpoint, prepaymentInspectionOnly: !paidAndConfirmed,
         parcels: parcels.map(doc => ({ parcelId: doc.id, parcelReference: doc.data().parcelReference ?? doc.id,
           packageType: doc.data().packageType ?? "other", description: doc.data().description ?? "",
           declaredWeight: doc.data().declaredWeight ?? null, dimensions: doc.data().dimensions ?? null })),
@@ -89,8 +98,10 @@ export async function GET(request: Request) {
     if (partner.data()?.accountStatus !== "approved") return response({ error: "An approved PUDO partner account is required." }, 403);
     if (!shipment.exists || !parcel.exists || parcel.data()?.shipmentId !== shipmentId) return response({ error: "Parcel not found." }, 404);
     const shipmentData = row(shipment.data());
-    const originId = row(shipmentData.origin).pudoLocationId;
-    const destinationId = row(shipmentData.destination).pudoLocationId;
+    const originEndpoint = row(shipmentData.origin);
+    const destinationEndpoint = row(shipmentData.destination);
+    const originId = originEndpoint.type === "pudo" ? originEndpoint.pudoLocationId : originEndpoint.operationalPudoLocationId;
+    const destinationId = destinationEndpoint.type === "pudo" ? destinationEndpoint.pudoLocationId : destinationEndpoint.operationalPudoLocationId;
     const locationIds = [originId, destinationId].filter((value): value is string => typeof value === "string");
     const endpointAccess = await Promise.all(locationIds.map(async id => {
       const [location, approval, activation] = await Promise.all([
@@ -109,7 +120,17 @@ export async function GET(request: Request) {
       .where("parcelId", "==", parcelId).get();
     const timeline: Row[] = events.docs.map((doc): Row => ({ ...doc.data(), eventId: doc.id }))
       .sort((a, b) => String(a.occurredAt ?? "").localeCompare(String(b.occurredAt ?? "")));
-    return response({ timeline, parcel: { parcelId, custodyStatus: parcel.data()?.custodyStatus ?? "none" } });
+    return response({ timeline, parcel: {
+      parcelId,
+      custodyStatus: parcel.data()?.custodyStatus ?? "none",
+      custodyState: parcel.data()?.custodyState ?? parcel.data()?.custodyStatus ?? "none",
+      currentCustodianType: parcel.data()?.currentCustodianType ?? null,
+      currentCustodianWorkerId: parcel.data()?.currentCustodianWorkerId ?? null,
+      currentCustodianLocationId: parcel.data()?.currentCustodianLocationId ?? null,
+      currentCustodianProviderName: parcel.data()?.currentCustodianProviderName ?? null,
+      movementAssignments: parcel.data()?.movementAssignments ?? {},
+      destinationInspection: parcel.data()?.destinationInspection ?? null,
+    } });
   } catch (error) {
     console.error("Parcel timeline read failed:", error);
     return response({ error: "Unable to load the parcel timeline." }, 503);
@@ -201,16 +222,23 @@ export async function POST(request: Request) {
         throw httpError("The selected parcel is not linked to this shipment.", 404);
       }
       const shipmentData = row(shipment.data());
-      const originId = row(shipmentData.origin).pudoLocationId;
-      const destinationId = row(shipmentData.destination).pudoLocationId;
+      const originEndpoint = row(shipmentData.origin);
+      const destinationEndpoint = row(shipmentData.destination);
+      const originId = originEndpoint.type === "pudo" ? originEndpoint.pudoLocationId : originEndpoint.operationalPudoLocationId;
+      const destinationId = destinationEndpoint.type === "pudo" ? destinationEndpoint.pudoLocationId : destinationEndpoint.operationalPudoLocationId;
       const isOrigin = originId === locationId;
       const isDestination = destinationId === locationId;
       if (!isOrigin && !isDestination) throw httpError("This PUDO is not an endpoint on the selected shipment.", 403);
-      if (shipmentData.status !== "Confirmed" || shipmentData.paymentStatus !== "successful" || !shipmentData.bookingConfirmedAt) {
-        throw httpError("Only confirmed and paid shipments can enter the parcel-handling workflow.", 409);
-      }
       const activityType = String(body.activityType);
-      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
+      const paidAndConfirmed = shipmentData.status === "Confirmed" &&
+        shipmentData.paymentStatus === "successful" && Boolean(shipmentData.bookingConfirmedAt);
+      if (!paidAndConfirmed) {
+        const prepaymentInspection = evaluatePrepaymentInspection(shipmentData, locationId, activityType);
+        if (!prepaymentInspection.eligible || !isOrigin) {
+          throw httpError(prepaymentInspection.reason ?? "Only confirmed and paid shipments can enter post-payment parcel handling.", prepaymentInspection.status);
+        }
+      }
+      if (["inspection_recorded", "intake_accepted", "intake_refused", "intake_held", "intake_resolution_recorded", "driver_assigned", "custody_transferred_to_driver"].includes(activityType) && !isOrigin) {
         throw httpError("This activity must be recorded at the origin PUDO.", 403);
       }
       if (activityType === "destination_received" && !isDestination) throw httpError("Destination receipt must be recorded at the booked destination PUDO.", 403);
@@ -221,15 +249,35 @@ export async function POST(request: Request) {
         throw httpError("Assign this registered worker to the parcel before recording their activity.", 409);
       }
       if (activityType === "inspection_recorded" && !isOrigin) throw httpError("Inspection must be recorded at the origin PUDO.", 403);
-      if (activityType === "inspection_recorded" && parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
-        throw httpError("Initial intake inspection is closed after the parcel enters physical custody.", 409);
+      
+      if (activityType === "inspection_recorded" && parcelData.custodyStatus &&
+          !["none", "origin_local_transport"].includes(String(parcelData.custodyStatus))) {
+        throw httpError("Initial intake inspection is closed after the parcel enters origin PUDO custody.", 409);
       }
-      if (activityType === "intake_accepted" && parcelData.inspectionResult !== "passed") {
-        throw httpError("A passed inspection is required before accepting intake.", 409);
+      if (activityType === "inspection_recorded" && parcelData.custodyStatus === "origin_local_transport" && !parcelData.originPudoArrivalAt) {
+        throw httpError("Record the assigned collection worker's arrival at the origin PUDO before inspection.", 409);
+      }
+      if (parcelData.intakeStatus === "refused" && activityType !== "intake_resolution_recorded") {
+        throw httpError("This parcel was refused. Record an explicit resolution before continuing intake.", 409);
+      }
+      if (parcelData.intakeStatus === "held" && activityType !== "intake_resolution_recorded") {
+        throw httpError("This parcel has an unresolved intake decision. Record its resolution before continuing intake.", 409);
+      }
+      if (activityType === "intake_accepted") {
+        if (parcelData.custodyStatus === "origin_local_transport" && !parcelData.originPudoArrivalAt) {
+          throw httpError("Record the collection worker's arrival at the origin PUDO before accepting intake.", 409);
+        }
+        const inspection = row(parcelData.intakeInspection);
+        if (inspection.result !== "passed" || inspection.contentsMatch !== true || inspection.visibleDamage === true || inspection.condition !== "good" || inspection.packagingCondition !== "intact") {
+          throw httpError("A passed physical intake inspection with no unresolved discrepancy is required before accepting intake.", 409);
+        }
+      }
+      if (activityType === "intake_resolution_recorded" && !["held", "refused"].includes(String(parcelData.intakeStatus))) {
+        throw httpError("Only a held or refused parcel can have its intake decision resolved.", 409);
       }
       if (["intake_refused", "intake_held"].includes(activityType) &&
-          parcelData.custodyStatus && parcelData.custodyStatus !== "none") {
-        throw httpError("A parcel already in physical custody cannot be refused or held as a new intake.", 409);
+          parcelData.custodyStatus && !["none", "origin_local_transport"].includes(String(parcelData.custodyStatus))) {
+        throw httpError("A parcel already accepted into PUDO custody cannot be refused or held as a new intake.", 409);
       }
       if (activityType === "custody_transferred_to_driver") {
         if (!driver || !driver.exists || driver.data()?.partnerUid !== auth.uid || driver.data()?.status !== "active" ||
@@ -280,17 +328,43 @@ export async function POST(request: Request) {
         event.contentsMatch = body.contentsMatch === true;
         event.visibleDamage = body.visibleDamage === true;
         event.discrepancy = typeof body.discrepancy === "string" ? body.discrepancy.trim() : null;
-        tx.update(parcelRef, {
-          actualMeasurements: body.measurements, condition: body.condition,
-          packagingCondition: body.packagingCondition, inspectionResult: body.inspectionResult,
-          lastInspectedAt: now, lastInspectedByWorkerId: workerId,
-        });
+        if (!paidAndConfirmed) {
+          event.inspectionPhase = "quotation";
+          event.summary = "Pre-payment parcel measurements recorded for quotation review.";
+          tx.update(parcelRef, {
+            actualMeasurements: body.measurements, condition: body.condition,
+            packagingCondition: body.packagingCondition, inspectionResult: body.inspectionResult,
+            lastInspectedAt: now, lastInspectedByWorkerId: workerId,
+          });
+        } else {
+          event.inspectionPhase = "physical_intake";
+          event.summary = "Origin PUDO physical parcel inspection recorded.";
+          tx.update(parcelRef, {
+            intakeInspection: {
+              measurements: body.measurements, condition: body.condition,
+              packagingCondition: body.packagingCondition, result: body.inspectionResult,
+              contentsMatch: body.contentsMatch === true, visibleDamage: body.visibleDamage === true,
+              discrepancy: typeof body.discrepancy === "string" ? body.discrepancy.trim() : null,
+              inspectedAt: now, inspectedByWorkerId: workerId, inspectionEventId: eventId,
+            },
+          });
+        }
       } else if (activityType === "intake_accepted") {
         custodyStatus = custodyTransition(activityType, custodyStatus);
-        tx.update(parcelRef, { custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
+        event.summary = "Parcel physically accepted into origin PUDO custody.";
+        event.intakeOutcome = "accepted";
+        tx.update(parcelRef, { intakeStatus: "accepted", custodyState: custodyStatus, custodyStatus, currentCustodianType: "pudo", currentCustodianLocationId: locationId, currentCustodianWorkerId: workerId, custodyAcceptedAt: now });
       } else if (activityType === "intake_refused" || activityType === "intake_held") {
         event.reason = String(body.reason).trim();
         event.intakeOutcome = activityType === "intake_refused" ? "refused" : "held";
+        event.summary = activityType === "intake_refused" ? "Origin PUDO refused parcel intake." : "Origin PUDO placed parcel intake on hold.";
+        tx.update(parcelRef, { intakeStatus: event.intakeOutcome, intakeDecisionAt: now, intakeDecisionByWorkerId: workerId });
+      } else if (activityType === "intake_resolution_recorded") {
+        event.reason = String(body.reason).trim();
+        event.intakeOutcome = "resolved";
+        event.resolvedFromOutcome = parcelData.intakeStatus;
+        event.summary = "The previous origin PUDO intake decision was resolved by registered personnel.";
+        tx.update(parcelRef, { intakeStatus: "pending", intakeDecisionResolvedAt: now, intakeDecisionResolvedByWorkerId: workerId });
       } else if (activityType === "driver_assigned") {
         tx.update(parcelRef, { assignedDriverWorkerId: driverWorkerId, assignedDriverLocationId: locationId, driverAssignedAt: now });
         event.assignment = { driverWorkerId, driverName: driver?.data()?.name ?? null, driverRole: driver?.data()?.role ?? null };

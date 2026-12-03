@@ -6,6 +6,8 @@ import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentCommands } from "@/lib/shipment/commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
+import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
+import { findNearestOperationalPudosForAddress } from "@/lib/server/address-operational-pudo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,13 +29,22 @@ function validateEndpoint(value: unknown, label: string) {
     return { type: "pudo" as const, pudoLocationId: endpoint.pudoLocationId };
   }
   if (endpoint.type === "address") {
+    if (!validText(endpoint.addressId, 128) || !ID_PATTERN.test(endpoint.addressId)) {
+      throw new TypeError(`${label} must reference a saved, map-confirmed address.`);
+    }
     for (const field of ["country", "state", "city", "addressDescription"]) {
       if (!validText(endpoint[field], field === "addressDescription" ? 500 : 100)) {
         throw new TypeError(`${label} ${field} is required.`);
       }
     }
+    if (endpoint.operationalPudoLocationId !== undefined &&
+        (!validText(endpoint.operationalPudoLocationId, 128) || !ID_PATTERN.test(endpoint.operationalPudoLocationId))) {
+      throw new TypeError(`${label} operational PUDO selection is invalid.`);
+    }
     return {
       type: "address" as const,
+      addressId: endpoint.addressId.trim(),
+      ...(typeof endpoint.operationalPudoLocationId === "string" ? { operationalPudoLocationId: endpoint.operationalPudoLocationId.trim() } : {}),
       country: (endpoint.country as string).trim(),
       state: (endpoint.state as string).trim(),
       city: (endpoint.city as string).trim(),
@@ -162,12 +173,25 @@ export async function POST(request: Request) {
 
   try {
     const input = body as Record<string, unknown>;
-    const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "parcels"];
+    const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "serviceOptions", "parcels"];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
-    if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose one of the four supported shipment endpoint arrangements.");
+    if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose a supported shipment endpoint arrangement.");
     if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
-    const origin = validateEndpoint(input.origin, "Origin");
-    const destination = validateEndpoint(input.destination, "Destination");
+    const originInput = validateEndpoint(input.origin, "Origin");
+    const destinationInput = validateEndpoint(input.destination, "Destination");
+    const serviceOptionsInput = input.serviceOptions === undefined ? {} : input.serviceOptions;
+    if (!serviceOptionsInput || typeof serviceOptionsInput !== "object" || Array.isArray(serviceOptionsInput) ||
+        Object.keys(serviceOptionsInput).some(key => !["originProviderHandover", "destinationProviderHandover"].includes(key))) {
+      throw new TypeError("Choose supported origin and destination provider handover arrangements.");
+    }
+    const serviceOptions = {
+      originProviderHandover: (serviceOptionsInput as Record<string, unknown>).originProviderHandover ?? "provider_pickup",
+      destinationProviderHandover: (serviceOptionsInput as Record<string, unknown>).destinationProviderHandover ?? "provider_delivery",
+    };
+    if (!["provider_pickup", "pudo_dispatch"].includes(String(serviceOptions.originProviderHandover)) ||
+        !["provider_delivery", "pudo_collection"].includes(String(serviceOptions.destinationProviderHandover))) {
+      throw new TypeError("Choose whether the provider collects or the origin PUDO dispatches, and whether the provider delivers or the destination PUDO collects.");
+    }
     const expected: Record<string, [string, string]> = {
       pudo_to_pudo: ["pudo", "pudo"],
       door_to_pudo: ["address", "pudo"],
@@ -175,28 +199,110 @@ export async function POST(request: Request) {
       door_to_door: ["address", "address"],
     };
     const [expectedOrigin, expectedDestination] = expected[input.serviceType as string];
-    if (origin.type !== expectedOrigin || destination.type !== expectedDestination) {
+    if (originInput.type !== expectedOrigin || destinationInput.type !== expectedDestination) {
       throw new TypeError("The selected origin and destination must match the shipment service.");
     }
-    if (origin.type === "pudo" && destination.type === "pudo" && origin.pudoLocationId === destination.pudoLocationId) {
+    if (originInput.type === "pudo" && destinationInput.type === "pudo" && originInput.pudoLocationId === destinationInput.pudoLocationId) {
       throw new TypeError("Choose two different PUDO locations for a PUDO-to-PUDO shipment.");
     }
 
     const runtime = createShipmentFirestoreRuntime();
+    const hydrateAddressEndpoint = async (endpoint: ReturnType<typeof validateEndpoint>, label: "Origin" | "Destination") => {
+      if (endpoint.type !== "address") return endpoint;
+      const addressSnapshot = await runtime.db.collection("users").doc(customer.uid)
+        .collection("shipmentAddressBook").doc(endpoint.addressId).get();
+      if (!addressSnapshot.exists) throw new TypeError("The selected saved address could not be found.");
+      const saved = addressSnapshot.data() ?? {};
+      if (saved.country !== endpoint.country || saved.state !== endpoint.state ||
+          saved.city !== endpoint.city || saved.addressDescription !== endpoint.addressDescription) {
+        throw new TypeError("The selected saved address has changed. Reload your address book and try again.");
+      }
+      const geo = saved.geo && typeof saved.geo === "object" ? saved.geo as Record<string, unknown> : {};
+      if (typeof geo.latitude !== "number" || !Number.isFinite(geo.latitude) ||
+          typeof geo.longitude !== "number" || !Number.isFinite(geo.longitude) ||
+          typeof geo.candidateId !== "string" || !geo.candidateId.trim() ||
+          typeof geo.provider !== "string" || !geo.provider.trim()) {
+        throw new TypeError("This saved address has no confirmed map location. Edit it in your address book and confirm its exact location first.");
+      }
+      const hydrated = {
+        ...endpoint,
+        geo: {
+          latitude: geo.latitude,
+          longitude: geo.longitude,
+          candidateId: geo.candidateId,
+          provider: geo.provider,
+          formattedAddress: typeof geo.formattedAddress === "string" ? geo.formattedAddress : "",
+          confirmedAt: typeof geo.confirmedAt === "string" ? geo.confirmedAt : null,
+          confirmedBy: typeof geo.confirmedBy === "string" ? geo.confirmedBy : null,
+        },
+      };
+      const addressNeedsLocalPudo = label === "Origin"
+        ? ["door_to_pudo", "door_to_door"].includes(String(input.serviceType))
+        : ["pudo_to_door", "door_to_door"].includes(String(input.serviceType));
+      if (!addressNeedsLocalPudo) return hydrated;
+
+      const configuration = await createTransportPricingStore(runtime.db).getCurrent();
+      const provider = configuration?.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
+      const nearest = await findNearestOperationalPudosForAddress({
+        db: runtime.db,
+        addressCoordinates: { latitude: geo.latitude, longitude: geo.longitude },
+        provider,
+        requiredActions: ["parcel_handover", "custody_acceptance"],
+        resultLimit: 20,
+      });
+      const otherEndpoint = label === "Origin" ? destinationInput : originInput;
+      const otherSelectedPudoId = otherEndpoint.type === "pudo"
+        ? otherEndpoint.pudoLocationId
+        : otherEndpoint.operationalPudoLocationId;
+      const distinctOptions = nearest.filter((location) =>
+        typeof otherSelectedPudoId !== "string" || location.locationId !== otherSelectedPudoId
+      );
+      if (distinctOptions.length === 0) {
+        throw new TypeError("No distinct, currently eligible collection PUDO with a valid road route was found for this address.");
+      }
+      const selected = endpoint.operationalPudoLocationId
+        ? distinctOptions.find((location) => location.locationId === endpoint.operationalPudoLocationId)
+        : distinctOptions[0];
+      if (!selected) {
+        throw new TypeError("The selected operational PUDO is no longer among the eligible road-reachable locations. Search again.");
+      }
+      return {
+        ...hydrated,
+        operationalPudoLocationId: selected.locationId,
+        operationalPudoSelection: {
+          locationId: selected.locationId,
+          provider,
+          outboundDistanceMeters: selected.outboundDistanceMeters,
+          returnDistanceMeters: selected.returnDistanceMeters,
+          roundTripDistanceMeters: selected.roundTripDistanceMeters,
+          selectedAt: new Date().toISOString(),
+          evidenceReferences: selected.evidenceReferences,
+        },
+      };
+    };
+    const [origin, destination] = await Promise.all([
+      hydrateAddressEndpoint(originInput, "Origin"),
+      hydrateAddressEndpoint(destinationInput, "Destination"),
+    ]);
+    const originOperationalPudoId = origin.type === "pudo" ? origin.pudoLocationId : origin.operationalPudoLocationId;
+    const destinationOperationalPudoId = destination.type === "pudo" ? destination.pudoLocationId : destination.operationalPudoLocationId;
+    if (originOperationalPudoId && destinationOperationalPudoId && originOperationalPudoId === destinationOperationalPudoId) {
+      throw new TypeError("The origin and destination must be served by two different operational PUDO locations.");
+    }
     for (const endpoint of [origin, destination]) {
-      if (endpoint.type !== "pudo") continue;
-      const locationRef = runtime.db.collection("pudoLocations").doc(endpoint.pudoLocationId);
+      const endpointPudoId = endpoint.type === "pudo" ? endpoint.pudoLocationId : endpoint.operationalPudoLocationId;
+      if (typeof endpointPudoId !== "string" || !endpointPudoId) throw new TypeError("Each address endpoint must be mapped to an eligible operational PUDO.");
+      const locationRef = runtime.db.collection("pudoLocations").doc(endpointPudoId);
       const [location, activation, approval, capability] = await Promise.all([
         locationRef.get(),
-        runtime.db.collection("pudoLocationActivations").doc(endpoint.pudoLocationId).get(),
-        runtime.db.collection("pudoLocationApprovals").doc(endpoint.pudoLocationId).get(),
-        runtime.db.collection("pudoLocationCapabilities").doc(endpoint.pudoLocationId).get(),
+        runtime.db.collection("pudoLocationActivations").doc(endpointPudoId).get(),
+        runtime.db.collection("pudoLocationApprovals").doc(endpointPudoId).get(),
+        runtime.db.collection("pudoLocationCapabilities").doc(endpointPudoId).get(),
       ]);
       const partnerUid = typeof location.data()?.partnerUid === "string" ? location.data()!.partnerUid : "";
       const partner = partnerUid
         ? await runtime.db.collection("pudoPartnerAccounts").doc(partnerUid).get()
         : null;
-      const requiredCapability = endpoint === origin ? "parcel_handover" : "custody_acceptance";
       const enabledCapabilities = capability.data()?.capabilities;
       if (!hasPudoBookingAuthority({
         lifecycle: location.data()?.lifecycle,
@@ -204,7 +310,7 @@ export async function POST(request: Request) {
         approvalStatus: approval.data()?.status,
         partnerAccountStatus: partner?.data()?.accountStatus,
         capabilities: enabledCapabilities,
-      }, [requiredCapability])) {
+      }, ["parcel_handover", "custody_acceptance"])) {
         return NextResponse.json({ error: "Each selected PUDO must have current Admin location approval, activation, an approved partner account, and the capability required for its shipment endpoint." }, { status: 409 });
       }
     }
@@ -221,6 +327,7 @@ export async function POST(request: Request) {
       shipment: {
         serviceType: input.serviceType,
         serviceCode: input.serviceCode,
+        serviceOptions,
         sender: validateContact(input.sender, "Sender"),
         recipient: validateContact(input.recipient, "Recipient"),
         origin,

@@ -27,9 +27,15 @@ describe("incoming PUDO parcel identification", () => {
     assert.equal(evaluateIncomingPudoShipment({ ...confirmed, bookingConfirmedAt: null }, "origin-1").eligible, false);
   });
 
-  it("rejects a shipment belonging to a different origin PUDO or an address endpoint", () => {
-    assert.equal(evaluateIncomingPudoShipment(confirmed, "origin-2").status, 403);
+  it("accepts an address-origin shipment only at its selected operational PUDO", () => {
+    const addressOrigin = { ...confirmed, origin: { type: "address", addressId: "address-1", operationalPudoLocationId: "origin-1" } };
+    assert.equal(evaluateIncomingPudoShipment(addressOrigin, "origin-1").eligible, true);
+    assert.equal(evaluateIncomingPudoShipment(addressOrigin, "origin-2").status, 403);
     assert.equal(evaluateIncomingPudoShipment({ ...confirmed, origin: { type: "address" } }, "origin-1").eligible, false);
+  });
+
+  it("rejects a shipment belonging to a different origin PUDO", () => {
+    assert.equal(evaluateIncomingPudoShipment(confirmed, "origin-2").status, 403);
   });
 
   it("matches a parcel only when both its exact reference and shipment relationship agree", () => {

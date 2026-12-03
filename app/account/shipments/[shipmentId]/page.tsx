@@ -14,6 +14,7 @@ import { Button } from "@/components/design-system/Button";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { CustomerIssuePanel } from "@/components/shipment/CustomerIssuePanel";
+import quoteStyles from "./quote-card.module.css";
 
 type ShipmentDetail = {
   shipmentId: string; shipmentReference: string; serviceType: string; serviceCode?: string | null; status: string;
@@ -103,7 +104,10 @@ export default function CustomerShipmentDetailPage() {
       const data = await response.json();
       if (!response.ok || !data.success || typeof data.authorizationUrl !== "string") {
         paymentIdempotencyKey.current = null;
-        throw new Error(data.error ?? "Unable to initialize payment.");
+        const reconciliation = data.requiresReconciliation && data.paymentReference
+          ? ` Do not retry yet. Payment reference: ${data.paymentReference}.`
+          : "";
+        throw new Error((data.error ?? "Unable to initialize payment.") + reconciliation);
       }
       window.location.assign(data.authorizationUrl);
     } catch (cause) {
@@ -126,14 +130,20 @@ export default function CustomerShipmentDetailPage() {
         {loading ? <section className="customer-panel"><p>Loading shipment details...</p></section> : shipment ? <>
           <div className="shipment-heading"><span className="eyebrow">SHIPMENT TRACKING / {shipment.shipmentReference}</span><h1>{shipment.shipmentReference}</h1><p>{pretty(shipment.serviceType)} · Submitted {date(shipment.submittedAt || shipment.createdAt)}</p>
             <p><strong>Requested service level:</strong> {shipment.serviceCode ? pretty(shipment.serviceCode) : "Not recorded"} <span>· Availability and final confirmation are pending.</span></p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
-          {shipment.currentQuote && <section className="customer-panel">
-            <div className="customer-panel-heading"><div><span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span><h2>{money(shipment.currentQuote.totalMinor, shipment.currentQuote.currency, shipment.currentQuote.decimalPlaces)}</h2></div></div>
-            <p>Quote valid until {date(shipment.currentQuote.validUntil)}</p>
-            <p>Physical handover deadline: {shipment.currentQuote.handoverDeadline ? date(shipment.currentQuote.handoverDeadline) : "Not recorded"}</p>
-            {shipment.currentQuote.lineItems?.map((line, index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, shipment.currentQuote!.currency, shipment.currentQuote!.decimalPlaces)}</p>)}
-            {shipment.status === "Awaiting Payment" && <div className="shipment-form-actions"><Button loading={paymentBusy} onClick={() => void startPayment()}>Pay now</Button></div>}
-            {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
-            {paymentError && <p className="customer-error" role="alert">{paymentError}</p>}
+          {shipment.currentQuote && <section className={`customer-panel ${quoteStyles.card}`}>
+            <header className={quoteStyles.header}>
+              <span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span>
+              <h2 className={quoteStyles.amount}>{money(shipment.currentQuote.totalMinor, shipment.currentQuote.currency, shipment.currentQuote.decimalPlaces)}</h2>
+            </header>
+            <div className={quoteStyles.content}>
+              <p>Quote valid until {date(shipment.currentQuote.validUntil)}</p>
+              <p>Physical handover deadline: {shipment.currentQuote.handoverDeadline ? date(shipment.currentQuote.handoverDeadline) : "Not recorded"}</p>
+              {shipment.currentQuote.lineItems?.map((line, index) => <p key={line.code + index}>{line.description}: {money(line.amountMinor, shipment.currentQuote!.currency, shipment.currentQuote!.decimalPlaces)}</p>)}
+              {shipment.paymentStatus && <p>Payment status: {pretty(shipment.paymentStatus)}</p>}
+              {shipment.status === "Confirmed" && <p>Payment verified. Your shipment booking is confirmed.</p>}
+              {paymentError && <p className="customer-error" role="alert">{paymentError}</p>}
+            </div>
+            {shipment.status === "Awaiting Payment" && <div className={quoteStyles.actions}><Button loading={paymentBusy} onClick={() => void startPayment()}>Pay now</Button></div>}
           </section>}
           <CustomerIssuePanel shipmentId={shipmentId} user={user} mode="customer" />
           <section className="customer-panel shipment-detail-card shipment-detail-endpoints"><div className="customer-panel-heading"><div><span className="section-label">01 / ROUTE</span><h2>Shipment endpoints</h2></div><MapPin size={22}/></div>

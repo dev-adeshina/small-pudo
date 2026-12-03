@@ -41,7 +41,7 @@ test("unresolved review flags block preparation while multiple parcels are permi
   assert.equal(result.openReviewFlagCount, 1);
   assert.equal(result.checks.parcelScope, "passed");
   assert.ok(result.blockers.some((item) => item.includes("unresolved")));
-  assert.equal(result.blockers.some((item) => item.includes("parcel")), false);
+  assert.equal(result.blockers.some((item) => item === "At least one persisted parcel is required before quotation preparation."), false);
 });
 
 test("resolved flags and one explicit service level pass only their local checks", () => {
@@ -89,21 +89,21 @@ test("canonical shipment maps all four endpoint combinations to exact PUDO opera
     },
     {
       serviceType: "door_to_pudo",
-      origin: { type: "address", city: "Lagos" },
+      origin: { type: "address", city: "Lagos", operationalPudoLocationId: "collection_2" },
       destination: { type: "pudo", pudoLocationId: "destination_2" },
-      expected: { originType: "address", destinationType: "pudo", destinationPudoLocationId: "destination_2" },
+      expected: { originType: "pudo", destinationType: "pudo", originPudoLocationId: "collection_2", destinationPudoLocationId: "destination_2" },
     },
     {
       serviceType: "pudo_to_door",
       origin: { type: "pudo", pudoLocationId: "origin_3" },
-      destination: { type: "address", city: "Abuja" },
-      expected: { originType: "pudo", destinationType: "address", originPudoLocationId: "origin_3" },
+      destination: { type: "address", city: "Abuja", operationalPudoLocationId: "delivery_3" },
+      expected: { originType: "pudo", destinationType: "pudo", originPudoLocationId: "origin_3", destinationPudoLocationId: "delivery_3" },
     },
     {
       serviceType: "door_to_door",
-      origin: { type: "address", city: "Lagos" },
-      destination: { type: "address", city: "Ibadan" },
-      expected: { originType: "address", destinationType: "address" },
+      origin: { type: "address", city: "Lagos", operationalPudoLocationId: "collection_4" },
+      destination: { type: "address", city: "Ibadan", operationalPudoLocationId: "delivery_4" },
+      expected: { originType: "pudo", destinationType: "pudo", originPudoLocationId: "collection_4", destinationPudoLocationId: "delivery_4" },
     },
   ];
 

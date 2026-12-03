@@ -1,5 +1,5 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { assertTransportPricingConfiguration } from "../shipment/transport-pricing.mjs";
+import { assertAddressTransportPricingConfiguration } from "../shipment/address-transport-pricing.mjs";
 
 type Row = Record<string, unknown>;
 
@@ -18,17 +18,19 @@ function iso(value: unknown): string | null {
 }
 
 function publicConfiguration(data: Row, identity: { profileId?: string; profileName?: string } = {}) {
-  if (typeof data.versionId !== "string" || !data.versionId.trim()) return null;
+  if (typeof data.versionId !== "string" || !data.versionId.trim() ||
+      typeof data.baseRatePerKm !== "number" ||
+      !data.packageRatesPerKgPerKm || typeof data.packageRatesPerKgPerKm !== "object" ||
+      typeof data.volumetricDivisorCm3PerKg !== "number" || data.volumetricDivisorCm3PerKg <= 0) return null;
+  const configuration = assertAddressTransportPricingConfiguration({
+    routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
+    baseRatePerKm: data.baseRatePerKm,
+    packageRatesPerKgPerKm: data.packageRatesPerKgPerKm,
+    volumetricDivisorCm3PerKg: data.volumetricDivisorCm3PerKg,
+  });
   return {
     ...identity,
-    routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
-    ratePerKm: data.ratePerKm as number,
-    documentRatePerKm: data.documentRatePerKm as number,
-    parcelRatePerKm: data.parcelRatePerKm as number,
-    boxRatePerKm: data.boxRatePerKm as number,
-    weightRatePerKgPerKm: data.weightRatePerKgPerKm as number,
-    collectionPudoFee: data.collectionPudoFee as number,
-    deliveryPudoFee: data.deliveryPudoFee as number,
+    ...configuration,
     versionId: data.versionId,
     versionNumber: typeof data.versionNumber === "number" ? data.versionNumber : null,
     publishedAt: iso(data.publishedAt),
@@ -53,7 +55,7 @@ export function createTransportPricingStore(db: Firestore) {
     if (!snapshot.exists) throw new Error("The active transport pricing profile no longer exists.");
     const data = snapshot.data() ?? {};
     const configuration = publicConfiguration(data, { profileId, profileName: String(data.name ?? "Unnamed profile") });
-    if (!configuration) throw new Error("The active transport pricing profile has no published version.");
+    if (!configuration) return null;
     return configuration;
   }
 
@@ -75,16 +77,24 @@ export function createTransportPricingStore(db: Firestore) {
       const rows = profileSnapshot.docs.map((doc) => {
         const data = asRow(doc.data());
         const draft = data.draftConfiguration && typeof data.draftConfiguration === "object" ? asRow(data.draftConfiguration) : null;
-        const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"].some((key) => draft[key] !== data[key]));
+        const hasDraftChanges = Boolean(data.versionId && draft && ["routingProvider", "baseRatePerKm", "packageRatesPerKgPerKm", "volumetricDivisorCm3PerKg"].some((key) => JSON.stringify(draft[key]) !== JSON.stringify(data[key])));
+        const currentConfiguration = publicConfiguration(data);
+        const newModelDraft = Boolean(draft && typeof draft.baseRatePerKm === "number" && typeof draft.volumetricDivisorCm3PerKg === "number");
+        const status = currentConfiguration
+          ? doc.id === activeId ? "active" : "published"
+          : newModelDraft ? "draft" : "legacy";
         return {
           profileId: doc.id,
           name: String(data.name ?? "Untitled profile"),
-          status: doc.id === activeId ? "active" : data.versionId ? "published" : "draft",
+          status,
           hasDraftChanges,
           versionId: data.versionId ?? null,
           versionNumber: data.versionNumber ?? null,
           routingProvider: data.routingProvider === "google_maps" ? "google_maps" : "openrouteservice",
-          configuration: data.draftConfiguration ?? (data.versionId ? publicConfiguration(data) : null),
+          configuration: draft && typeof draft.baseRatePerKm === "number" ? draft : currentConfiguration ?? {
+            routingProvider: "openrouteservice",
+            baseRatePerKm: 500, packageRatesPerKgPerKm: {}, volumetricDivisorCm3PerKg: 0,
+          },
           publishedAt: iso(data.publishedAt),
           publishedBy: data.publishedBy ?? null,
         };
@@ -109,16 +119,19 @@ export function createTransportPricingStore(db: Firestore) {
       const active = await activeProfile();
       const legacySnapshot = active ? null : await legacyRef.get();
       const source: Row | null = active ? active as unknown as Row : legacySnapshot?.exists ? asRow(legacySnapshot.data()) : null;
-      const startingConfiguration = source ? assertTransportPricingConfiguration({
-        routingProvider: source.routingProvider, ratePerKm: source.ratePerKm,
-        documentRatePerKm: source.documentRatePerKm, parcelRatePerKm: source.parcelRatePerKm,
-        boxRatePerKm: source.boxRatePerKm, weightRatePerKgPerKm: source.weightRatePerKgPerKm,
-        collectionPudoFee: source.collectionPudoFee, deliveryPudoFee: source.deliveryPudoFee,
-      }) : {
-        routingProvider: "openrouteservice" as const, ratePerKm: 0, documentRatePerKm: 0,
-        parcelRatePerKm: 0, boxRatePerKm: 0, weightRatePerKgPerKm: 0,
-        collectionPudoFee: 0, deliveryPudoFee: 0,
-      };
+      const startingConfiguration = source && typeof source.baseRatePerKm === "number"
+        ? {
+            routingProvider: source.routingProvider === "google_maps" ? "google_maps" as const : "openrouteservice" as const,
+            baseRatePerKm: source.baseRatePerKm,
+            packageRatesPerKgPerKm: source.packageRatesPerKgPerKm ?? {},
+            volumetricDivisorCm3PerKg: source.volumetricDivisorCm3PerKg ?? 0,
+          }
+        : {
+            routingProvider: "openrouteservice" as const,
+            baseRatePerKm: 500,
+            packageRatesPerKgPerKm: {},
+            volumetricDivisorCm3PerKg: 0,
+          };
       const ref = profiles.doc();
       await ref.create({
         name: name.trim(),
@@ -132,7 +145,7 @@ export function createTransportPricingStore(db: Firestore) {
     async saveDraft(actorUid: string, profileId: string, input: unknown) {
       if (!actorUid.trim()) throw new TypeError("An Admin actor is required.");
       if (!profileId || profileId === "legacy-current") throw new TypeError("Select a saved pricing profile before editing.");
-      const configuration = assertTransportPricingConfiguration(input);
+      const configuration = assertAddressTransportPricingConfiguration(input);
       const ref = profiles.doc(profileId);
       const snapshot = await ref.get();
       if (!snapshot.exists) throw new TypeError("Pricing profile was not found.");
@@ -142,7 +155,7 @@ export function createTransportPricingStore(db: Firestore) {
 
     async publish(actorUid: string, input: unknown, profileId?: string) {
       if (typeof actorUid !== "string" || !actorUid.trim()) throw new TypeError("An Admin actor is required.");
-      const configuration = assertTransportPricingConfiguration(input);
+      const configuration = assertAddressTransportPricingConfiguration(input);
       if (!profileId || profileId === "legacy-current") {
         throw new TypeError("Choose or create a named pricing profile before publishing.");
       }
@@ -170,16 +183,13 @@ export function createTransportPricingStore(db: Firestore) {
     async activate(actorUid: string, profileId: string) {
       if (!actorUid.trim()) throw new TypeError("An Admin actor is required.");
       if (!profileId || profileId === "legacy-current") {
-        const legacy = await legacyRef.get();
-        if (!legacy.exists) throw new TypeError("The legacy pricing configuration is unavailable.");
-        await settingsRef.set({ activeProfileId: "legacy-current", activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid });
-        return { profileId: "legacy-current" };
+        throw new TypeError("Legacy additive pricing profiles cannot be activated under the new parcel-based pricing model. Create and publish a new profile.");
       }
       const profileRef = profiles.doc(profileId);
       await db.runTransaction(async (transaction) => {
         const profile = await transaction.get(profileRef);
-        if (!profile.exists || typeof profile.data()?.versionId !== "string") {
-          throw new TypeError("Publish this pricing profile before activating it.");
+        if (!profile.exists || !publicConfiguration(profile.data() ?? {})) {
+          throw new TypeError("Publish a valid new-model pricing version before activating this profile. Legacy additive pricing cannot be activated.");
         }
         transaction.set(settingsRef, {
           activeProfileId: profileId, activatedAt: FieldValue.serverTimestamp(), activatedBy: actorUid,

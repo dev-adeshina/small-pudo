@@ -1,0 +1,64 @@
+.card {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e3e9e5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(20, 38, 35, .045);
+}
+
+.header {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  padding: 24px 28px 20px;
+  border-bottom: 1px solid #edf0ed;
+  background: #fcfdfc;
+}
+
+.header .section-label {
+  display: block;
+  line-height: 1.5;
+}
+
+.amount {
+  margin: 0;
+  color: #203438;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(1.5rem, 3vw, 1.9rem);
+  line-height: 1.2;
+  letter-spacing: -.04em;
+}
+
+.content {
+  display: grid;
+  gap: 12px;
+  padding: 22px 28px 8px;
+}
+
+.content p {
+  margin: 0;
+  color: #52615c;
+  font-size: .9rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 16px 28px 24px;
+  border-top: 1px solid #edf0ed;
+  margin-top: 16px;
+  background: #fcfdfc;
+}
+
+@media (max-width: 700px) {
+  .card { border-radius: 15px; }
+  .header { padding: 20px 19px 17px; }
+  .content { gap: 11px; padding: 18px 19px 6px; }
+  .actions { padding: 15px 19px 20px; }
+}

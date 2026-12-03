@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { auth } from "@/lib/firebase";
 
-type Result = { success?: boolean; error?: string; status?: string; shipmentId?: string };
+type Result = { success?: boolean; error?: string; status?: string; paymentStatus?: string; shipmentId?: string };
 
 function CallbackContent() {
   const search = useSearchParams();
@@ -37,8 +37,8 @@ function CallbackContent() {
         });
         const data: Result = await response.json();
         if (cancelled) return;
+        if (data.shipmentId) setShipmentId(data.shipmentId);
         if (!response.ok || !data.success) throw new Error(data.error ?? "Payment could not be verified.");
-        setShipmentId(data.shipmentId ?? "");
         setState("success");
         setMessage("Your payment has been verified and your shipment booking is confirmed.");
       } catch (error) {
@@ -54,7 +54,7 @@ function CallbackContent() {
     {shipmentId && <p className="mt-4 text-sm">Shipment ID: <strong>{shipmentId}</strong></p>}
     {state === "verifying" && <p className="mt-4 text-sm text-gray-500">Please keep this page open while verification completes.</p>}
     {state === "success" && shipmentId && <Link className="mt-6 inline-block rounded-lg bg-black px-5 py-3 text-white" href={`/account/shipments/${encodeURIComponent(shipmentId)}`}>View shipment</Link>}
-    {state === "failed" && <Link className="mt-6 inline-block rounded-lg border border-gray-300 px-5 py-3" href="/account">Return to your account</Link>}
+    {state === "failed" && <Link className="mt-6 inline-block rounded-lg border border-gray-300 px-5 py-3" href={shipmentId ? `/account/shipments/${encodeURIComponent(shipmentId)}` : "/account"}>{shipmentId ? "Return to shipment" : "Return to your account"}</Link>}
   </div></main>;
 }
 

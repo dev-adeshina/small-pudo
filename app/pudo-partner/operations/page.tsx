@@ -22,6 +22,7 @@ type Availability = {
   exceptions: Array<{ date: string; status: "closed" | "hours"; intervals: Interval[] }>;
 };
 type Capacity = { capabilityId: CapabilityId; maximum: number; unit: string; basis: "at_a_time" | "per_hour" | "per_day" };
+type ServiceFees = { collectionFeeNgn: number; receivingFeeNgn: number; originAddressCollectionFeeNgn?: number; originDispatchFeeNgn?: number; destinationProviderCollectionFeeNgn?: number; destinationAddressDeliveryFeeNgn?: number; version?: number; reason?: string };
 type Application = { locationId: string; locationName: string; lifecycle?: string; operationalStatus?: string };
 type History = { versionId: string; version: number; reason: string; configuredBy?: string; configuredByType?: string; configuredAt?: unknown; availability?: Availability; capacity?: Capacity[] };
 type OperationsData = {
@@ -29,6 +30,7 @@ type OperationsData = {
   capabilities: CapabilityId[];
   availability: Availability | null;
   capacity: Capacity[];
+  serviceFees: ServiceFees | null;
   capacityConfigurationStale: boolean;
   version: number;
   reason?: string | null;
@@ -90,6 +92,8 @@ export default function PudoPartnerOperationsPage() {
   const [capacity, setCapacity] = useState<Record<string, { maximum: string; unit: string; basis: Capacity["basis"] }>>({});
   const [exceptionsText, setExceptionsText] = useState("");
   const [reason, setReason] = useState("");
+  const [serviceFees, setServiceFees] = useState({ collectionFeeNgn: "", receivingFeeNgn: "", originAddressCollectionFeeNgn: "0", originDispatchFeeNgn: "0", destinationProviderCollectionFeeNgn: "0", destinationAddressDeliveryFeeNgn: "0" });
+  const [serviceFeeReason, setServiceFeeReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -117,6 +121,14 @@ export default function PudoPartnerOperationsPage() {
 
   const applyOperationsData = useCallback((next: OperationsData) => {
     setData(next);
+    setServiceFees({
+      collectionFeeNgn: next.serviceFees ? String(next.serviceFees.collectionFeeNgn) : "",
+      receivingFeeNgn: next.serviceFees ? String(next.serviceFees.receivingFeeNgn) : "",
+      originAddressCollectionFeeNgn: String(next.serviceFees?.originAddressCollectionFeeNgn ?? 0),
+      originDispatchFeeNgn: String(next.serviceFees?.originDispatchFeeNgn ?? 0),
+      destinationProviderCollectionFeeNgn: String(next.serviceFees?.destinationProviderCollectionFeeNgn ?? 0),
+      destinationAddressDeliveryFeeNgn: String(next.serviceFees?.destinationAddressDeliveryFeeNgn ?? 0),
+    });
     const nextAvailability = next.availability ?? defaultAvailability();
     setAvailability(nextAvailability);
     setExceptionsText(nextAvailability.exceptions.map(item => item.status === "closed"
@@ -217,6 +229,38 @@ export default function PudoPartnerOperationsPage() {
     } finally { setSaving(false); }
   }
 
+  async function saveServiceFees() {
+    if (!user || !locationId) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const feeFields = Object.keys(serviceFees) as Array<keyof typeof serviceFees>;
+      const parsedFees = Object.fromEntries(feeFields.map(field => {
+        const raw = serviceFees[field].trim();
+        if ((field === "collectionFeeNgn" || field === "receivingFeeNgn") && !raw) {
+          throw new Error("Enter both base PUDO service fees. Use 0 where a base service is free.");
+        }
+        const amount = raw ? Number(raw) : 0;
+        if (!Number.isFinite(amount) || amount < 0) throw new Error("Every PUDO service fee must be a valid non-negative NGN amount.");
+        return [field, amount];
+      })) as Record<keyof typeof serviceFees, number>;
+      if (!serviceFeeReason.trim()) throw new Error("Explain the reason for this service-fee configuration.");
+      const response = await fetch(`/api/pudo-partner/operations/${encodeURIComponent(locationId)}`, {
+        method: "PATCH",
+        headers: { ...(await requestHeaders()), "Content-Type": "application/json" },
+        body: JSON.stringify({ serviceFees: parsedFees, reason: serviceFeeReason }),
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Unable to save PUDO service fees.");
+      const refreshed = await load(locationId);
+      applyOperationsData(refreshed);
+      setServiceFeeReason("");
+      setNotice(`PUDO service fees saved as version ${result.serviceFees?.version ?? "new"}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save PUDO service fees.");
+    } finally { setSaving(false); }
+  }
+
   async function handleSignOut() {
     setSigningOut(true);
     try { await signOut(auth); router.replace("/pudo-partner/sign-in"); }
@@ -250,6 +294,20 @@ export default function PudoPartnerOperationsPage() {
             </SurfaceCard>
             {!loading && data && (
               <>
+                <SurfaceCard>
+                  <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">PARTNER SERVICE FEES</span><h2>Service fees</h2><p>Configure your base PUDO processing fees and optional local transport services. These are partner-managed charges, separate from the central intercity transport tariff. Enter zero where a service is free.</p></div></div>
+                  <div className="vl-pudo-form">
+                    <label className="vl-field"><span className="vl-field__label">Base origin inspection, collection & acceptance fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.collectionFeeNgn} onChange={event => setServiceFees(current => ({ ...current, collectionFeeNgn: event.target.value }))} placeholder="0.00" /><small>Base fee when this PUDO receives, inspects and accepts a parcel into origin custody.</small></label>
+                    <label className="vl-field"><span className="vl-field__label">Base destination receiving & inspection fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.receivingFeeNgn} onChange={event => setServiceFees(current => ({ ...current, receivingFeeNgn: event.target.value }))} placeholder="0.00" /><small>Base fee when this PUDO receives and inspects an intercity parcel at destination.</small></label>
+                    <label className="vl-field"><span className="vl-field__label">Optional origin address collection fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.originAddressCollectionFeeNgn} onChange={event => setServiceFees(current => ({ ...current, originAddressCollectionFeeNgn: event.target.value }))} /><small>Applies only when this PUDO sends local transport to collect from the sender&apos;s address.</small></label>
+                    <label className="vl-field"><span className="vl-field__label">Optional origin dispatch fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.originDispatchFeeNgn} onChange={event => setServiceFees(current => ({ ...current, originDispatchFeeNgn: event.target.value }))} /><small>Applies only when this PUDO sends its own transport to the intercity provider&apos;s station.</small></label>
+                    <label className="vl-field"><span className="vl-field__label">Optional destination provider-station collection fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.destinationProviderCollectionFeeNgn} onChange={event => setServiceFees(current => ({ ...current, destinationProviderCollectionFeeNgn: event.target.value }))} /><small>Applies only when this PUDO sends its own transport to collect from the provider&apos;s station.</small></label>
+                    <label className="vl-field"><span className="vl-field__label">Optional destination address delivery fee (NGN)</span><input className="vl-field__input" type="number" min="0" step="0.01" value={serviceFees.destinationAddressDeliveryFeeNgn} onChange={event => setServiceFees(current => ({ ...current, destinationAddressDeliveryFeeNgn: event.target.value }))} /><small>Applies only when this PUDO sends local transport to deliver to the recipient&apos;s address.</small></label>
+                  </div>
+                  <label className="vl-field"><span className="vl-field__label">Reason for service-fee change</span><textarea className="vl-field__input" rows={2} maxLength={1000} value={serviceFeeReason} onChange={event => setServiceFeeReason(event.target.value)} placeholder="Explain the basis for these partner service fees." /></label>
+                  <p className="vl-pudo-footnote">Current fee version: {data.serviceFees?.version ?? "Not configured"} · Changes are recorded in the PUDO audit history. All selected local-service fees, including provider-station dispatch or collection, are included in the customer&apos;s initial quotation. Unselected optional services are not charged.</p>
+                  <div className="vl-pudo-form-actions"><Button onClick={() => void saveServiceFees()} loading={saving} disabled={!serviceFeeReason.trim()}>Save service fees</Button></div>
+                </SurfaceCard>
                 <SurfaceCard>
                   <div className="vl-pudo-section-heading"><div><span className="vl-page-header__eyebrow">OPENING HOURS</span><h2>Availability schedule</h2><p>Set the station&apos;s IANA time zone, normal weekly hours and dated exceptions. A temporary unavailable status overrides the weekly schedule.</p></div></div>
                   <div className="vl-pudo-form">

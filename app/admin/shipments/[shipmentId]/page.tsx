@@ -24,6 +24,7 @@ type ShipmentDetail = RecordValue & {
   status?: string;
   serviceType?: string;
   serviceCode?: string;
+  serviceOptions?: RecordValue;
   submittedAt?: string | null;
   sender?: RecordValue;
   recipient?: RecordValue;
@@ -34,6 +35,7 @@ type ShipmentDetail = RecordValue & {
   documents?: RecordValue[];
   quote?: RecordValue | null;
   payment?: RecordValue | null;
+  paymentAttempts?: RecordValue[];
   customerId?: string;
   customer?: RecordValue;
   reviewFlags?: RecordValue[];
@@ -87,12 +89,16 @@ function endpointDescription(value: unknown) {
   if (!value || typeof value !== "object") return "—";
   const endpoint = value as RecordValue;
   if (endpoint.type === "pudo") return [text(endpoint.locationName, "PUDO location"), text(endpoint.address, ""), text(endpoint.city, ""), text(endpoint.state, "")].filter(Boolean).join(" · ");
+  const operational = typeof endpoint.operationalPudoLocationId === "string"
+    ? `Collection PUDO: ${endpoint.operationalPudoLocationId}${typeof (endpoint.operationalPudoSelection as RecordValue | undefined)?.roundTripDistanceMeters === "number" ? ` · ${(((endpoint.operationalPudoSelection as RecordValue).roundTripDistanceMeters as number) / 1000).toFixed(2)} km return route` : ""}`
+    : "";
   return [
     text(endpoint.addressDescription, ""),
     text(endpoint.city, ""),
     text(endpoint.state, ""),
     text(endpoint.country, ""),
-  ].filter(Boolean).join(", ") || "Address endpoint";
+    operational,
+  ].filter(Boolean).join(" · ") || "Address endpoint";
 }
 
 function money(amountMinor: unknown, currency: unknown, decimalPlaces: unknown) {
@@ -160,6 +166,7 @@ export default function AdminShipmentDetailPage() {
   const [quotationPreparations, setQuotationPreparations] = useState<RecordValue[]>([]);
   const [issuingPreparationId, setIssuingPreparationId] = useState("");
   const [quoteIssuanceError, setQuoteIssuanceError] = useState("");
+  const [savingMeasurementParcelId, setSavingMeasurementParcelId] = useState("");
 
   const loadShipment = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -224,7 +231,7 @@ export default function AdminShipmentDetailPage() {
     };
   }, [loadShipment, router]);
 
-  async function calculateRoadRoute() {
+  async function calculateRoadRoute(pricingBasis: "estimate" | "final" = "estimate") {
     if (!admin) return;
     setCalculatingRoadRoute(true);
     setRoadRouteError("");
@@ -233,7 +240,8 @@ export default function AdminShipmentDetailPage() {
       const token = await admin.getIdToken();
       const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/road-route`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ pricingBasis }),
         cache: "no-store",
       });
       const data = await response.json().catch(() => null);
@@ -247,6 +255,27 @@ export default function AdminShipmentDetailPage() {
     }
   }
 
+  async function lockParcelMeasurements(parcelId: string, inspectionEventId: string) {
+    if (!admin || !parcelId || !inspectionEventId) return;
+    setSavingMeasurementParcelId(parcelId);
+    setActionError("");
+    try {
+      const token = await admin.getIdToken();
+      const response = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Idempotency-Key": `lock-${parcelId}-${inspectionEventId}` },
+        body: JSON.stringify({ action: "lock_parcel_measurements", parcelId, inspectionEventId }),
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to lock inspected measurements.");
+      await loadShipment(admin, true);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Unable to lock inspected measurements.");
+    } finally {
+      setSavingMeasurementParcelId("");
+    }
+  }
   async function prepareQuotation() {
     if (!admin || !shipment || preparingQuotation) return;
     setPreparingQuotation(true);
@@ -484,18 +513,27 @@ export default function AdminShipmentDetailPage() {
               </div>
               <div className="vl-admin-shipment-parcel">
                 <strong>Road distance and transport charge</strong>
-                <p>Uses the exact registered coordinates of activated PUDO endpoints. Address endpoints are not geocoded or guessed.</p>
-                <Button type="button" variant="secondary" size="sm" onClick={() => void calculateRoadRoute()} loading={calculatingRoadRoute} disabled={shipment.origin?.type !== "pudo" || shipment.destination?.type !== "pudo"}>Calculate road distance and charge</Button>
+                <p>Uses confirmed endpoint coordinates and provider-generated driving routes. Address endpoints are mapped to operational PUDOs; optional local collection and delivery legs are recorded separately from the intercity PUDO-to-PUDO road distance.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void calculateRoadRoute("estimate")} loading={calculatingRoadRoute} disabled={!((shipment.origin?.type === "pudo" || shipment.origin?.operationalPudoLocationId) && (shipment.destination?.type === "pudo" || shipment.destination?.operationalPudoLocationId))}>Calculate estimate</Button>
+                  <Button type="button" size="sm" onClick={() => void calculateRoadRoute("final")} loading={calculatingRoadRoute} disabled={!shipment.parcels?.length || !shipment.parcels.every(parcel => (parcel.measurementReview as RecordValue | undefined)?.status === "closed" && Boolean(parcel.intakeMeasurements)) || !((shipment.origin?.type === "pudo" || shipment.origin?.operationalPudoLocationId) && (shipment.destination?.type === "pudo" || shipment.destination?.operationalPudoLocationId))}>Calculate final charge from inspected measurements</Button>
+                </div>
                 {roadRouteError ? <p role="alert">{roadRouteError}</p> : null}
                 {roadRouteCalculation?.charge && typeof roadRouteCalculation.charge === "object" ? <>
-                  <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} road distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
-                  <p>Rate per km: {text((roadRouteCalculation.charge as RecordValue).ratePerKm)}</p>
-                  <p>Base distance charge: {text((roadRouteCalculation.charge as RecordValue).distanceCharge)}</p>
-                  <p>Package-type additional charge: {text((roadRouteCalculation.charge as RecordValue).packageDistanceCharge)} · Weight additional charge: {text((roadRouteCalculation.charge as RecordValue).weightCharge)}</p>
-                  <p>Total measured weight: {text((roadRouteCalculation.charge as RecordValue).totalWeightKg)} kg · Weight rate/kg/km: {text((roadRouteCalculation.charge as RecordValue).weightRatePerKgPerKm)}</p>
-                  <p>Collection PUDO fee: {text((roadRouteCalculation.charge as RecordValue).collectionPudoFee)} · Delivery PUDO fee: {text((roadRouteCalculation.charge as RecordValue).deliveryPudoFee)}</p>
-                  <p>Subtotal: {text((roadRouteCalculation.charge as RecordValue).subtotal)} · 10%: {text((roadRouteCalculation.charge as RecordValue).tenPercent)}</p>
-                  <strong>Calculated transport charge: {text((roadRouteCalculation.charge as RecordValue).total)}</strong>
+                  <p>{routeProviderLabel(((roadRouteCalculation.snapshot as RecordValue | undefined)?.route as RecordValue | undefined)?.provider)} full operational route distance: {text((roadRouteCalculation.charge as RecordValue).roadDistanceKm)} km</p>
+                  <p>Inter-PUDO transport distance charged by VeriLyft: {text((roadRouteCalculation.charge as RecordValue).transportDistanceKm)} km</p>
+                  <p className="vl-admin-shipment-muted">Base origin and destination fees and all selected local PUDO services are partner-managed. Address collection/delivery fees follow the endpoint service. Provider handover options were selected by the customer before quotation; only the selected dispatch or station-collection fees are included. The intercity transport tariff is separate.</p>
+                  <p>Intercity transport: ₦{text((roadRouteCalculation.charge as RecordValue).centralTransportTotal)} · Base origin PUDO fee: ₦{text((roadRouteCalculation.charge as RecordValue).originCollectionFee)} · Base destination PUDO fee: ₦{text((roadRouteCalculation.charge as RecordValue).destinationReceivingFee)}</p>
+                  <p>Selected origin address collection: ₦{text((roadRouteCalculation.charge as RecordValue).originAddressCollectionFee)} · Selected origin PUDO dispatch: ₦{text((roadRouteCalculation.charge as RecordValue).originDispatchFee)}</p>
+                  <p>Selected destination provider-station collection: ₦{text((roadRouteCalculation.charge as RecordValue).destinationProviderCollectionFee)} · Selected destination address delivery: ₦{text((roadRouteCalculation.charge as RecordValue).destinationAddressDeliveryFee)}</p>
+                  <p>Customer-selected provider handling: {text(shipment.serviceOptions?.originProviderHandover, "provider_pickup")} at origin · {text(shipment.serviceOptions?.destinationProviderHandover, "provider_delivery")} at destination.</p>
+                  <p>Subtotal: ₦{text((roadRouteCalculation.charge as RecordValue).subtotal)} · 10% uplift: ₦{text((roadRouteCalculation.charge as RecordValue).upliftAmount)}</p>
+                  <p>Pricing basis: {readable((roadRouteCalculation.charge as RecordValue).pricingBasis)}</p>
+                  <p>Default rate: ₦{text((roadRouteCalculation.charge as RecordValue).baseRatePerKm)} per km</p>
+                  {Array.isArray((roadRouteCalculation.charge as RecordValue).parcelCharges) && ((roadRouteCalculation.charge as RecordValue).parcelCharges as RecordValue[]).map((parcelCharge, index) => <p key={String(parcelCharge.parcelId ?? index)}>
+                    Parcel {index + 1} · {readable(parcelCharge.packageType)} · Rate: ₦{text(parcelCharge.ratePerKm, text(parcelCharge.ratePerKgPerKm))} · Chargeable weight: {text(parcelCharge.chargeableWeightKg, "not applicable")} kg · Amount: ₦{text(parcelCharge.amount)} · {readable(parcelCharge.measurementBasis)}
+                  </p>)}
+                  <strong>Calculated customer transport total: ₦{text((roadRouteCalculation.charge as RecordValue).total)}</strong>
                   <small>Route snapshot: {text(roadRouteCalculation.snapshotId)} · Pricing version: {text(((roadRouteCalculation.snapshot as RecordValue | undefined)?.pricing as RecordValue | undefined)?.configurationVersionId)}</small>
                   <p className="vl-admin-shipment-muted">{text(roadRouteCalculation.note)}</p>
                 </> : null}
@@ -505,7 +543,7 @@ export default function AdminShipmentDetailPage() {
                     const route = snapshot.route && typeof snapshot.route === "object" ? snapshot.route as RecordValue : {};
                     const pricing = snapshot.pricing && typeof snapshot.pricing === "object" ? snapshot.pricing as RecordValue : {};
                     return <p key={String(snapshot.snapshotId ?? index)}>
-                      {routeProviderLabel(route.provider)} · {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
+                      {routeProviderLabel(route.provider)} · Full route: {typeof route.distanceMeters === "number" ? `${(route.distanceMeters / 1000).toFixed(2)} km` : "Distance unavailable"} · Inter-PUDO charged: {text(pricing.transportDistanceKm)} km · Charge preview: {text(pricing.total)} · {formatDate(String(snapshot.recordedAt ?? ""))}
                       <small>Immutable GeoMap pricing snapshot: roadRouteSnapshots/{text(snapshot.snapshotId)}. This is pricing provenance only, not DEC-047 approval.</small>
                     </p>;
                   })}
@@ -558,8 +596,8 @@ export default function AdminShipmentDetailPage() {
               </div>
               <div className="vl-admin-shipment-parcel">
                 <strong>Payable quotation status</strong>
-                <p>The transport charge is calculated from the active named Admin pricing profile and the selected road-routing provider. The saved route snapshot and pricing version remain immutable.</p>
-                <p>Staging money policy: NGN, 2 decimal places, half-up on the final transport total, then 100 kobo per naira. Customer quotations are valid for 30 minutes. If the customer negotiates via chat, Admin must issue a new revision after agreement; chat alone does not change the payable amount or extend the current revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
+                <p>The customer total is (central parcel transport + origin PUDO collection fee + destination PUDO receiving fee) × 1.10. Central transport uses the active named Admin pricing profile and the exact provider-generated inter-PUDO road leg. Each PUDO partner owns its separately versioned service fees; route snapshots preserve the exact fee versions and amounts used.</p>
+                <p>Staging money policy: NGN, 2 decimal places, half-up on the final combined customer total, then 100 kobo per naira. Customer quotations are valid for 30 minutes. If the customer negotiates via chat, Admin must issue a new revision after agreement; chat alone does not change the payable amount or extend the current revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
               </div>
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
@@ -594,12 +632,35 @@ export default function AdminShipmentDetailPage() {
                 <h2>Parcel information</h2>
                 {shipment.parcels?.length ? shipment.parcels.map((parcel, index) => {
                   const dimensions = parcel.dimensions && typeof parcel.dimensions === "object" ? parcel.dimensions as RecordValue : {};
+                  const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
+                  const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase !== "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const inspectionMeasurements = inspection?.measurements && typeof inspection.measurements === "object" ? inspection.measurements as RecordValue : {};
+                  const inspectionPhotos = Array.isArray(inspection?.photoEvidenceIds) ? inspection.photoEvidenceIds as string[] : [];
+                  const intakeInspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase === "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const intakeMeasurements = intakeInspection?.measurements && typeof intakeInspection.measurements === "object" ? intakeInspection.measurements as RecordValue : {};
+                  const intakePhotos = Array.isArray(intakeInspection?.photoEvidenceIds) ? intakeInspection.photoEvidenceIds as string[] : [];
+                  const intakeDecision = (shipment.events ?? []).filter((event) => ["intake_accepted", "intake_held", "intake_refused", "intake_resolution_recorded"].includes(String(event.eventType)) && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const destinationInspection = (shipment.events ?? []).filter((event) => event.eventType === "destination_inspection_recorded" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const destinationMeasurements = destinationInspection?.measurements && typeof destinationInspection.measurements === "object" ? destinationInspection.measurements as RecordValue : {};
+                  const destinationPhotos = Array.isArray(destinationInspection?.photoEvidenceIds) ? destinationInspection.photoEvidenceIds as string[] : [];
+                  const isLocked = review.status === "closed" && Boolean(review.lockedAt);
                   return <article className="vl-admin-shipment-parcel" key={String(parcel.parcelId ?? index)}>
                     <strong>{text(parcel.description, `Parcel ${index + 1}`)}</strong>
-                    <p>Quantity: {text(parcel.quantity, "1")} · Weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
-                    <p>Dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
+                    <p>Quantity: {text(parcel.quantity, "1")} · Declared weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
+                    <p>Declared dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
                     <p>Declared value: {money(parcel.declaredValueMinor, parcel.currency, null)}</p>
-                    <p>Measurement review: {readable((parcel.measurementReview as RecordValue | undefined)?.status)}</p>
+                    <p>Measurement review: {isLocked ? "Locked by Admin" : "Awaiting Admin review"}</p>
+                    {inspection ? <>
+                      <strong>Pre-payment measurement inspection</strong>
+                      <p>Inspected: {formatDate(inspection.occurredAt)} · Worker: {text(inspection.performedByWorkerName)} · Result: {readable(inspection.inspectionResult)}</p>
+                      <p>Actual weight: {text(inspectionMeasurements.weight)} {text(inspectionMeasurements.weightUnit, "kg")} · Actual dimensions: {text(inspectionMeasurements.length)} × {text(inspectionMeasurements.width)} × {text(inspectionMeasurements.height)} {text(inspectionMeasurements.dimensionUnit, "cm")}</p>
+                      <p>Physical condition: {readable(inspection.condition)} · Packaging: {readable(inspection.packagingCondition)}</p>
+                      <p>Photographic evidence: {inspectionPhotos.length} attached {inspectionPhotos.length ? `(${inspectionPhotos.join(", ")})` : ""}</p>
+                      {!isLocked ? <Button type="button" size="sm" onClick={() => void lockParcelMeasurements(String(parcel.parcelId ?? ""), String(inspection.eventId ?? ""))} loading={savingMeasurementParcelId === String(parcel.parcelId ?? "")} disabled={savingMeasurementParcelId !== "" || inspection.inspectionResult !== "passed" || !inspection.eventId || inspectionPhotos.length === 0}>Review and lock inspected measurements</Button> : <p>Locked: {formatDate(String(review.lockedAt))}</p>}
+                    </> : <p className="vl-admin-shipment-muted">No pre-payment measurement inspection has been recorded for this parcel yet.</p>}
+                    {intakeInspection ? <div className="mt-3 border-t pt-3"><strong>Physical intake inspection</strong><p>Inspected: {formatDate(intakeInspection.occurredAt)} · Worker: {text(intakeInspection.performedByWorkerName)} · Result: {readable(intakeInspection.inspectionResult)}</p><p>Actual weight: {text(intakeMeasurements.weight)} {text(intakeMeasurements.weightUnit, "kg")} · Dimensions: {text(intakeMeasurements.length)} × {text(intakeMeasurements.width)} × {text(intakeMeasurements.height)} {text(intakeMeasurements.dimensionUnit, "cm")}</p><p>Physical condition: {readable(intakeInspection.condition)} · Packaging: {readable(intakeInspection.packagingCondition)}</p><p>Contents match: {intakeInspection.contentsMatch === true ? "Yes" : "No"} · Visible damage: {intakeInspection.visibleDamage === true ? "Yes" : "No"}</p>{typeof intakeInspection.discrepancy === "string" && intakeInspection.discrepancy.trim() ? <p>Discrepancy: {text(intakeInspection.discrepancy)}</p> : null}<p>Photographs: {intakePhotos.length} attached {intakePhotos.length ? `(${intakePhotos.join(", ")})` : ""}</p></div> : <p className="vl-admin-shipment-muted">No post-payment physical intake inspection has been recorded.</p>}
+                    {intakeDecision && <p className="mt-2">Latest intake decision: <strong>{readable(intakeDecision.intakeOutcome)}</strong> · {formatDate(intakeDecision.occurredAt)} · {text(intakeDecision.performedByWorkerName)}{intakeDecision.reason ? ` · ${text(intakeDecision.reason)}` : ""}</p>}
+                    {destinationInspection ? <div className="mt-3 border-t pt-3"><strong>Destination PUDO inspection</strong><p>Inspected: {formatDate(destinationInspection.occurredAt)} · Worker: {text(destinationInspection.performedByWorkerName)} · Result: {readable(destinationInspection.inspectionResult)}</p><p>Actual weight: {text(destinationMeasurements.weight)} {text(destinationMeasurements.weightUnit, "kg")} · Dimensions: {text(destinationMeasurements.length)} × {text(destinationMeasurements.width)} × {text(destinationMeasurements.height)} {text(destinationMeasurements.dimensionUnit, "cm")}</p><p>Condition: {readable(destinationInspection.condition)} · Packaging: {readable(destinationInspection.packagingCondition)}</p><p>Contents match: {destinationInspection.contentsMatch === true ? "Yes" : "No"} · Visible damage: {destinationInspection.visibleDamage === true ? "Yes" : "No"}</p>{typeof destinationInspection.discrepancy === "string" && destinationInspection.discrepancy.trim() ? <p>Discrepancy: {text(destinationInspection.discrepancy)}</p> : null}<p>Photographs: {destinationPhotos.length} attached {destinationPhotos.length ? `(${destinationPhotos.join(", ")})` : ""}</p></div> : null}
                   </article>;
                 }) : <p className="vl-admin-shipment-muted">No parcel records were found.</p>}
               </section>
@@ -620,10 +681,29 @@ export default function AdminShipmentDetailPage() {
                 {shipment.payment ? <>
                   <StatusBadge label={readable(shipment.payment.status)} tone={statusTone(String(shipment.payment.status ?? ""))} />
                   <p>Provider: {text(shipment.payment.provider)}</p>
+                  <p>Provider status: {text(shipment.payment.providerStatus)}</p>
                   <p>Reference: {text(shipment.payment.providerReference)}</p>
+                  <p>Paystack transaction ID: {text(shipment.payment.providerTransactionId)}</p>
                   <p>Amount: {money(shipment.payment.amountMinor, shipment.payment.currency, ((shipment.quote?.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p>
+                  <p>Attempt created: {formatDate(shipment.payment.createdAt)}</p>
                   <p>Verified: {formatDate(shipment.payment.verifiedAt)}</p>
+                  {shipment.payment.failedAt && <p>Failed: {formatDate(shipment.payment.failedAt)}</p>}
+                  {shipment.payment.abandonedAt && <p>Abandoned: {formatDate(shipment.payment.abandonedAt)}</p>}
+                  {shipment.payment.expiredAt && <p>Expired: {formatDate(shipment.payment.expiredAt)}</p>}
                 </> : <p className="vl-admin-shipment-muted">No payment attempt is linked to this shipment.</p>}
+                {(shipment.paymentAttempts ?? []).filter(attempt => attempt.paymentId !== shipment.payment?.paymentId).length > 0 && <div className="mt-4 border-t pt-4">
+                  <h3 className="mb-2 font-semibold">Previous payment attempts</h3>
+                  {(shipment.paymentAttempts ?? []).filter(attempt => attempt.paymentId !== shipment.payment?.paymentId).map(attempt => <article className="mb-3 rounded-lg border p-3" key={String(attempt.paymentId)}>
+                    <StatusBadge label={readable(attempt.status)} tone={statusTone(String(attempt.status ?? ""))} />
+                    <p>Reference: {text(attempt.providerReference)}</p>
+                    <p>Provider transaction ID: {text(attempt.providerTransactionId)}</p>
+                    <p>Amount: {money(attempt.amountMinor, attempt.currency, ((shipment.quote?.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p>
+                    <p>Created: {formatDate(attempt.createdAt)} · Verified: {formatDate(attempt.verifiedAt)}</p>
+                    {typeof attempt.failedAt === "string" && <p>Failed: {formatDate(attempt.failedAt)}</p>}
+                    {typeof attempt.abandonedAt === "string" && <p>Abandoned: {formatDate(attempt.abandonedAt)}</p>}
+                    {typeof attempt.expiredAt === "string" && <p>Expired: {formatDate(attempt.expiredAt)}</p>}
+                  </article>)}
+                </div>}
               </section>
 
               <section className="vl-admin-shipment-card">
@@ -639,7 +719,7 @@ export default function AdminShipmentDetailPage() {
 
             <section className="vl-admin-shipment-card vl-admin-shipment-timeline">
               <h2><Clock3 size={18} /> Shipment activity</h2>
-              {shipment.events?.length ? <ol>{shipment.events.map((event, index) => <li key={String(event.eventId ?? index)}><span className="vl-admin-shipment-event-dot"><CheckCircle2 size={14} /></span><div><strong>{readable(event.eventType)}</strong><p>{text(event.summary)}</p><small>{formatDate(event.occurredAt)} · {text((event.actor as RecordValue | undefined)?.type)}: {text((event.actor as RecordValue | undefined)?.id)}</small>{Array.isArray(event.evidenceRefs) && event.evidenceRefs.length > 0 && <small>Evidence references: {event.evidenceRefs.map((ref) => typeof ref === "string" ? ref : JSON.stringify(ref)).join(", ")}</small>}</div></li>)}</ol> : <p className="vl-admin-shipment-muted">No shipment events have been recorded.</p>}
+              {shipment.events?.length ? <ol>{shipment.events.map((event, index) => <li key={String(event.eventId ?? index)}><span className="vl-admin-shipment-event-dot"><CheckCircle2 size={14} /></span><div><strong>{readable(event.eventType)}</strong>{["accepted", "held", "refused", "resolved"].includes(String(event.intakeOutcome)) && <StatusBadge label={["held", "refused"].includes(String(event.intakeOutcome)) ? "Admin attention" : "Intake decision"} tone={["held", "refused"].includes(String(event.intakeOutcome)) ? "warning" : "info"} />}{event.eventType === "destination_inspection_recorded" && event.inspectionResult !== "passed" && <StatusBadge label="Admin attention" tone="warning" />}{typeof event.handoverType === "string" && <StatusBadge label={readable(event.handoverType)} tone="info" />}<p>{text(event.summary)}</p>{event.fromCustody || event.toCustody ? <p>Custody: {readable(event.fromCustody)} → {readable(event.toCustody)}</p> : null}{typeof event.transportMode === "string" && <p>Local transport: {readable(event.transportMode)}</p>}{typeof event.providerName === "string" && <p>Intercity provider: {text(event.providerName)} · Representative: {text(event.providerRepresentativeName)}</p>}{typeof event.receivedByWorkerName === "string" && <p>Receiving PUDO worker: {text(event.receivedByWorkerName)}</p>}{typeof event.recipientName === "string" && <p>Recipient: {text(event.recipientName)} · {text(event.recipientPhone)}</p>}{typeof event.reason === "string" && event.reason.trim() ? <p>Reason: {text(event.reason)}</p> : null}<small>{formatDate(event.occurredAt)} · {text((event.actor as RecordValue | undefined)?.type)}: {text((event.actor as RecordValue | undefined)?.id)} · Recorded by: {text(event.performedByWorkerName)}</small>{Array.isArray(event.photoEvidenceIds) && event.photoEvidenceIds.length > 0 && <small>Parcel photographs: {event.photoEvidenceIds.join(", ")}</small>}{Array.isArray(event.evidenceRefs) && event.evidenceRefs.length > 0 && <small>Evidence references: {event.evidenceRefs.map((ref) => typeof ref === "string" ? ref : JSON.stringify(ref)).join(", ")}</small>}</div></li>)}</ol> : <p className="vl-admin-shipment-muted">No shipment events have been recorded.</p>}
             </section>
           </>
         )}

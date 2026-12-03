@@ -115,6 +115,13 @@ export function createCommercialQuotationReadinessStore({ db, now = () => new Da
   }
 
   return {
+    async evaluateEndpoint(locationId: string, requiredAction: string, label = "Operational") {
+      if (!["parcel_handover", "custody_acceptance", "walk_in_intake", "parcel_measurement"].includes(requiredAction)) {
+        return { eligible: false as const, reason: "The requested PUDO action is unsupported." };
+      }
+      return evaluatePudoEndpoint(locationId, requiredAction, label, now());
+    },
+
     async evaluateEligibility(input: {
       serviceCode: CommercialServiceCode;
       originType: CommercialEndpointType;

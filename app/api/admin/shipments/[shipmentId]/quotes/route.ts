@@ -6,7 +6,7 @@ import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { buildShipmentEligibilityRequest } from "@/lib/shipment/quotation-readiness.mjs";
-import { calculateTransportCharge } from "@/lib/shipment/transport-pricing.mjs";
+import { buildAddressPricingParcels, calculateSavedAddressRouteCharge, validatePudoServiceFeeSnapshot } from "@/lib/shipment/saved-route-pricing.mjs";
 import { createStagingPayableMoney } from "@/lib/shipment/staging-money-policy.mjs";
 import { buildStagingQuoteFromAuthority } from "@/lib/shipment/quote-issuance-builder.mjs";
 import { createQuoteCommands } from "@/lib/shipment/quote-commands.mjs";
@@ -20,7 +20,6 @@ function asRow(value: unknown): Row {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 }
 type Context = { params: Promise<{ shipmentId: string }> };
-type PackageType = "document" | "parcel" | "box" | "other";
 
 function iso(value: unknown): string {
   const timestamp = asRow(value);
@@ -38,15 +37,11 @@ function actorId(value: unknown): string {
 }
 function pudoId(value: unknown): string | null {
   const endpoint = asRow(value);
-  return endpoint.type === "pudo" && typeof endpoint.pudoLocationId === "string" ? endpoint.pudoLocationId : null;
+  const locationId = endpoint.type === "pudo" ? endpoint.pudoLocationId : endpoint.operationalPudoLocationId;
+  return typeof locationId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(locationId) ? locationId : null;
 }
 function projectMatches(projectId: string) {
   return Boolean(process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PROJECT_ID === projectId);
-}
-function sameCharge(left: Row, right: Row) {
-  const fields = ["ratePerKm", "distanceCharge", "packageDistanceCharge", "totalWeightKg",
-    "weightRatePerKgPerKm", "weightCharge", "collectionPudoFee", "deliveryPudoFee", "subtotal", "tenPercent", "total"];
-  return fields.every(field => typeof left[field] === "number" && left[field] === right[field]);
 }
 
 export async function POST(request: Request, context: Context) {
@@ -76,7 +71,6 @@ export async function POST(request: Request, context: Context) {
     const db = runtime.db;
     const root = db.collection("verilyftShipmentData").doc("v1");
     const shipmentRef = root.collection("shipments").doc(shipmentId);
-    const readinessStore = createCommercialQuotationReadinessStore({ db });
     const commands = createQuoteCommands({
       ports: runtime.ports,
       idFactory: (prefix: string) => `${prefix}_${randomUUID()}`,
@@ -121,17 +115,29 @@ export async function POST(request: Request, context: Context) {
 
         const eligibilityRequest = buildShipmentEligibilityRequest(shipment);
         if (!eligibilityRequest.request) throw Object.assign(new Error(eligibilityRequest.reason ?? "The shipment endpoints cannot be evaluated against current PUDO operations."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
-        const eligibility = await readinessStore.evaluateEligibility(eligibilityRequest.request, tx);
+        // Quote issuance captures one authoritative command timestamp before entering
+        // this transaction. Use that same timestamp for the live eligibility evaluation
+        // so its evaluatedAt cannot appear later than issuedAt merely because the
+        // evaluator sampled its own wall clock a few milliseconds afterward.
+        const issuanceReadinessStore = createCommercialQuotationReadinessStore({
+          db,
+          now: () => new Date(issuedAt),
+        });
+        const eligibility = await issuanceReadinessStore.evaluateEligibility(eligibilityRequest.request, tx);
         if (eligibility.eligible !== true || eligibility.outcome !== "eligible" || Date.parse(iso(eligibility.validUntil)) <= Date.parse(issuedAt)) {
           throw Object.assign(new Error("Current positive PUDO operational eligibility is required at the moment of quote issuance."), { code: "QUOTE_ELIGIBILITY_NOT_POSITIVE" });
         }
 
+        const originEndpoint = asRow(shipment.origin);
+        const destinationEndpoint = asRow(shipment.destination);
         const originId = pudoId(shipment.origin);
         const destinationId = pudoId(shipment.destination);
-        if (!originId || !destinationId) throw Object.assign(new Error("Address endpoints remain blocked until authoritative address-to-operational-point mapping is implemented."), { code: "QUOTE_ADDRESS_MAPPING_REQUIRED" });
-        const [originPudoSnapshot, destinationPudoSnapshot] = await Promise.all([
+        if (!originId || !destinationId) throw Object.assign(new Error("Both shipment endpoints must retain their confirmed operational PUDO mappings."), { code: "QUOTE_ADDRESS_MAPPING_REQUIRED" });
+        const [originPudoSnapshot, destinationPudoSnapshot, originOperationsSnapshot, destinationOperationsSnapshot] = await Promise.all([
           tx.get(db.collection("pudoLocations").doc(originId)),
           tx.get(db.collection("pudoLocations").doc(destinationId)),
+          tx.get(db.collection("pudoLocationOperations").doc(originId)),
+          tx.get(db.collection("pudoLocationOperations").doc(destinationId)),
         ]);
         if (!originPudoSnapshot.exists || !destinationPudoSnapshot.exists) throw Object.assign(new Error("Both exact shipment PUDO records must still exist."), { code: "QUOTE_ENDPOINT_MISSING" });
 
@@ -140,10 +146,19 @@ export async function POST(request: Request, context: Context) {
         const routeRecord = asRow(routeDoc.data());
         const route = asRow(routeRecord.route);
         const routePricing = asRow(routeRecord.pricing);
+        const expectedOriginRouteRef = originEndpoint.type === "address"
+          ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(originEndpoint.addressId ?? "")
+          : "pudoLocations/" + originId;
+        const expectedDestinationRouteRef = destinationEndpoint.type === "address"
+          ? "users/" + String(shipment.customerId) + "/shipmentAddressBook/" + String(destinationEndpoint.addressId ?? "")
+          : "pudoLocations/" + destinationId;
         if (!route || !routePricing || routeRecord.shipmentId !== shipmentId || route?.method !== "road_network" ||
             !["openrouteservice_directions", "google_maps_routes_v2"].includes(String(route.provider)) ||
-            route.originEndpointRef !== "pudoLocations/" + originId ||
-            route.destinationEndpointRef !== "pudoLocations/" + destinationId) {
+            route.originEndpointRef !== expectedOriginRouteRef ||
+            route.destinationEndpointRef !== expectedDestinationRouteRef ||
+            !routePricing.transportRoute ||
+            asRow(routePricing.transportRoute).originEndpointRef !== "pudoLocations/" + originId ||
+            asRow(routePricing.transportRoute).destinationEndpointRef !== "pudoLocations/" + destinationId) {
           throw Object.assign(new Error("The route snapshot does not match the exact shipment PUDO endpoints."), { code: "QUOTE_ROUTE_MISMATCH" });
         }
 
@@ -167,10 +182,13 @@ export async function POST(request: Request, context: Context) {
         const versionSnapshot = await tx.get(versionRef);
         if (!versionSnapshot.exists) throw Object.assign(new Error("The immutable published pricing version is missing."), { code: "QUOTE_PRICING_VERSION_MISSING" });
         const version = asRow(versionSnapshot.data());
-        for (const key of ["ratePerKm", "documentRatePerKm", "parcelRatePerKm", "boxRatePerKm", "weightRatePerKgPerKm", "collectionPudoFee", "deliveryPudoFee"]) {
+        for (const key of ["baseRatePerKm", "volumetricDivisorCm3PerKg"]) {
           if (typeof currentPricing[key] !== "number" || currentPricing[key] !== version[key]) {
             throw Object.assign(new Error("The active profile differs from its immutable published pricing version."), { code: "QUOTE_PRICING_VERSION_MISMATCH" });
           }
+        }
+        if (JSON.stringify(currentPricing.packageRatesPerKgPerKm ?? {}) !== JSON.stringify(version.packageRatesPerKgPerKm ?? {})) {
+          throw Object.assign(new Error("The active package rates differ from their immutable published pricing version."), { code: "QUOTE_PRICING_VERSION_MISMATCH" });
         }
         const currentRoutingProvider = currentPricing.routingProvider ?? "openrouteservice";
         const versionRoutingProvider = version.routingProvider ?? "openrouteservice";
@@ -182,41 +200,42 @@ export async function POST(request: Request, context: Context) {
 
         const originGeo = asRow(originPudoSnapshot.data()?.geo);
         const destinationGeo = asRow(destinationPudoSnapshot.data()?.geo);
-        const routeOrigin = asRow(route.originCoordinates);
-        const routeDestination = asRow(route.destinationCoordinates);
+        const routeOrigin = asRow(asRow(routePricing.transportRoute).originCoordinates);
+        const routeDestination = asRow(asRow(routePricing.transportRoute).destinationCoordinates);
         if (!originGeo || !destinationGeo || !routeOrigin || !routeDestination ||
             originGeo.latitude !== routeOrigin.latitude || originGeo.longitude !== routeOrigin.longitude ||
             destinationGeo.latitude !== routeDestination.latitude || destinationGeo.longitude !== routeDestination.longitude) {
           throw Object.assign(new Error("A PUDO coordinate changed after route calculation. Recalculate the road route."), { code: "QUOTE_ROUTE_COORDINATES_STALE" });
         }
 
-        const packages = parcelQuery.docs.map(doc => {
-          const parcel = asRow(doc.data());
-          const packageType = parcel.packageType as PackageType;
-          if (!["document", "parcel", "box", "other"].includes(packageType)) throw new TypeError("A supported package classification is required for every parcel.");
-          const weight = Number(parcel.declaredWeight);
-          const quantity = Number(parcel.quantity ?? 1);
-          if (!Number.isFinite(weight) || weight <= 0 || !Number.isSafeInteger(quantity) || quantity < 1) throw new TypeError("Every parcel needs a positive measured weight and quantity.");
-          return { packageType, weightKg: parcel.weightUnit === "g" ? weight / 1000 : weight, quantity };
-        });
-        if (!packages.length) throw new TypeError("At least one classified, weighted parcel is required.");
-        const charge = calculateTransportCharge({
-          roadRoute: route as Parameters<typeof calculateTransportCharge>[0]["roadRoute"],
-          packages,
+        const feeSnapshot = asRow(routePricing.pudoServiceFeeSnapshot);
+        const currentOriginFee = validatePudoServiceFeeSnapshot(
+          originOperationsSnapshot.data()?.serviceFees, feeSnapshot.origin, originId, "collection", String(originPudoSnapshot.data()?.partnerUid ?? ""),
+        );
+        const currentDestinationFee = validatePudoServiceFeeSnapshot(
+          destinationOperationsSnapshot.data()?.serviceFees, feeSnapshot.destination, destinationId, "receiving", String(destinationPudoSnapshot.data()?.partnerUid ?? ""),
+        );
+        const pricingBasis = routePricing.pricingBasis === "final" ? "final" : "estimate";
+        if (pricingBasis !== "final") {
+          throw Object.assign(new Error("Customer-payable quotations require final physically inspected parcel measurements. Recalculate the route using final pricing after every parcel measurement review is locked."), { code: "QUOTE_FINAL_MEASUREMENTS_REQUIRED" });
+        }
+        const parcels = buildAddressPricingParcels(parcelQuery.docs.map(doc => ({
+          parcelId: doc.id, data: asRow(doc.data()),
+        })), pricingBasis);
+        const charge = calculateSavedAddressRouteCharge({
+          route,
+          pricing: routePricing,
           configuration: {
-            ratePerKm: Number(currentPricing.ratePerKm),
-            documentRatePerKm: Number(currentPricing.documentRatePerKm),
-            parcelRatePerKm: Number(currentPricing.parcelRatePerKm),
-            boxRatePerKm: Number(currentPricing.boxRatePerKm),
-            weightRatePerKgPerKm: Number(currentPricing.weightRatePerKgPerKm),
-            collectionPudoFee: Number(currentPricing.collectionPudoFee),
-            deliveryPudoFee: Number(currentPricing.deliveryPudoFee),
+            routingProvider: currentPricing.routingProvider,
+            baseRatePerKm: currentPricing.baseRatePerKm,
+            packageRatesPerKgPerKm: currentPricing.packageRatesPerKgPerKm ?? {},
+            volumetricDivisorCm3PerKg: currentPricing.volumetricDivisorCm3PerKg,
           },
-          originIsPudo: true,
-          destinationIsPudo: true,
+          parcels,
+          originFee: currentOriginFee.amountNgn,
+          destinationFee: currentDestinationFee.amountNgn,
+          serviceOptions: shipment.serviceOptions,
         });
-        if (!sameCharge(routePricing, charge)) throw Object.assign(new Error("The route's saved calculation does not match the current pricing inputs. Recalculate the route."), { code: "QUOTE_CALCULATION_MISMATCH" });
-
         const money = createStagingPayableMoney(charge.total);
         const preparedMoney = asRow(preparation.money);
         const preparedTransport = asRow(preparation.transport);
@@ -234,7 +253,16 @@ export async function POST(request: Request, context: Context) {
             preparedMoney?.currency !== money.currency || preparedMoney?.decimalPlaces !== money.decimalPlaces ||
             preparedMoney?.rounding !== money.rounding || preparedMoney?.totalMinor !== money.totalMinor ||
             preparedTransport?.routeSnapshotId !== routeDoc.id ||
-            preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total) {
+            JSON.stringify(preparedTransport?.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" }) !==
+              JSON.stringify(routePricing.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" }) ||
+            preparedTransport?.pricingConfigurationVersionId !== versionId || preparedTransport?.total !== charge.total ||
+            preparedTransport?.originServiceFeeVersion !== currentOriginFee.version ||
+            preparedTransport?.destinationServiceFeeVersion !== currentDestinationFee.version ||
+            preparedTransport?.originAddressCollectionFee !== charge.originAddressCollectionFee ||
+            preparedTransport?.originDispatchFee !== charge.originDispatchFee ||
+            preparedTransport?.destinationProviderCollectionFee !== charge.destinationProviderCollectionFee ||
+            preparedTransport?.destinationAddressDeliveryFee !== charge.destinationAddressDeliveryFee ||
+            preparedTransport?.optionalPudoServiceFeesTotal !== charge.optionalPudoServiceFeesTotal) {
           throw Object.assign(new Error("The preparation no longer matches the current shipment, review, PUDO operating configuration, route, pricing or money authority. Prepare the quotation again."), { code: "QUOTE_PREPARATION_STALE" });
         }
 
@@ -273,7 +301,10 @@ export async function POST(request: Request, context: Context) {
             versionId,
             versionNumber: version.versionNumber ?? currentPricing.versionNumber ?? null,
             publishedAt: pricingPublishedAt,
-            calculation: charge,
+            calculation: {
+              ...charge,
+              serviceOptions: routePricing.serviceOptions ?? shipment.serviceOptions ?? { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" },
+            },
           },
           money,
           route: {

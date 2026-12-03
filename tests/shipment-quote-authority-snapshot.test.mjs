@@ -17,7 +17,7 @@ function validSnapshot(overrides = {}) {
       decisionId: "decision-1", outcome: "eligible", serviceCode: "express",
       origin: { type: "pudo", pudoLocationId: "pudo-origin" },
       destination: { type: "pudo", pudoLocationId: "pudo-destination" },
-      approvedBy: "operations-reviewer", approvedAt: "2026-11-29T10:00:00.000Z",
+      evaluatedBy: "pudo-availability-evaluator", evaluatedAt: "2026-11-29T10:00:00.000Z",
       validUntil: "2026-12-01T10:00:00.000Z", evidenceReferences: ["eligibility/decision-1"],
     },
     pricing: {
@@ -25,7 +25,7 @@ function validSnapshot(overrides = {}) {
       versionNumber: 4, routeProvider: "google_maps_routes_v2", routeSnapshotId: "route-1",
       routeSnapshotReference: "shipments/s1/roadRouteSnapshots/route-1",
       publishedAt: "2026-11-29T10:06:00.000Z",
-      calculation: { distanceCharge: 1000, subtotal: 1000, tenPercent: 100, total: 1100 },
+      calculation: { distanceCharge: 1000, subtotal: 1000, tenPercent: 100, total: 1100, serviceOptions: { originProviderHandover: "provider_pickup", destinationProviderHandover: "provider_delivery" } },
     },
     money: {
       policyId: "verilyft-staging-ngn", policyVersion: 1, currency: "NGN",
@@ -49,6 +49,8 @@ test("staging quote authority freezes exact review, DEC-047, pricing, route and 
   assert.equal(snapshot.policy, "verilyft-staging-quote");
   assert.equal(snapshot.eligibility.decisionId, "decision-1");
   assert.equal(snapshot.pricing.versionId, "pricing-version-4");
+  assert.equal(snapshot.pricing.calculation.serviceOptions.originProviderHandover, "provider_pickup");
+  assert.equal(snapshot.pricing.serviceOptions.destinationProviderHandover, "provider_delivery");
   assert.equal(snapshot.money.currency, "NGN");
   assert.equal(snapshot.money.totalMinor, 110000);
   assert.equal(snapshot.money.paymentProvider, "paystack");
@@ -70,16 +72,38 @@ test("staging quote authority requires completed review and zero open flags", ()
 test("staging quote authority requires exact positive DEC-047 endpoint eligibility", () => {
   assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
     eligibility: { ...validSnapshot().eligibility, outcome: "pending" },
-  })), /positive DEC-047 decision/);
+  })), /positive PUDO operational evaluation/);
   assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
     eligibility: { ...validSnapshot().eligibility, destination: { type: "pudo", pudoLocationId: "other" } },
-  })), /positive DEC-047 decision/);
+  })), /positive PUDO operational evaluation/);
 });
 
-test("staging quote authority blocks address endpoints until operational mapping exists", () => {
-  assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
-    destination: { type: "address", city: "Lagos" },
-  })), /exact PUDO endpoint/);
+test("staging quote authority preserves address endpoints and exact operational PUDO mapping evidence", () => {
+  const origin = {
+    type: "address", addressId: "sender-address", country: "Nigeria", state: "Lagos",
+    city: "Surulere", addressDescription: "12 Example Street", operationalPudoLocationId: "pudo-origin",
+    geo: { latitude: 6.5, longitude: 3.35, candidateId: "geo-origin", provider: "openrouteservice_geocoder", formattedAddress: "12 Example Street, Lagos" },
+    operationalPudoSelection: { locationId: "pudo-origin", provider: "openrouteservice", outboundDistanceMeters: 1200, returnDistanceMeters: 1300, roundTripDistanceMeters: 2500, selectedAt: "2026-11-29T10:01:00.000Z", evidenceReferences: ["pudoLocations/pudo-origin"] },
+  };
+  const destination = {
+    type: "address", addressId: "recipient-address", country: "Nigeria", state: "Oyo",
+    city: "Ibadan", addressDescription: "8 Sample Road", operationalPudoLocationId: "pudo-destination",
+    geo: { latitude: 7.3, longitude: 3.9, candidateId: "geo-destination", provider: "openrouteservice_geocoder", formattedAddress: "8 Sample Road, Ibadan" },
+    operationalPudoSelection: { locationId: "pudo-destination", provider: "openrouteservice", outboundDistanceMeters: 2100, returnDistanceMeters: 2200, roundTripDistanceMeters: 4300, selectedAt: "2026-11-29T10:02:00.000Z", evidenceReferences: ["pudoLocations/pudo-destination"] },
+  };
+  const base = validSnapshot();
+  const snapshot = createQuoteAuthoritySnapshot({
+    ...base, origin, destination,
+    eligibility: { ...base.eligibility, origin: { type: "pudo", pudoLocationId: "pudo-origin" }, destination: { type: "pudo", pudoLocationId: "pudo-destination" } },
+  });
+  assert.equal(snapshot.origin.type, "address");
+  assert.equal(snapshot.origin.addressId, "sender-address");
+  assert.equal(snapshot.origin.operationalPudoLocationId, "pudo-origin");
+  assert.equal(snapshot.destination.type, "address");
+  assert.equal(snapshot.destination.operationalPudoLocationId, "pudo-destination");
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...base, destination: { type: "address", addressId: "unmapped", country: "Nigeria", state: "Lagos", city: "Lagos", addressDescription: "No mapping" },
+  }), /operationalPudoLocationId is required/);
 });
 
 test("staging quote authority rejects non-NGN or non-Paystack money policies", () => {
@@ -89,6 +113,17 @@ test("staging quote authority rejects non-NGN or non-Paystack money policies", (
   assert.throws(() => createQuoteAuthoritySnapshot(validSnapshot({
     money: { ...validSnapshot().money, paymentProvider: "other" },
   })), /approved staging NGN\/Paystack/);
+});
+
+test("staging quote authority rejects eligibility evaluated after issuance, even by one millisecond", () => {
+  const base = validSnapshot();
+  assert.throws(() => createQuoteAuthoritySnapshot({
+    ...base,
+    eligibility: {
+      ...base.eligibility,
+      evaluatedAt: "2026-11-29T11:00:00.001Z",
+    },
+  }), /approvals must predate or coincide with quote issuance/);
 });
 
 test("staging quote authority requires exactly 30-minute validity", () => {

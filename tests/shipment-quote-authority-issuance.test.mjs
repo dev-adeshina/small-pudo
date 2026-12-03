@@ -15,13 +15,15 @@ function quote() {
     review: { decision: "review_completed", decisionId: "review-1", reviewedBy: "admin-1", reviewedAt: "2026-11-29T09:55:00.000Z", openFlagCount: 0, resolvedFlagReferences: [] },
     eligibility: {
       eligible: true, outcome: "eligible", recordId: "eligibility-1", serviceCode: "express",
-      origin: shipment.origin, destination: shipment.destination, decidedBy: "operations-1",
-      decidedAt: "2026-11-29T09:00:00.000Z", validUntil: "2026-11-30T09:00:00.000Z",
+      origin: shipment.origin, destination: shipment.destination, evaluatedBy: "pudo-availability-evaluator",
+      evaluatedAt: "2026-11-29T09:00:00.000Z", validUntil: "2026-11-30T09:00:00.000Z",
       evidenceReferences: ["eligibility/decision-1"],
     },
     pricing: {
       profileId: "profile-1", profileName: "Express pricing", versionId: "version-1",
-      versionNumber: 1, publishedAt: "2026-11-29T09:11:00.000Z", calculation: { total: 1 },
+      versionNumber: 1, routeProvider: "google_maps_routes_v2", routeSnapshotId: "route-1",
+      routeSnapshotReference: "shipments/s1/roadRouteSnapshots/route-1",
+      publishedAt: "2026-11-29T09:11:00.000Z", calculation: { total: 1 },
     },
     money: {
       policyId: "verilyft-staging-ngn", policyVersion: 1, currency: "NGN", decimalPlaces: 2,
@@ -33,7 +35,13 @@ function quote() {
       snapshotReference: "shipments/s1/roadRouteSnapshots/route-1",
       distanceKm: 2, recordedAt: "2026-11-29T10:00:00.000Z",
     },
+    inputs: [{
+      key: "roadDistanceKm", source: "route.distance", value: 2, unit: "km",
+      provenanceReferences: ["shipments/s1/roadRouteSnapshots/route-1"],
+      recordedAt: "2026-11-29T10:00:00.000Z", recordedBy: "google_maps_routes_v2",
+    }],
     issuedAt,
+    validUntil: "2026-11-29T11:30:00.000Z",
   });
 }
 function fixture() {

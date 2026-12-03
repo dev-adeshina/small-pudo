@@ -25,6 +25,7 @@ export async function POST(request: Request, context: Context) {
 
   let runtime: ReturnType<typeof createShipmentFirestoreRuntime> | null = null;
   let attempt: { paymentId: string; providerReference: string; amountMinor: number; currency: string } | null = null;
+  let providerInitializationRejected = false;
   try {
     const shipmentRuntime = createShipmentFirestoreRuntime();
     runtime = shipmentRuntime;
@@ -106,6 +107,7 @@ export async function POST(request: Request, context: Context) {
     if (!providerResponse.ok || provider?.status !== true ||
         provider?.data?.reference !== createdAttempt.providerReference ||
         typeof authorizationUrl !== "string") {
+      providerInitializationRejected = provider?.status === false;
       throw new Error("Paystack could not initialize this payment.");
     }
     const checkout = new URL(authorizationUrl);
@@ -132,10 +134,10 @@ export async function POST(request: Request, context: Context) {
     if (failedRuntime && failedAttempt) {
       try {
         await failedRuntime.ports.transaction.run(async (tx: unknown) => {
+          const timestamp = new Date().toISOString();
           await failedRuntime.ports.payments.updateAttempt(tx, failedAttempt.paymentId, {
-            status: "failed",
-            failedAt: new Date().toISOString(),
-            providerStatus: "initialization_failed",
+            ...(providerInitializationRejected ? { status: "failed", failedAt: timestamp } : {}),
+            providerStatus: providerInitializationRejected ? "initialization_rejected" : "initialization_unknown",
           });
         });
       } catch (recordError) {
@@ -148,6 +150,15 @@ export async function POST(request: Request, context: Context) {
       code === "PAYMENT_ATTEMPT_ACTIVE" || code === "PAYMENT_NOT_ALLOWED" ? 409 :
       error instanceof TypeError ? 400 : 502;
     if (status >= 500) console.error("Shipment payment initialization failed:", error);
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({
+      error: providerInitializationRejected
+        ? message
+        : "Paystack's response could not be confirmed. Do not start another payment yet; contact support with the payment reference.",
+      ...(failedAttempt ? {
+        paymentReference: failedAttempt.providerReference,
+        paymentStatus: providerInitializationRejected ? "failed" : "initialised",
+        requiresReconciliation: !providerInitializationRejected,
+      } : {}),
+    }, { status });
   }
 }
