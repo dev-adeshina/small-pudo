@@ -85,5 +85,5 @@ test("held or refused origin intake is shown as attention, not successful intake
     ],
   });
   assert.equal(milestones.find(item => item.id === "intake_attention").status, "attention");
-  assert.equal(milestones.find(item => item.id === "origin_intake").status, "completed" === "never");
+  assert.equal(milestones.find(item => item.id === "origin_intake").status, "upcoming");
 });
