@@ -21,8 +21,8 @@ type ShipmentDetail = {
   createdAt: string; submittedAt: string; sender: Record<string, string | null>;
   recipient: Record<string, string | null>; origin: Record<string, string>;
   destination: Record<string, string>; parcels: Array<Record<string, unknown>>;
-  events: Array<{ eventId: string; eventType: string; summary: string; occurredAt: string; visibility: string[] }>;
-  documents: Array<{ documentId: string; documentType: string; version: number; generatedAt: string; access: string[] }>;
+  events: Array<{ eventId: string; eventType: string; summary: string; occurredAt: string }>;
+  documents: Array<{ documentId: string; documentType: string; version: number; generatedAt: string }>;
   paymentStatus?: string;
   currentQuote?: { revisionId: string; revisionNumber: number; totalMinor: number; currency: string; decimalPlaces: number | null; validUntil: string; handoverDeadline?: string | null; lineItems: Array<{ code: string; description: string; amountMinor: number }> } | null;
 };
