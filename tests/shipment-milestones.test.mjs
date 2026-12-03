@@ -35,6 +35,7 @@ test("PUDO dispatch journey does not claim provider handover until provider rece
       serviceOptions: { originProviderHandover: "pudo_dispatch", destinationProviderHandover: "provider_delivery" },
     },
     events: [
+      at("shipment_submitted", null, "2026-12-01T07:30:00.000Z"),
       at("payment_verified_booking_confirmed", null, "2026-12-01T08:00:00.000Z"),
       at("intake_accepted", null, "2026-12-01T09:00:00.000Z"),
       at("custody_handover_recorded", "origin_dispatch", "2026-12-01T10:00:00.000Z"),
