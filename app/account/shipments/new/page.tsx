@@ -99,10 +99,46 @@ export default function NewShipmentPage() {
   const destinationPudos = useMemo(() => pudos.filter(p => p.state === destinationState && p.city === destinationCity && p.locationId !== originPudoId && p.locationId !== originOperationalPudoId), [pudos, destinationState, destinationCity, originPudoId, originOperationalPudoId]);
 
   useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("verilyft:landing-send-draft");
+      if (!raw) return;
+      const draft = JSON.parse(raw) as Record<string, unknown>;
+      const text = (key: string) => typeof draft[key] === "string" ? String(draft[key]) : "";
+      const originStateValue = text("originState");
+      const destinationStateValue = text("destinationState");
+      if (NIGERIAN_STATES.includes(originStateValue)) setOriginState(originStateValue);
+      if (NIGERIAN_STATES.includes(destinationStateValue)) setDestinationState(destinationStateValue);
+      setOriginCity(text("originCity"));
+      setDestinationCity(text("destinationCity"));
+      setSenderName(text("fullName"));
+      setSenderPhone(text("phone"));
+      setSenderEmail(text("email"));
+      const selectedItem = text("itemType");
+      if (["Document", "Parcel", "Box or package", "Other"].includes(selectedItem)) setItemType(selectedItem);
+      const weightValue = text("weightKg");
+      if (weightValue) {
+        const parsedWeight = Number(weightValue);
+        if (Number.isFinite(parsedWeight) && parsedWeight > 0) {
+          setWeight(weightValue);
+          setWeightBand(parsedWeight < 1 ? "Under 1 kg" : parsedWeight <= 5 ? "1–5 kg" : parsedWeight <= 10 ? "5–10 kg" : parsedWeight <= 20 ? "10–20 kg" : "Above 20 kg");
+        }
+      }
+      setLength(text("lengthCm"));
+      setWidth(text("widthCm"));
+      setHeight(text("heightCm"));
+      setDescription("Details started on the VeriLyft landing page.");
+    } catch {
+      // An incomplete browser draft must never block shipment booking.
+    } finally {
+      window.sessionStorage.removeItem("verilyft:landing-send-draft");
+    }
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async currentUser => {
-      if (!currentUser) { router.replace("/account/sign-in"); return; }
+      if (!currentUser) { router.replace("/account/sign-in?next=" + encodeURIComponent("/account/shipments/new")); return; }
       if (!currentUser.emailVerified) {
-        try { await signOutCustomer(); } finally { router.replace("/account/sign-in"); }
+        try { await signOutCustomer(); } finally { router.replace("/account/sign-in?next=" + encodeURIComponent("/account/shipments/new")); }
         return;
       }
       setUser(currentUser);
