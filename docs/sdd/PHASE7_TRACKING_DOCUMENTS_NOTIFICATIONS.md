@@ -43,6 +43,15 @@ The tracking API returns only event ID, event type, event time and the approved 
 - Internal assignment and inspection-detail events do not appear in the party timeline.
 - Event visibility and role resolution are covered by focused unit tests.
 
+### Landing-page public tracking preview
+
+- The homepage tracker accepts a shipment reference and calls a dedicated, read-only public preview endpoint.
+- The public projection contains only the shipment reference, one static label derived from the latest allowlisted customer-visible event, and its timestamp.
+- It never returns contact details, endpoint addresses, parcel descriptions, payment/quote information, worker identities, event summaries, evidence references or the raw shipment/event records.
+- The preview is not a replacement for authenticated tracking. The landing page directs visitors to sign in or create an account for the full timeline, movement details and documents.
+- Responses are uncached and marked noindex. The existing authenticated shipment APIs and their verified-email access rules are unchanged.
+- The preview lookup does not create shipment records or mutate Firebase data.
+
 ## M7.2 — Shipment PDFs and immutable document records
 
 Required document types:
