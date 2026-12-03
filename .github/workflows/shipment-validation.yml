@@ -72,6 +72,7 @@ jobs:
           tests/shipment-payment-commands.test.mjs
           tests/paystack-webhook.test.mjs
           tests/customer-tracking.test.mjs
+          tests/public-shipment-tracking.test.mjs
           tests/phase7-delivery.test.mjs
 
       - name: Run production build
