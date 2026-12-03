@@ -89,7 +89,10 @@ export default function CustomerShipmentHistoryPage() {
                   {shipment.accessRoles && !shipment.accessRoles.includes("booking_customer") && <small>Tracking access: {shipment.accessRoles.map(role => role === "sender" ? "Sender" : "Recipient").join(" / ")}</small>}
                   {latest && <p><Truck size={14}/> Latest update: {latest.summary} · {date(latest.occurredAt)}</p>}
                 </div>
-                <Link href={`/account/shipments/${encodeURIComponent(shipment.shipmentId)}`} className="customer-secondary-action">Track shipment <ArrowRight size={16}/></Link>
+                <div className="shipment-history-actions">
+                  <Link href={`/account/shipments/${encodeURIComponent(shipment.shipmentId)}/tracking`} className="customer-secondary-action">Track journey <ArrowRight size={16}/></Link>
+                  <Link href={`/account/shipments/${encodeURIComponent(shipment.shipmentId)}`} className="customer-secondary-action">Details</Link>
+                </div>
               </article>;
             })}</div>}
         </section>
