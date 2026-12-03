@@ -41,7 +41,7 @@ function normalized(value: string) {
 function normalizeLandingState(value: string) {
   const canonical = normalizeNigerianState(value);
   if (canonical) return canonical;
-  const withoutSuffix = value.trim().replace(/\\s+state$/i, "");
+  const withoutSuffix = value.trim().replace(/\s+state$/i, "");
   return normalizeNigerianState(withoutSuffix) ??
     (["fct", "abuja", "federal capital territory"].includes(normalized(value))
       ? "Federal Capital Territory"
