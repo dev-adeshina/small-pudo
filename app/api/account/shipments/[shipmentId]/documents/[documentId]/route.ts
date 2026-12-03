@@ -23,6 +23,9 @@ export async function GET(request: Request, context: Context) {
 
   try {
     const runtime = createShipmentFirestoreRuntime();
+    if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== runtime.config.projectId) {
+      return NextResponse.json({ error: "Customer identity and shipment documents must use the same configured Firebase project." }, { status: 503 });
+    }
     const shipmentRef = runtime.db.collection("verilyLyftShipmentData").doc("v1")
       .collection("shipments").doc(shipmentId);
     const [shipmentSnapshot, documentSnapshot, user] = await Promise.all([
