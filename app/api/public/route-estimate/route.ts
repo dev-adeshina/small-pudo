@@ -87,12 +87,6 @@ export async function POST(request: Request) {
         height: number(parcel.heightCm, "Height"),
         unit: "cm",
       };
-    } else {
-      for (const key of ["weightKg", "lengthCm", "widthCm", "heightCm"]) {
-        if (parcel[key] !== undefined && parcel[key] !== null && parcel[key] !== "") {
-          throw new TypeError("Document estimates do not require weight or dimensions.");
-        }
-      }
     }
 
     const shipmentRuntime = createShipmentFirestoreRuntime();
