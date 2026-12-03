@@ -462,3 +462,36 @@
 @media(max-width:600px){
   .vl-quote-estimate-card{padding:18px 14px}
 }
+
+
+.vl-estimate-pudo-pair{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  width:100%;
+  margin:14px 0 16px;
+}
+.vl-estimate-pudo-pair>span{
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  min-width:0;
+  padding:12px;
+  border:1px solid #dce9e4;
+  border-radius:12px;
+  background:#f6faf8;
+}
+.vl-estimate-pudo-pair>span small{
+  font-size:10px;
+  letter-spacing:.07em;
+  color:#668078;
+}
+.vl-estimate-pudo-pair>span strong{
+  font-size:13px;
+  line-height:1.35;
+  color:#193e35;
+  overflow-wrap:anywhere;
+}
+@media(max-width:520px){
+  .vl-estimate-pudo-pair{grid-template-columns:1fr}
+}
