@@ -17,7 +17,7 @@ import { CustomerIssuePanel } from "@/components/shipment/CustomerIssuePanel";
 import quoteStyles from "./quote-card.module.css";
 
 type ShipmentDetail = {
-  shipmentId: string; shipmentReference: string; serviceType: string; serviceCode?: string | null; status: string;
+  shipmentId: string; shipmentReference: string; serviceType: string; serviceCode?: string | null; status: string; accessRoles?: string[];
   createdAt: string; submittedAt: string; sender: Record<string, string | null>;
   recipient: Record<string, string | null>; origin: Record<string, string>;
   destination: Record<string, string>; parcels: Array<Record<string, unknown>>;
@@ -129,7 +129,7 @@ export default function CustomerShipmentDetailPage() {
         {error && <p className="customer-error" role="alert">{error}</p>}
         {loading ? <section className="customer-panel"><p>Loading shipment details...</p></section> : shipment ? <>
           <div className="shipment-heading"><span className="eyebrow">SHIPMENT TRACKING / {shipment.shipmentReference}</span><h1>{shipment.shipmentReference}</h1><p>{pretty(shipment.serviceType)} · Submitted {date(shipment.submittedAt || shipment.createdAt)}</p>
-            <p><strong>Requested service level:</strong> {shipment.serviceCode ? pretty(shipment.serviceCode) : "Not recorded"} <span>· Availability and final confirmation are pending.</span></p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
+            <p><strong>Requested service level:</strong> {shipment.serviceCode ? pretty(shipment.serviceCode) : "Not recorded"} <span>· Tracking reflects verified shipment events.</span></p><StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></div>
           {shipment.currentQuote && <section className={`customer-panel ${quoteStyles.card}`}>
             <header className={quoteStyles.header}>
               <span className="section-label">CURRENT QUOTATION · REVISION {shipment.currentQuote.revisionNumber}</span>
@@ -145,12 +145,14 @@ export default function CustomerShipmentDetailPage() {
             </div>
             {shipment.status === "Awaiting Payment" && <div className={quoteStyles.actions}><Button loading={paymentBusy} onClick={() => void startPayment()}>Pay now</Button></div>}
           </section>}
-          <CustomerIssuePanel shipmentId={shipmentId} user={user} mode="customer" />
+          {shipment.accessRoles?.includes("booking_customer") && <CustomerIssuePanel shipmentId={shipmentId} user={user} mode="customer" />}
           <section className="customer-panel shipment-detail-card shipment-detail-endpoints"><div className="customer-panel-heading"><div><span className="section-label">01 / ROUTE</span><h2>Shipment endpoints</h2></div><MapPin size={22}/></div>
             <p><strong>Origin:</strong> {endpoint(shipment.origin)}</p><p><strong>Destination:</strong> {endpoint(shipment.destination)}</p>
           </section>
-          <section className="customer-panel shipment-detail-card shipment-detail-parties"><div className="customer-panel-heading"><div><span className="section-label">02 / PARTIES</span><h2>Sender and recipient</h2></div><UserRound size={22}/></div>
-            <div className="customer-content-grid"><div><h3>Sender</h3><p>{shipment.sender.fullName}</p><p>{shipment.sender.phone}</p><p>{shipment.sender.email}</p></div><div><h3>Recipient</h3><p>{shipment.recipient.fullName}</p><p>{shipment.recipient.phone}</p><p>{shipment.recipient.email}</p></div></div>
+          <section className="customer-panel shipment-detail-card shipment-detail-parties"><div className="customer-panel-heading"><div><span className="section-label">02 / PARTIES</span><h2>{shipment.accessRoles?.includes("booking_customer") ? "Sender and recipient" : "Your tracking relationship"}</h2></div><UserRound size={22}/></div>
+            {shipment.accessRoles?.includes("booking_customer")
+              ? <div className="customer-content-grid"><div><h3>Sender</h3><p>{shipment.sender.fullName}</p><p>{shipment.sender.phone}</p><p>{shipment.sender.email}</p></div><div><h3>Recipient</h3><p>{shipment.recipient.fullName}</p><p>{shipment.recipient.phone}</p><p>{shipment.recipient.email}</p></div></div>
+              : <div><h3>{shipment.accessRoles?.includes("sender") ? "You are the sender" : "You are the recipient"}</h3><p>{shipment.accessRoles?.includes("sender") ? shipment.sender.fullName : shipment.recipient.fullName}</p><p>{shipment.accessRoles?.includes("sender") ? shipment.sender.email : shipment.recipient.email}</p><p>Other party contact details are not shown in this tracking view.</p></div>}
           </section>
           <section className="customer-panel shipment-detail-card shipment-detail-parcels"><div className="customer-panel-heading"><div><span className="section-label">03 / PARCELS</span><h2>Parcel information</h2></div><Package size={22}/></div>
             {(shipment.parcels ?? []).map((parcel, index) => <article className="shipment-draft-row" key={String(parcel.parcelId ?? index)}><div><strong>{String(parcel.description ?? "Parcel")}</strong><p>Quantity: {String(parcel.quantity ?? 1)} · Declared weight: {String(parcel.declaredWeight ?? "—")} {String(parcel.weightUnit ?? "")}</p><p>Dimensions: {String((parcel.dimensions as Record<string, unknown> | undefined)?.length ?? "—")} × {String((parcel.dimensions as Record<string, unknown> | undefined)?.width ?? "—")} × {String((parcel.dimensions as Record<string, unknown> | undefined)?.height ?? "—")} {String((parcel.dimensions as Record<string, unknown> | undefined)?.unit ?? "")}</p></div></article>)}
