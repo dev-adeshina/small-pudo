@@ -126,11 +126,11 @@ export default function HomePage() {
         if (!originLocation || !destinationLocation) throw new Error('Select both cities from the suggestions before calculating the route.');
         const packageType = itemType === 'Document' ? 'document' : itemType === 'Parcel' ? 'parcel' : itemType === 'Box or package' ? 'box' : 'other';
         const parcel: Record<string, unknown> = { packageType };
+        const measurements = [weightKg, lengthCm, widthCm, heightCm].map(Number);
+        if (measurements.some((value) => !Number.isFinite(value) || value <= 0)) {
+          throw new Error('Enter the approximate weight and all three dimensions for this item.');
+        }
         if (packageType !== 'document') {
-          const measurements = [weightKg, lengthCm, widthCm, heightCm].map(Number);
-          if (measurements.some((value) => !Number.isFinite(value) || value <= 0)) {
-            throw new Error('Enter the approximate weight and all three dimensions for this item.');
-          }
           Object.assign(parcel, { weightKg: measurements[0], lengthCm: measurements[1], widthCm: measurements[2], heightCm: measurements[3] });
         }
         const response = await fetch('/api/public/route-estimate', {
@@ -293,15 +293,15 @@ export default function HomePage() {
               {journey === 'pickup' && <><label>Pickup location<input required placeholder="Enter pickup address or area" /></label><label>Preferred collection date<input required type="date" min={new Date().toISOString().split('T')[0]} /></label></>}
               {(journey === 'send' || journey === 'quote') && <>
                 <label>Item type<select required value={itemType} onChange={(event) => setItemType(event.target.value)}><option value="" disabled>Select item</option><option value="Document">Document</option><option value="Parcel">Parcel</option><option value="Box or package">Box or package</option><option value="Other">Other</option></select></label>
-                {itemType !== 'Document' && <div className="vl-package-options">
+                <div className="vl-package-options">
                   <label>Approximate weight (kg)<input required type="number" min="0.1" max="100000" step="0.1" value={weightKg} onChange={(event) => setWeightKg(event.target.value)} placeholder="e.g. 2.5" /></label>
-                  <span>Enter approximate dimensions in centimetres. The estimate uses the greater of actual and volumetric weight.</span>
+                  <span>Enter approximate dimensions in centimetres. Package estimates use the greater of actual and volumetric weight. Documents use the per-kilometre rate; these measurements are carried into the booking for handling.</span>
                   <div className="vl-form-row vl-custom-dimensions">
                     <label>Length (cm)<input required type="number" min="1" step="0.1" value={lengthCm} onChange={(event) => setLengthCm(event.target.value)} placeholder="Length" /></label>
                     <label>Width (cm)<input required type="number" min="1" step="0.1" value={widthCm} onChange={(event) => setWidthCm(event.target.value)} placeholder="Width" /></label>
                     <label>Height (cm)<input required type="number" min="1" step="0.1" value={heightCm} onChange={(event) => setHeightCm(event.target.value)} placeholder="Height" /></label>
                   </div>
-                </div>}
+                </div>
               </>}
             </>}
             <button className="vl-button vl-button-dark vl-form-submit" type="submit" disabled={(journey === 'track' && trackingLoading) || (journey === 'quote' && quoteLoading)}>{journey === 'track' ? trackingLoading ? 'Checking reference…' : 'Preview shipment update' : journey === 'quote' ? quoteLoading ? 'Calculating road distance…' : 'Calculate route & estimate' : journey === 'send' ? 'Continue to account access' : 'Preview details'} <ArrowUpRight size={18} /></button>
