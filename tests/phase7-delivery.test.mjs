@@ -29,6 +29,6 @@ test("shipment PDF writer paginates long document content", () => {
 test("shipment PDF writer safely escapes PDF text delimiters and normalizes Unicode", () => {
   const pdf = createShipmentPdf(["Parcel (fragile) \\ sealed — NGN"]);
   const source = pdf.toString("ascii");
-  assert.match(source, /Parcel \\(fragile\\) \\\\ sealed/);
+  assert.ok(source.includes(String.raw`Parcel \\(fragile\\) \\\\ sealed`));
   assert.doesNotMatch(source, /—/);
 });
