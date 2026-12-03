@@ -124,8 +124,11 @@ export async function GET(request: Request, context: Context) {
         documents: documents.docs.map((item: { id: string; data(): Record<string, unknown> }) => {
           const record = item.data();
           return { documentId: item.id, documentType: record.documentType, version: record.version, contentType: record.contentType, sizeBytes: record.sizeBytes, generatedAt: record.generatedAt, access: record.access };
-        }).filter((item: Record<string, unknown>) => Array.isArray(item.access) &&
-          (isBookingCustomer ? item.access.includes("customer") : accessRoles.some(role => item.access?.includes(role))))
+        }).filter((item: Record<string, unknown>) => {
+          const access = item.access;
+          if (!Array.isArray(access)) return false;
+          return isBookingCustomer ? access.includes("customer") : accessRoles.some(role => access.includes(role));
+        })
           .map((item: Record<string, unknown>) => { const partyDocument = { ...item }; delete partyDocument.access; return partyDocument; }),
       },
     }, { headers: { "Cache-Control": "private, no-store" } });
