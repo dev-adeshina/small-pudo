@@ -4,6 +4,7 @@ import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { getParcelHandoverRule, isSelectedProviderHandover, transitionParcelCustody } from "@/lib/shipment/parcel-movement.mjs";
 import { shipmentEventVisibility } from "@/lib/shipment/customer-tracking.mjs";
+import { processShipmentMilestone } from "@/lib/shipment/phase7-delivery.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -316,6 +317,10 @@ export async function POST(request: Request) {
       });
       return { alreadyRecorded: false, eventId, custodyChanged: changesCustody, currentCustody: nextCustody };
     });
+    if (!result.alreadyRecorded && result.eventId) {
+      try { await processShipmentMilestone({ runtime, shipmentId: String(body.shipmentId), eventId: result.eventId }); }
+      catch (deliveryError) { console.error("Shipment movement document/email processing failed:", deliveryError); }
+    }
     return response({ success: true, ...result });
   } catch (error) {
     const status = typeof error === "object" && error !== null && "status" in error ? Number((error as { status: unknown }).status) : 503;
