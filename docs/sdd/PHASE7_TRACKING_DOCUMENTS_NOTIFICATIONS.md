@@ -151,3 +151,17 @@ The sender/recipient document email policy continues to respect verified account
 - The landing-page **Send an item** form offers account sign-in or registration after the user completes the initial details. A short-lived browser session draft carries sender details, selected cities and declared measurements into /account/shipments/new; it is removed after the booking workspace reads it.
 - Customer sign-in and the post-registration sign-in link preserve a same-origin return path to the shipment workspace. Registration still requires email verification before sign-in.
 - No Admin authentication is exposed or bypassed, no Admin route endpoint is made public, and no Firebase rules, resources, or stored records are changed by this landing-page flow.
+
+
+## Public recipient tracking by shipment reference
+
+The landing-page tracker now offers a dedicated `/track-shipment` experience. A recipient enters the shipment reference shared by the sender and can view the recipient-facing milestone journey without creating an account or signing in.
+
+The public API returns only:
+- the shipment reference;
+- approved milestone labels, descriptions and timestamps;
+- broad PUDO name/city/state context where appropriate.
+
+The public projection filters source events to those explicitly visible to the `recipient` party and to an explicit milestone/handover allowlist. It does not return sender or recipient contact details, full street addresses, payment or quote information, worker identities/assignments, internal notes, photo evidence, or downloadable documents. Authenticated shipment tracking and document access remain behind the existing verified-account authorization boundary.
+
+The shipment reference is a bearer capability for this limited public view. Before enabling broad public production traffic, the endpoint must be protected by a distributed edge/API rate limit and monitoring; an in-process limiter is not sufficient in a serverless deployment. This public page does not grant access to documents or shipment actions.
