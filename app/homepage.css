@@ -344,3 +344,19 @@
   box-shadow:0 9px 20px #398f7433;
 }
 .vl-receive-cta svg{color:#245c4d}
+
+
+/* Live, deliberately limited shipment preview in the landing-page tracker. */
+.vl-tracking-reference{color:#657276;font-size:12px;margin:0 0 18px}
+.vl-tracking-reference strong{display:block;margin-top:5px;color:#1b3034;font-size:17px;letter-spacing:.04em}
+.vl-public-tracking-status{display:flex;align-items:flex-start;gap:13px;padding:19px;background:#f0f6f2;border:1px solid #dce9e1;border-radius:4px;margin:18px 0}
+.vl-public-tracking-dot{width:10px;height:10px;flex:0 0 10px;margin-top:5px;border-radius:50%;background:#49a987;box-shadow:0 0 0 5px #49a98720}
+.vl-public-tracking-status>div{display:grid;gap:6px}
+.vl-public-tracking-status small{color:#71807a;font-size:11px}
+.vl-public-tracking-status strong{color:#1b3831;font-size:16px}
+.vl-tracking-gate{display:flex;align-items:center;flex-wrap:wrap;gap:18px;margin-top:22px}
+.vl-tracking-gate .vl-button{min-height:48px}
+.vl-tracking-create{display:inline-flex;align-items:center;gap:6px;color:#286b58;font-size:12px;font-weight:750}
+.vl-tracking-error{padding:11px 13px;margin:12px 0 0;background:#fff1ef;border:1px solid #f1d1cc;border-radius:3px;color:#9a3d31;font-size:12px;line-height:1.5}
+.vl-form-submit:disabled{opacity:.65;cursor:wait;transform:none}
+@media(max-width:600px){.vl-tracking-gate{align-items:stretch;flex-direction:column;gap:13px}.vl-tracking-gate .vl-button{width:100%}.vl-tracking-create{justify-content:center}}
