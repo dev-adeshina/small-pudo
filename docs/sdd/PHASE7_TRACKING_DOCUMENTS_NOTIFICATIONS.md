@@ -63,10 +63,11 @@ Default access:
 ## M7.3 — Event-driven email notifications
 
 - Email is the primary customer notification channel where configured.
-- Send milestone documents to the sender and recipient as specified by their party relationship; send payment receipts to the payer.
+- Send milestone emails and party-specific PDF attachments to sender and recipient only when the recorded contact email matches a verified Firebase account. The booking customer receives progress under the booking entitlement; send payment receipts to the payer. If a payer has no separate booking/sender/recipient entitlement, their email contains payment information only.
 - Notifications are triggered only by verified business events. Email delivery never changes shipment, payment, custody or delivery state.
 - Deduplicate by business event, intended recipient and channel. Record each attempt and outcome; provider acceptance is not proof of receipt.
 - Retry only within a bounded policy and preserve persistent failures for operational follow-up.
+- For milestones requiring a PDF, hold the email until the required document set is generated and privately stored; do not send a message claiming an attachment is present when generation failed.
 - SMS and Telegram remain out of scope.
 
 ## Existing policy boundaries retained
