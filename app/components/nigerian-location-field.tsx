@@ -23,7 +23,7 @@ export default function NigerianLocationField({
   const [locations, setLocations] = useState<NigerianLocation[]>([]);
   const [query, setQuery] = useState(initialValue?.city ?? '');
   const [selected, setSelected] = useState<NigerianLocation | null>(initialValue ?? null);
-  const [selectedState, setSelectedState] = useState(initialValue?.state?.replace(/\\s+state$/i, '') ?? '');
+  const [selectedState, setSelectedState] = useState(initialValue?.state?.replace(/\s+state$/i, '') ?? '');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -59,21 +59,18 @@ export default function NigerianLocationField({
     const term = query.trim().toLocaleLowerCase();
     if (term.length < 2) return [];
     return locations
-      .filter((item) => item.city.toLocaleLowerCase().includes(term)
-        || item.state.toLocaleLowerCase().includes(term))
-      .sort((a, b) => {
-        const rank = (item: NigerianLocation) => {
-          const city = item.city.toLocaleLowerCase();
-          const state = item.state.toLocaleLowerCase();
-          return city === term ? 0 : city.startsWith(term) ? 1 : state.startsWith(term) ? 2 : 3;
-        };
-        return rank(a) - rank(b) || a.city.localeCompare(b.city);
+      .filter((item) => {
+        const itemState = item.state.replace(/\s+state$/i, '').toLocaleLowerCase();
+        const stateMatches = variant !== 'landing' || itemState === selectedState.toLocaleLowerCase();
+        return stateMatches && item.city.toLocaleLowerCase().includes(term);
       })
+      .sort((a, b) => a.city.localeCompare(b.city))
       .slice(0, 8);
   }, [locations, query, variant, selectedState]);
 
   function choose(location: NigerianLocation) {
-    setSelected(location);
+    const chosen = variant === 'landing' ? { ...location, state: selectedState } : location;
+    setSelected(chosen);
     setQuery(location.city);
     setOpen(false);
     setActiveIndex(0);
@@ -89,7 +86,7 @@ export default function NigerianLocationField({
     setSelected(null);
     setOpen(true);
     setActiveIndex(0);
-    onChange?.({ city: '', state: '', country: 'Nigeria' });
+    onChange?.({ city: '', state: variant === 'landing' ? selectedState : '', country: 'Nigeria' });
     if (inputRef.current) {
       inputRef.current.dataset.locationValid = 'false';
       inputRef.current.setCustomValidity('');
