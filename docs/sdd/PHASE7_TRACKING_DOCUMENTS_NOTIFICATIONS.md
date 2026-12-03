@@ -52,6 +52,22 @@ The tracking API returns only event ID, event type, event time and the approved 
 - Responses are uncached and marked noindex. The existing authenticated shipment APIs and their verified-email access rules are unchanged.
 - The preview lookup does not create shipment records or mutate Firebase data.
 
+## Customer-facing shipment journey and dedicated tracking page
+
+- Each shipment has a dedicated authenticated tracking page at `/account/shipments/[shipmentId]/tracking`. Shipment history links directly to this page; shipment details also link to it.
+- The page renders a customer-friendly milestone journey instead of exposing the raw operational event list. It shows completed, current, upcoming and attention states, with event timestamps for milestones that have actually been recorded.
+- Milestones are conditional on the shipment endpoints and the customer's saved provider-handling selections:
+  - Address-origin shipments include sender collection and arrival at the origin PUDO.
+  - PUDO-origin shipments begin with origin PUDO intake acceptance.
+  - Provider pickup and PUDO dispatch are distinct. When the PUDO dispatches to the provider station, the timeline does not claim provider receipt until `provider_received_from_origin_dispatch` is recorded.
+  - The intercity `In transit` stage is derived from provider custody and destination arrival; it is not fabricated as a separate physical custody event.
+  - Destination station collection appears only when `destinationProviderHandover=pudo_collection` was selected.
+  - Address-destination shipments include out-for-delivery and recipient delivery; PUDO-destination shipments include ready-for-collection and recipient collection.
+- Intake holds/refusals appear as an attention milestone. Worker assignments and unacknowledged movement plans never complete customer-facing milestones.
+- The existing verified-email access rules and event visibility allowlist remain authoritative. The tracking page uses the same authenticated shipment detail API and does not introduce anonymous shipment detail access.
+- The details page retains quote, parcel, party and document information; its former raw event list is replaced with a link to the dedicated tracking page.
+- `lib/shipment/shipment-milestones.mjs` is a pure projection over the shipment's service options and approved visible events. Focused tests cover PUDO-to-PUDO, PUDO dispatch, address-to-address, optional destination station collection and held intake.
+
 ## M7.2 — Shipment PDFs and immutable document records
 
 Required document types:
