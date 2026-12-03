@@ -11,6 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Row = Record<string, unknown>;
+type GeocodeCandidate = { label: string; locality?: string | null; region?: string | null; coordinates: { longitude: number; latitude: number } };
 const ALLOWED_ROOT = new Set(["origin", "destination", "parcel"]);
 const ALLOWED_ENDPOINT = new Set(["city", "state"]);
 const ALLOWED_PARCEL = new Set(["packageType", "weightKg", "lengthCm", "widthCm", "heightCm"]);
@@ -39,7 +40,7 @@ async function resolveCity(city: string, state: string) {
   });
   const cityKey = normalized(city);
   const stateKey = normalized(state);
-  const match = candidates.find((candidate) => {
+  const match = candidates.find((candidate: GeocodeCandidate) => {
     const label = normalized(candidate.label);
     const locality = normalized(candidate.locality ?? "");
     const region = normalized(candidate.region ?? "");
