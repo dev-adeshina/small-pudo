@@ -123,15 +123,15 @@ export async function GET(request: Request, context: Context) {
         ).filter(Boolean),
         documents: documents.docs.map((item: { id: string; data(): Record<string, unknown> }) => {
           const record = item.data();
-          return { documentId: item.id, documentType: record.documentType, version: record.version, contentType: record.contentType, sizeBytes: record.sizeBytes, generatedAt: record.generatedAt, access: record.access };
+          return { documentId: item.id, documentType: record.documentType, version: record.version, contentType: record.contentType, sizeBytes: record.sizeBytes, generatedAt: record.generatedAt, access: record.access, payerUid: record.payerUid };
         }).filter((item: Record<string, unknown>) => {
           const access = item.access;
           if (!Array.isArray(access)) return false;
           return (isBookingCustomer && access.includes("customer")) ||
             accessRoles.some(role => access.includes(role)) ||
-            (record.payerUid === customer.uid && access.includes("payer"));
+            (item.payerUid === customer.uid && access.includes("payer"));
         })
-          .map((item: Record<string, unknown>) => { const partyDocument = { ...item }; delete partyDocument.access; return partyDocument; }),
+          .map((item: Record<string, unknown>) => { const partyDocument = { ...item }; delete partyDocument.access; delete partyDocument.payerUid; return partyDocument; }),
       },
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
