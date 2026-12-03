@@ -111,17 +111,23 @@ export default function CustomerShipmentHistoryPage() {
         <div className="shipment-heading"><span className="eyebrow">VERILYFT / CUSTOMER SHIPMENTS</span><h1>Shipment <em>history.</em></h1><p>Review shipments you booked, sent or are receiving, with their latest recorded progress.</p></div>
         {error && <p className="customer-error" role="alert">{error}</p>}
 
-        <section className="customer-panel" aria-labelledby="recipient-tracking-heading">
-          <div className="customer-panel-heading"><div><span className="section-label">RECIPIENT TRACKING</span><h2 id="recipient-tracking-heading">Track a shipment sent to you</h2></div><Truck size={22}/></div>
-          <p>Enter the tracking reference shared by the sender. Sign in with the same verified email address the sender used for the recipient details.</p>
-          <form onSubmit={trackByReference} style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-            <label htmlFor="recipient-tracking-reference" className="sr-only">Shipment tracking reference</label>
-            <input id="recipient-tracking-reference" value={trackingReference} onChange={event => setTrackingReference(event.target.value.toUpperCase())}
-              placeholder="VLY-20261203-ABC234" maxLength={19} autoComplete="off" spellCheck={false} required
-              style={{ flex: "1 1 260px", minWidth: 0, border: "1px solid #cfddd6", borderRadius: 10, padding: "13px 14px", font: "inherit", textTransform: "uppercase" }}/>
-            <Button type="submit" disabled={trackingLoading || !trackingReference.trim()} leadingIcon={<Search size={16}/>} loading={trackingLoading}>Find my shipment</Button>
-          </form>
-          {trackingError && <p className="customer-error" role="alert">{trackingError}</p>}
+        <section className="customer-panel recipient-tracking-card" aria-labelledby="recipient-tracking-heading">
+          <div className="customer-panel-heading recipient-tracking-heading">
+            <div className="recipient-tracking-heading-copy"><span className="section-label">RECIPIENT TRACKING</span><h2 id="recipient-tracking-heading">Track a shipment sent to you</h2></div>
+            <span className="recipient-tracking-icon" aria-hidden="true"><Truck size={21}/></span>
+          </div>
+          <div className="recipient-tracking-body">
+            <p className="recipient-tracking-description">Enter the tracking reference shared by the sender. Use the verified email address the sender entered for you as the recipient.</p>
+            <form className="recipient-tracking-form" onSubmit={trackByReference}>
+              <div className="recipient-tracking-field">
+                <label htmlFor="recipient-tracking-reference">Shipment tracking reference</label>
+                <input id="recipient-tracking-reference" value={trackingReference} onChange={event => setTrackingReference(event.target.value.toUpperCase())}
+                  placeholder="VLY-20261129-63TVPN" maxLength={19} autoComplete="off" spellCheck={false} required />
+              </div>
+              <Button type="submit" disabled={trackingLoading || !trackingReference.trim()} leadingIcon={<Search size={16}/>} loading={trackingLoading}>Find my shipment</Button>
+            </form>
+            {trackingError && <p className="customer-error recipient-tracking-error" role="alert">{trackingError}</p>}
+          </div>
         </section>
 
         <section className="customer-panel">
