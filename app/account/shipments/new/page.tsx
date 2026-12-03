@@ -132,7 +132,7 @@ export default function NewShipmentPage() {
     } catch {
       // An incomplete browser draft must never block shipment booking.
     } finally {
-      window.sessionStorage.removeItem("verilyft:landing-send-draft");
+      try { window.sessionStorage.removeItem("verilyft:landing-send-draft"); } catch { /* Storage may be disabled by the browser. */ }
     }
   }, []);
 
