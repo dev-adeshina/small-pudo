@@ -495,3 +495,25 @@
 @media(max-width:520px){
   .vl-estimate-pudo-pair{grid-template-columns:1fr}
 }
+
+
+/* Landing quote location picker follows the workspace's state-first selection. */
+.vl-location-meta--landing-select select{
+  height:36px;
+  width:100%;
+  min-width:0;
+  padding:0 9px;
+  border:1px solid #dbe2df;
+  border-radius:3px;
+  background:#fff;
+  color:#26383a;
+  font:inherit;
+  font-size:11px;
+  outline:none;
+}
+.vl-location-meta--landing-select select:focus{
+  border-color:#ad841d;
+  box-shadow:0 0 0 2px #f4bd2833;
+}
+.vl-location-meta--landing-select .vl-location-city-label{min-width:0}
+.vl-location-meta--landing-select input:disabled{background:#f4f6f3!important;color:#9aa49f!important;cursor:not-allowed}
