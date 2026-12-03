@@ -8,6 +8,7 @@ import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime
 import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { findNearestOperationalPudosForAddress } from "@/lib/server/address-operational-pudo";
+import { projectShipmentTrackingEvent, resolveShipmentTrackingAccess } from "@/lib/shipment/customer-tracking.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -121,14 +122,35 @@ export async function GET(request: Request) {
 
   try {
     const runtime = createShipmentFirestoreRuntime();
-    const snapshot = await runtime.db.collection("verilyftShipmentData").doc("v1")
-      .collection("shipments").where("customerId", "==", customer.uid).limit(100).get();
-    const shipments = await Promise.all(snapshot.docs.map(async (document: { id: string; data(): Record<string, unknown> }) => {
+    const authenticatedUser = await adminAuth.getUser(customer.uid);
+    const verifiedEmail = authenticatedUser.emailVerified ? authenticatedUser.email?.trim().toLowerCase() ?? null : null;
+    const shipmentsCollection = runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments");
+    const queries = [
+      shipmentsCollection.where("customerId", "==", customer.uid).limit(100).get(),
+      ...(verifiedEmail ? [
+        shipmentsCollection.where("sender.email", "==", verifiedEmail).limit(100).get(),
+        shipmentsCollection.where("recipient.email", "==", verifiedEmail).limit(100).get(),
+      ] : []),
+    ];
+    const snapshots = await Promise.all(queries);
+    const shipmentDocuments = new Map<string, { id: string; data(): Record<string, unknown> }>();
+    for (const snapshot of snapshots) {
+      for (const document of snapshot.docs) shipmentDocuments.set(document.id, document);
+    }
+
+    const shipments = await Promise.all([...shipmentDocuments.values()].map(async document => {
       const data = document.data();
-      const [parcels, events] = await Promise.all([
+      const accessRoles = resolveShipmentTrackingAccess({
+        shipment: data,
+        userId: customer.uid,
+        verifiedEmail,
+      });
+      if (accessRoles.length === 0) return null;
+      const isBookingCustomer = accessRoles.includes("booking_customer");
+      const [parcels, eventSnapshot] = await Promise.all([
         runtime.db.collection("verilyftShipmentData").doc("v1").collection("parcels")
           .where("shipmentId", "==", document.id).get(),
-        runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(document.id).collection("events").orderBy("occurredAt", "asc").get(),
+        shipmentsCollection.doc(document.id).collection("events").orderBy("occurredAt", "asc").get(),
       ]);
       return {
         shipmentId: document.id,
@@ -138,19 +160,23 @@ export async function GET(request: Request) {
         status: data.status,
         createdAt: data.createdAt,
         submittedAt: data.submittedAt,
-        paymentStatus: data.paymentStatus,
-        origin: data.origin,
-        destination: data.destination,
-        parcels: parcels.docs.map((parcel: { id: string; data(): Record<string, unknown> }) => ({ ...parcel.data(), parcelId: parcel.id })),
-        events: events.docs.map((event: { id: string; data(): Record<string, unknown> }) => {
-          const record = event.data();
-          return { eventId: event.id, eventType: record.eventType, occurredAt: record.occurredAt, summary: record.summary, visibility: record.visibility };
-        }).filter((event: Record<string, unknown>) => Array.isArray(event.visibility) && event.visibility.includes("customer"))
-          .map((event: Record<string, unknown>) => { const customerEvent = { ...event }; delete customerEvent.visibility; return customerEvent; }),
+        accessRoles,
+        origin: isBookingCustomer ? data.origin : { type: "restricted", addressDescription: "Origin" },
+        destination: isBookingCustomer ? data.destination : { type: "restricted", addressDescription: "Destination" },
+        parcels: parcels.docs.map((parcel: { id: string; data(): Record<string, unknown> }) => {
+          const record = parcel.data();
+          return isBookingCustomer
+            ? { ...record, parcelId: parcel.id }
+            : { parcelId: parcel.id, description: record.description, quantity: record.quantity, packageType: record.packageType };
+        }),
+        events: eventSnapshot.docs.map((event: { id: string; data(): Record<string, unknown> }) =>
+          projectShipmentTrackingEvent({ ...event.data(), eventId: event.id }, accessRoles)
+        ).filter(Boolean),
       };
     }));
-    shipments.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
-    return NextResponse.json({ success: true, shipments }, { headers: { "Cache-Control": "private, no-store" } });
+    const visibleShipments = shipments.filter((shipment): shipment is NonNullable<typeof shipment> => shipment !== null);
+    visibleShipments.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+    return NextResponse.json({ success: true, shipments: visibleShipments }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Customer shipment history retrieval failed:", error);
     return NextResponse.json({ error: "Unable to retrieve your shipment history." }, { status: 500 });
