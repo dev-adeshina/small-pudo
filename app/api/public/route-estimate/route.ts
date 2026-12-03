@@ -5,6 +5,9 @@ import { searchOpenRouteServiceAddressCandidates } from "@/lib/server/openroutes
 import { computeGoogleRoadRoute } from "@/lib/server/google-maps-routes.mjs";
 import { computeOpenRouteServiceRoadRoute } from "@/lib/server/openrouteservice-routes.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
+import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
+import { selectNearestOperationalPudo } from "@/lib/shipment/landing-pudo-selection.mjs";
+import { normalizeNigerianState, normalizePudoCity } from "@/lib/geo/nigeria-location";
 import { calculateLandingRouteEstimate } from "@/lib/shipment/landing-route-estimate.mjs";
 
 export const runtime = "nodejs";
@@ -12,6 +15,7 @@ export const dynamic = "force-dynamic";
 
 type Row = Record<string, unknown>;
 type GeocodeCandidate = { label: string; locality?: string | null; region?: string | null; coordinates: { longitude: number; latitude: number } };
+type Coordinates = { latitude: number; longitude: number };
 const ALLOWED_ROOT = new Set(["origin", "destination", "parcel"]);
 const ALLOWED_ENDPOINT = new Set(["city", "state"]);
 const ALLOWED_PARCEL = new Set(["packageType", "weightKg", "lengthCm", "widthCm", "heightCm"]);
@@ -32,9 +36,9 @@ function number(value: unknown, label: string): number {
   return value;
 }
 function normalized(value: string) {
-  return value.toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return value.toLocaleLowerCase("en-NG").replace(/[^a-z0-9]+/g, " ").trim();
 }
-async function resolveCity(city: string, state: string) {
+async function resolveCity(city: string, state: string): Promise<Coordinates> {
   const candidates = await searchOpenRouteServiceAddressCandidates({
     query: city + ", " + state + ", Nigeria",
   });
@@ -47,8 +51,51 @@ async function resolveCity(city: string, state: string) {
     return (locality === cityKey || label.includes(cityKey)) &&
       (region.includes(stateKey) || label.includes(stateKey));
   });
-  if (!match) throw new TypeError("We could not confirm a road-map location for " + city + ", " + state + ". Please choose another nearby city or try again.");
-  return match.coordinates;
+  if (!match) throw new TypeError("We could not confirm a map location for " + city + ", " + state + ". Please choose another nearby city or try again.");
+  return { latitude: match.coordinates.latitude, longitude: match.coordinates.longitude };
+}
+
+async function loadOperationalPudos(runtime: ReturnType<typeof createShipmentFirestoreRuntime>) {
+  const candidates = await runtime.db.collection("pudoLocations")
+    .where("lifecycle", "==", "active")
+    .limit(200)
+    .get();
+
+  const locations = await Promise.all(candidates.docs.map(async (document) => {
+    const data = document.data();
+    const partnerUid = typeof data.partnerUid === "string" ? data.partnerUid : "";
+    if (!partnerUid) return null;
+    const [activation, approval, capability, partner] = await Promise.all([
+      runtime.db.collection("pudoLocationActivations").doc(document.id).get(),
+      runtime.db.collection("pudoLocationApprovals").doc(document.id).get(),
+      runtime.db.collection("pudoLocationCapabilities").doc(document.id).get(),
+      runtime.db.collection("pudoPartnerAccounts").doc(partnerUid).get(),
+    ]);
+    if (!hasPudoBookingAuthority({
+      lifecycle: data.lifecycle,
+      activationStatus: activation.data()?.status,
+      approvalStatus: approval.data()?.status,
+      partnerAccountStatus: partner.data()?.accountStatus,
+      capabilities: capability.data()?.capabilities,
+    })) return null;
+
+    const state = normalizeNigerianState(data.state);
+    const city = normalizePudoCity(data.city);
+    const geo = row(data.geo);
+    const latitude = geo.latitude;
+    const longitude = geo.longitude;
+    if (!state || !city || typeof latitude !== "number" || !Number.isFinite(latitude) ||
+        latitude < -90 || latitude > 90 || typeof longitude !== "number" ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+    return {
+      locationId: document.id,
+      name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : "PUDO location",
+      city,
+      state,
+      coordinates: { latitude, longitude },
+    };
+  }));
+  return locations.filter((location): location is NonNullable<typeof location> => location !== null);
 }
 
 export async function POST(request: Request) {
@@ -67,10 +114,13 @@ export async function POST(request: Request) {
         Object.keys(parcel).some((key) => !ALLOWED_PARCEL.has(key))) {
       return NextResponse.json({ error: "The estimate request contains unsupported fields." }, { status: 400 });
     }
-    const originCity = clean(origin.city, "Origin city");
-    const originState = clean(origin.state, "Origin state");
-    const destinationCity = clean(destination.city, "Destination city");
-    const destinationState = clean(destination.state, "Destination state");
+    const originCity = normalizePudoCity(clean(origin.city, "Origin city"));
+    const originState = normalizeNigerianState(clean(origin.state, "Origin state"));
+    const destinationCity = normalizePudoCity(clean(destination.city, "Destination city"));
+    const destinationState = normalizeNigerianState(clean(destination.state, "Destination state"));
+    if (!originCity || !originState || !destinationCity || !destinationState) {
+      throw new TypeError("Choose valid Nigerian cities and states.");
+    }
     if (normalized(originCity) === normalized(destinationCity) && normalized(originState) === normalized(destinationState)) {
       return NextResponse.json({ error: "Choose different origin and destination cities to calculate a road distance." }, { status: 400 });
     }
@@ -99,17 +149,41 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "A published Admin transport-pricing profile is not available yet. Please try again later." }, { status: 503 });
     }
 
-    const [originCoordinates, destinationCoordinates] = await Promise.all([
+    const [originCityCoordinates, destinationCityCoordinates, operationalPudos] = await Promise.all([
       resolveCity(originCity, originState),
       resolveCity(destinationCity, destinationState),
+      loadOperationalPudos(shipmentRuntime),
     ]);
+    const originPudo = selectNearestOperationalPudo({
+      locations: operationalPudos,
+      city: originCity,
+      state: originState,
+      cityCoordinates: originCityCoordinates,
+    });
+    const destinationPudo = selectNearestOperationalPudo({
+      locations: operationalPudos,
+      city: destinationCity,
+      state: destinationState,
+      cityCoordinates: destinationCityCoordinates,
+    });
+    if (!originPudo || !destinationPudo) {
+      const missing = [
+        !originPudo ? "origin" : "",
+        !destinationPudo ? "destination" : "",
+      ].filter(Boolean).join(" and ");
+      return NextResponse.json({
+        error: "We could not find an approved, operational PUDO with route coordinates in the selected " +
+          missing + " state. Please choose another city or try again later.",
+      }, { status: 422 });
+    }
+
     const routeProvider = configuration.routingProvider === "google_maps" ? "google_maps" : "openrouteservice";
     const calculateRoute = routeProvider === "google_maps" ? computeGoogleRoadRoute : computeOpenRouteServiceRoadRoute;
     const roadRoute = await calculateRoute({
-      originCoordinates,
-      destinationCoordinates,
-      originEndpointRef: "landing-estimate:origin:" + normalized(originCity) + ":" + normalized(originState),
-      destinationEndpointRef: "landing-estimate:destination:" + normalized(destinationCity) + ":" + normalized(destinationState),
+      originCoordinates: originPudo.coordinates,
+      destinationCoordinates: destinationPudo.coordinates,
+      originEndpointRef: "landing-estimate:pudo:" + originPudo.locationId,
+      destinationEndpointRef: "landing-estimate:pudo:" + destinationPudo.locationId,
     });
     const estimate = calculateLandingRouteEstimate({
       roadRoute,
@@ -123,16 +197,22 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({
       success: true,
-      origin: { city: originCity, state: originState },
-      destination: { city: destinationCity, state: destinationState },
+      origin: {
+        city: originCity, state: originState,
+        pudo: { name: originPudo.name, city: originPudo.city, state: originPudo.state },
+      },
+      destination: {
+        city: destinationCity, state: destinationState,
+        pudo: { name: destinationPudo.name, city: destinationPudo.city, state: destinationPudo.state },
+      },
       ...estimate,
-      note: "Indicative intercity transport component only. PUDO partner service fees, optional local collection or delivery services, and final operational route selections are not included. The confirmed quotation is calculated in your customer workspace.",
+      note: "Indicative intercity transport component only, calculated between the selected nearby operational PUDO locations. PUDO partner service fees, optional local collection or delivery services, and final operational route selections are not included. The confirmed quotation is calculated in your customer workspace.",
     }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Robots-Tag": "noindex, nofollow" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code?: unknown }).code) : "";
     if (code.endsWith("_RATE_LIMITED")) return NextResponse.json({ error: "The route service is busy. Please wait a moment and try again." }, { status: 503 });
     if (code.startsWith("OPENROUTESERVICE_") || code.startsWith("GOOGLE_MAPS_")) {
-      return NextResponse.json({ error: "We could not calculate a road route for those cities right now. Please try again shortly." }, { status: 502 });
+      return NextResponse.json({ error: "We could not calculate a road route for those PUDO locations right now. Please try again shortly." }, { status: 502 });
     }
     if (error instanceof TypeError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error("Landing route estimate failed:", error);
