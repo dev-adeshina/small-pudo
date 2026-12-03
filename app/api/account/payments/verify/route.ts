@@ -6,6 +6,7 @@ import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createPaymentCommands } from "@/lib/shipment/payment-commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { processShipmentMilestone } from "@/lib/shipment/phase7-delivery.mjs";
 
 export const runtime = "nodejs";
 
@@ -143,6 +144,10 @@ export async function POST(request: Request) {
       providerReference: reference.trim(),
       idempotencyKey: `customer_callback_${reference.trim()}`,
     });
+    if (result.eventId) {
+      try { await processShipmentMilestone({ runtime, shipmentId: result.shipmentId, eventId: result.eventId }); }
+      catch (deliveryError) { console.error("Shipment confirmation document/email processing failed:", deliveryError); }
+    }
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to verify this payment.";
