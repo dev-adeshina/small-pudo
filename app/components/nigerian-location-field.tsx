@@ -61,8 +61,10 @@ export default function NigerianLocationField({
     return locations
       .filter((item) => {
         const itemState = item.state.replace(/\s+state$/i, '').toLocaleLowerCase();
-        const stateMatches = variant !== 'landing' || itemState === selectedState.toLocaleLowerCase();
-        return stateMatches && item.city.toLocaleLowerCase().includes(term);
+        if (variant === 'landing') {
+          return itemState === selectedState.toLocaleLowerCase() && item.city.toLocaleLowerCase().includes(term);
+        }
+        return item.city.toLocaleLowerCase().includes(term) || item.state.toLocaleLowerCase().includes(term);
       })
       .sort((a, b) => a.city.localeCompare(b.city))
       .slice(0, 8);
