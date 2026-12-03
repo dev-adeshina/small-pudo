@@ -205,7 +205,7 @@ export default function ParcelMovementsPage() {
           if (!acknowledged) throw new Error("Confirm that the receiving person acknowledged the physical handover.");
           payload.receiverAcknowledged = true;
           if (action.receiver === "worker" || action.receiver === "pudo") payload.receivingWorkerId = receivingWorkerId;
-          if (action.receiver === "provider") {
+          if (["provider_pickup", "provider_received_from_origin_dispatch", "provider_delivery", "destination_collection"].includes(action.stage)) {
             payload.providerName = providerName; payload.providerRepresentativeName = providerRepresentativeName;
             payload.providerRepresentativePhone = providerRepresentativePhone;
           }
@@ -280,7 +280,10 @@ export default function ParcelMovementsPage() {
             <div className="mt-3 grid gap-3 md:grid-cols-2">{actions.map(action => <div key={action.stage} className="rounded-xl border p-4">
               <h3 className="font-semibold">{action.label}</h3><p className="mt-1 text-sm text-slate-600">{action.description}</p>
               <Button className="mt-3" variant={action.stage.includes("provider") ? "secondary" : "primary"} onClick={() => {
-                setSelected(action); setFiles([]); setAcknowledged(false); setProviderName(""); setProviderRepresentativeName(""); setRecipientName("");
+                setSelected(action); setFiles([]); setAcknowledged(false); setRecipientName("");
+                const priorProviderHandover = [...timeline].reverse().find(event => event.providerName && event.providerRepresentativeName);
+                setProviderName(priorProviderHandover?.providerName ?? "");
+                setProviderRepresentativeName(priorProviderHandover?.providerRepresentativeName ?? "");
                 if (["origin_collection_arrived", "provider_received_from_origin_dispatch", "destination_collection_received", "recipient_delivery"].includes(action.stage) && parcel?.currentCustodianWorkerId) setActorWorkerId(parcel.currentCustodianWorkerId);
                 if (action.receiver === "pudo") setReceivingWorkerId(workers[0]?.personnelId ?? "");
               }}>
