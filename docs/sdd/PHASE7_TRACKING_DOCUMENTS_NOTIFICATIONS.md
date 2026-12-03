@@ -2,7 +2,7 @@
 
 **Implementation branch:** `feat/phase7-shipment-tracking-documents-notifications`  
 **Parent implementation:** PR #192, `feat/phase7-address-routing-and-parcel-pricing`  
-**Status:** M7.1 tracking access and customer-visible operational progress implemented; local tests/build and staging verification pending. Documents and email notifications remain subsequent Phase 7 slices.
+**Status:** M7.1 tracking, M7.2 shipment PDFs and M7.3 milestone email delivery are implemented on this branch. Updated automated tests, production build and staging verification are pending.
 
 ## Product deliverable
 
@@ -89,4 +89,20 @@ M7.1 source changes:
 - `app/api/pudo-partner/parcel-timeline/route.ts` and `app/api/pudo-partner/parcel-movements/route.ts`: approved progress-event visibility.
 - `tests/customer-tracking.test.mjs`: role, visibility and data-projection tests.
 
-M7.2 and M7.3 are not yet implemented. The sender/recipient document email policy must continue to respect verified account relationships and the payer's separate receipt entitlement.
+M7.2 and M7.3 implementation record:
+- `lib/shipment/phase7-delivery.mjs` generates text-based PDFs for shipment confirmation, payer-only payment receipt, sender/recipient-specific waybills, accepted PUDO intake, and final recipient delivery/collection.
+- PDFs are uploaded as authenticated raw Cloudinary assets. Firestore stores immutable metadata only: document type/version, source event, checksum, storage reference, content type, byte size and access classification. The application does not persist a public asset URL.
+- `GET /api/account/shipments/[shipmentId]/documents/[documentId]` rechecks the verified account's booking/sender/recipient entitlement or the separate payer receipt entitlement, then issues a short-lived authenticated download URL. Customer shipment detail now exposes Download PDF controls.
+- Booking confirmation documents are generated only after the payment command has provider-verified the exact accepted quote payment. PUDO intake receipts are generated only after `intake_accepted`; delivery confirmations only after the final acknowledged `recipient_delivery` or `recipient_collection` handover.
+- Waybills are party-specific copies and show only that copy's party contact details. Payment receipts are restricted to the recorded payer UID; payer-only email contains no shipment tracking link and grants no shipment-detail access.
+- Milestone emails use the existing Resend integration and `RESEND_API_KEY` / `EMAIL_FROM` configuration. Sender and recipient receive the applicable milestone and PDF attachments; the payer receives payment confirmation/receipt only.
+- Notification intent is deduplicated by event, recipient and channel. Each Resend attempt is append-only; delivery is recorded only after provider acceptance, with at most three attempts. Persistent failures remain in the notification/attempt records. Document-generation failures are separately retained for operational follow-up and can be recovered when the same idempotent event is processed again.
+- No real-time in-app notification centre, chat, Realtime Database or custom WebSocket service is included. Email is the Phase 7 notification channel.
+- No Firestore rules, Firebase project/database provisioning, migration, live record edit or deployment was performed. Existing shipment document/notification adapter paths are reused; Cloudinary remains the existing asset provider.
+
+Updated validation still required:
+- `node --test tests/customer-tracking.test.mjs tests/phase7-delivery.test.mjs tests/parcel-timeline.test.mjs tests/parcel-movement.test.mjs`
+- `npm run build`
+- Staging verification of booking confirmation, payer receipt isolation, sender/recipient document access, intake receipt, final delivery confirmation, and email failure/deduplication behaviour.
+
+The sender/recipient document email policy continues to respect verified account relationships and the payer's separate receipt entitlement.
