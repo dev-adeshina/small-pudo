@@ -72,6 +72,7 @@ jobs:
           tests/shipment-payment-commands.test.mjs
           tests/paystack-webhook.test.mjs
           tests/customer-tracking.test.mjs
+          tests/shipment-milestones.test.mjs
           tests/public-shipment-tracking.test.mjs
           tests/landing-route-estimate.test.mjs
           tests/landing-pudo-selection.test.mjs
