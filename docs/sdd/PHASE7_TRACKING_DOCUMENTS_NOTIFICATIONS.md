@@ -56,9 +56,9 @@ Document generation must be idempotent per source business event and document ty
 
 Default access:
 - Shipment confirmation, waybill, PUDO intake receipt and delivery confirmation: sender and recipient, subject to their shipment-party relationship.
-- Payment receipt: payer, with booking-customer access only when the booking customer is also the payer or has the applicable payment entitlement.
-- Admin: authorized operational access.
-- PUDO: only documents needed for its operational stage.
+- Payment receipt: payer only; a booking customer can access it when that account is also the recorded payer.
+- The booking customer retains access to shipment documents under the existing full booking entitlement.
+- This customer-facing slice does not expose document downloads to Admin or PUDO accounts; those operational document views are not part of the current Phase 7 customer deliverable.
 
 ## M7.3 — Event-driven email notifications
 
@@ -95,10 +95,10 @@ M7.2 and M7.3 implementation record:
 - `GET /api/account/shipments/[shipmentId]/documents/[documentId]` rechecks the verified account's booking/sender/recipient entitlement or the separate payer receipt entitlement, then issues a short-lived authenticated download URL. Customer shipment detail now exposes Download PDF controls.
 - Booking confirmation documents are generated only after the payment command has provider-verified the exact accepted quote payment. PUDO intake receipts are generated only after `intake_accepted`; delivery confirmations only after the final acknowledged `recipient_delivery` or `recipient_collection` handover.
 - Waybills are party-specific copies and show only that copy's party contact details. Payment receipts are restricted to the recorded payer UID; payer-only email contains no shipment tracking link and grants no shipment-detail access.
-- Milestone emails use the existing Resend integration and `RESEND_API_KEY` / `EMAIL_FROM` configuration. Sender and recipient receive the applicable milestone and PDF attachments; the payer receives payment confirmation/receipt only.
+- Milestone emails use the existing Resend integration and `RESEND_API_KEY` / `EMAIL_FROM` configuration. Sender and recipient receive milestone emails and their party-specific PDF attachments only when the recorded contact email matches a verified Firebase account. The booking customer receives progress under the booking entitlement; the payer receives payment confirmation/receipt only unless that same account also holds booking-party or sender/recipient entitlement.
 - Notification intent is deduplicated by event, recipient and channel. Each Resend attempt is append-only; delivery is recorded only after provider acceptance, with at most three attempts. Persistent failures remain in the notification/attempt records. Document-generation failures are separately retained for operational follow-up and can be recovered when the same idempotent event is processed again.
 - No real-time in-app notification centre, chat, Realtime Database or custom WebSocket service is included. Email is the Phase 7 notification channel.
-- No Firestore rules, Firebase project/database provisioning, migration, live record edit or deployment was performed. Existing shipment document/notification adapter paths are reused; Cloudinary remains the existing asset provider.
+- No Firestore rules, Firebase project/database provisioning, migration, direct live record edit or deployment was performed. Document and notification records use the existing shipment namespace and adapter paths; per-shipment document-generation failure records are created on demand for operational follow-up. Cloudinary remains the existing asset provider.
 
 Updated validation still required:
 - `node --test tests/customer-tracking.test.mjs tests/phase7-delivery.test.mjs tests/parcel-timeline.test.mjs tests/parcel-movement.test.mjs`
