@@ -277,3 +277,55 @@
 .vl-custom-dimensions>span{font-size:10px;color:#7d8985}
 .vl-custom-dimensions .vl-form-row{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:520px){.vl-custom-dimensions .vl-form-row{grid-template-columns:1fr 1fr}.vl-custom-dimensions .vl-form-row label:last-child{grid-column:1/-1}}
+
+
+/* Landing-page navigation store shortcut and receive-item hero action. */
+.vl-nav-links .vl-nav-store{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  padding:11px 14px;
+  margin-left:-12px;
+  border:1px solid #e4b52d;
+  border-radius:4px;
+  background:#ffcf35;
+  color:#17282d;
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:-.01em;
+  box-shadow:0 5px 14px #b88b1c24;
+  transition:transform .2s,background .2s,box-shadow .2s;
+  white-space:nowrap;
+}
+.vl-nav-links .vl-nav-store:hover{
+  color:#17282d;
+  background:#f4bd28;
+  box-shadow:0 8px 18px #b88b1c35;
+  transform:translateY(-1px);
+}
+.vl-nav-links .vl-nav-store svg{flex:0 0 auto}
+.vl-receive-cta{
+  background:#f5e7b5;
+  color:#26383a;
+  border:1px solid #e5d18c;
+  text-decoration:none;
+}
+.vl-receive-cta:hover{
+  background:#f0d982;
+  border-color:#d7b84e;
+}
+@media(max-width:1100px){
+  .vl-nav-links{gap:12px}
+  .vl-nav-links .vl-nav-store{margin-left:0;padding:10px 11px;font-size:11px}
+}
+@media(max-width:800px){
+  .vl-nav-links .vl-nav-store{
+    justify-content:center;
+    margin:10px 0 4px;
+    padding:13px 14px;
+    border-radius:3px;
+    font-size:12px;
+  }
+  .vl-nav-links .vl-signin{margin-left:0}
+}
