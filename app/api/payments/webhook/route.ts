@@ -5,6 +5,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { createPaymentCommands } from "@/lib/shipment/payment-commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { processShipmentMilestone } from "@/lib/shipment/phase7-delivery.mjs";
 import { isShipmentPaymentWebhook, verifyPaystackWebhookSignature } from "@/lib/shipment/paystack-webhook.mjs";
 
 export const runtime = "nodejs";
@@ -131,6 +132,10 @@ export async function POST(request: Request) {
         providerReference: reference,
         idempotencyKey: `paystack_webhook_${shipmentEventKey}`,
       });
+      if (shipmentResult.eventId) {
+        try { await processShipmentMilestone({ runtime: shipmentRuntime, shipmentId: shipmentResult.shipmentId, eventId: shipmentResult.eventId }); }
+        catch (deliveryError) { console.error("Shipment confirmation document/email processing failed:", deliveryError); }
+      }
       return NextResponse.json({ received: true, shipmentStatus: shipmentResult.status });
     }
 
