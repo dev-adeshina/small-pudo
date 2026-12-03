@@ -1,0 +1,92 @@
+# Phase 7 — Shipment Tracking, Documents and Notifications
+
+**Implementation branch:** `feat/phase7-shipment-tracking-documents-notifications`  
+**Parent implementation:** PR #192, `feat/phase7-address-routing-and-parcel-pricing`  
+**Status:** M7.1 tracking access and customer-visible operational progress implemented; local tests/build and staging verification pending. Documents and email notifications remain subsequent Phase 7 slices.
+
+## Product deliverable
+
+Allow the booking customer, sender and recipient to follow authorized shipment progress, and provide the relevant shipment PDFs and email notifications at verified business milestones.
+
+This is the product roadmap's Phase 7. It is distinct from the address-routing and parcel-pricing correction branch, which is a prerequisite implementation stream.
+
+## M7.1 — Authenticated shipment tracking
+
+### Access rules
+
+- The booking customer retains the existing full shipment-detail view.
+- A sender or recipient may track a shipment only after signing in to a verified customer account whose verified email exactly matches the sender or recipient email recorded on the shipment.
+- A payer relationship alone grants no shipment-detail access.
+- Sender/recipient views expose only the relevant party's own contact details, a generic origin/destination label, parcel identification fields needed for tracking, and approved progress events.
+- Sender/recipient views do not expose the quotation, payment state, other party contact details, full address endpoints, customer issue actions, worker identities, operational measurements or evidence references.
+- No anonymous tracking token or unauthenticated shipment lookup is introduced.
+
+### Customer-visible event policy
+
+The following verified progress events are visible to the booking customer, sender and recipient:
+- Origin PUDO intake accepted, held, refused or explicitly resolved.
+- Origin collection arrival at the PUDO.
+- Acknowledged physical custody handover.
+- Destination PUDO inspection recorded.
+
+Worker assignment, pre-payment measurement inspection, detailed physical measurements, photographs, worker identity and internal operational events remain PUDO/Admin-only.
+
+The tracking API returns only event ID, event type, event time and the approved human-readable summary. It does not return the raw event or evidence payload.
+
+### M7.1 acceptance
+
+- Booking customer can still see their existing shipment timeline and booking/quotation/payment controls.
+- Verified sender and recipient accounts can find shipments by exact verified-email relationship.
+- A customer with no booking/sender/recipient relationship receives the same not-found response.
+- Payer-only identity does not grant tracking access.
+- Sender/recipient projections do not expose the other party's contact details, full addresses, quote/payment data, worker details or evidence references.
+- Internal assignment and inspection-detail events do not appear in the party timeline.
+- Event visibility and role resolution are covered by focused unit tests.
+
+## M7.2 — Shipment PDFs and immutable document records
+
+Required document types:
+1. Shipment confirmation, after booking confirmation.
+2. Payment receipt, after provider-verified successful payment.
+3. Shipment waybill, after booking confirmation.
+4. PUDO intake receipt, after actual origin PUDO custody acceptance.
+5. Delivery confirmation, after acknowledged recipient delivery or collection.
+
+Document generation must be idempotent per source business event and document type. Each generated version is immutable; a correction creates a new linked version. Document metadata records source event, type, version, generation time, checksum, storage reference and access classification. PDFs must be stored privately and delivered only through an authorized document endpoint.
+
+Default access:
+- Shipment confirmation, waybill, PUDO intake receipt and delivery confirmation: sender and recipient, subject to their shipment-party relationship.
+- Payment receipt: payer, with booking-customer access only when the booking customer is also the payer or has the applicable payment entitlement.
+- Admin: authorized operational access.
+- PUDO: only documents needed for its operational stage.
+
+## M7.3 — Event-driven email notifications
+
+- Email is the primary customer notification channel where configured.
+- Send milestone documents to the sender and recipient as specified by their party relationship; send payment receipts to the payer.
+- Notifications are triggered only by verified business events. Email delivery never changes shipment, payment, custody or delivery state.
+- Deduplicate by business event, intended recipient and channel. Record each attempt and outcome; provider acceptance is not proof of receipt.
+- Retry only within a bounded policy and preserve persistent failures for operational follow-up.
+- SMS and Telegram remain out of scope.
+
+## Existing policy boundaries retained
+
+- Booking customer, sender, recipient, payer and physical handover person remain distinct roles.
+- Payment alone does not grant shipment-detail access.
+- Assignment, dispatch intent and arrival do not prove custody.
+- Only an acknowledged physical handover changes custody.
+- Storefront orders and independent shipment bookings remain separate.
+- No Admin base PUDO fee configuration is introduced.
+- No new Firebase project/database, Firestore collection deployment, rules change, data migration or production data edit is included in this implementation branch.
+
+## Current implementation record
+
+M7.1 source changes:
+- `lib/shipment/customer-tracking.mjs`: verified-email party access resolution, customer-visible event allowlist and sanitized event projection.
+- `app/api/account/shipments/route.ts`: booking-customer, sender and recipient shipment history.
+- `app/api/account/shipments/[shipmentId]/route.ts`: role-scoped detail projection.
+- `app/account/shipment-history/page.tsx` and `app/account/shipments/[shipmentId]/page.tsx`: role-aware tracking presentation.
+- `app/api/pudo-partner/parcel-timeline/route.ts` and `app/api/pudo-partner/parcel-movements/route.ts`: approved progress-event visibility.
+- `tests/customer-tracking.test.mjs`: role, visibility and data-projection tests.
+
+M7.2 and M7.3 are not yet implemented. The sender/recipient document email policy must continue to respect verified account relationships and the payer's separate receipt entitlement.
