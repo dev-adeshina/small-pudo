@@ -71,6 +71,8 @@ jobs:
           tests/quotation-readiness-address-mapping.test.mjs
           tests/shipment-payment-commands.test.mjs
           tests/paystack-webhook.test.mjs
+          tests/customer-tracking.test.mjs
+          tests/phase7-delivery.test.mjs
 
       - name: Run production build
         run: npm run build
