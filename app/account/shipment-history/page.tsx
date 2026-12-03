@@ -19,6 +19,7 @@ type Shipment = {
   shipmentReference: string;
   serviceType: string;
   status: string;
+  accessRoles?: string[];
   createdAt: string;
   origin: { type: string; pudoLocationId?: string; city?: string };
   destination: { type: string; pudoLocationId?: string; city?: string };
@@ -74,7 +75,7 @@ export default function CustomerShipmentHistoryPage() {
       breadcrumbs={[{ label: "Customer", href: "/account" }, { label: "Shipment history" }]}
       topbarContent={<div className="vl-workspace__account-actions"><span>{user.email}</span><Button variant="outline" size="sm" onClick={signOut}>Sign out</Button></div>}>
       <div className="customer-page"><div className="customer-shell shipment-shell">
-        <div className="shipment-heading"><span className="eyebrow">VERILYFT / CUSTOMER SHIPMENTS</span><h1>Shipment <em>history.</em></h1><p>Review submitted shipments, current status and the latest recorded progress.</p></div>
+        <div className="shipment-heading"><span className="eyebrow">VERILYFT / CUSTOMER SHIPMENTS</span><h1>Shipment <em>history.</em></h1><p>Review shipments you booked, sent or are receiving, with their latest recorded progress.</p></div>
         {error && <p className="customer-error" role="alert">{error}</p>}
         <section className="customer-panel">
           <div className="customer-panel-heading"><div><span className="section-label">YOUR SHIPMENTS</span><h2>Shipment records</h2></div><span className="customer-order-count">{shipments.length} shipments</span></div>
@@ -85,6 +86,7 @@ export default function CustomerShipmentHistoryPage() {
                 <div><span className="shipment-draft-status">{shipment.shipmentReference}</span><strong>{pretty(shipment.serviceType)} <StatusBadge label={shipment.status} tone={shipment.status === "Delivered" ? "success" : "neutral"}/></strong>
                   <p>{shipment.parcels?.map(parcel => parcel.description).join(", ") || "Parcel details unavailable"}</p>
                   <small>Submitted {date(shipment.createdAt)}</small>
+                  {shipment.accessRoles && !shipment.accessRoles.includes("booking_customer") && <small>Tracking access: {shipment.accessRoles.map(role => role === "sender" ? "Sender" : "Recipient").join(" / ")}</small>}
                   {latest && <p><Truck size={14}/> Latest update: {latest.summary} · {date(latest.occurredAt)}</p>}
                 </div>
                 <Link href={`/account/shipments/${encodeURIComponent(shipment.shipmentId)}`} className="customer-secondary-action">Track shipment <ArrowRight size={16}/></Link>
