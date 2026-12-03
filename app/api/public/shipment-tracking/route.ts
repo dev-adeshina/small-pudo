@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
-import { isValidPublicShipmentReference, projectPublicShipmentPreview } from "@/lib/shipment/public-tracking.mjs";
+import { isValidPublicShipmentReference, projectPublicShipmentPreview, projectPublicShipmentJourney } from "@/lib/shipment/public-tracking.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,13 +26,12 @@ export async function GET(request: Request) {
     const shipment = shipmentDoc.data();
     const eventSnapshot = await shipments.doc(shipmentDoc.id).collection("events")
       .orderBy("occurredAt", "desc").limit(40).get();
-    const preview = projectPublicShipmentPreview({
-      shipment,
-      events: eventSnapshot.docs.map(doc => ({ ...doc.data(), eventId: doc.id })),
-    });
-    if (!preview) return response({ error: "We couldn't find a shipment with that reference. Check it and try again." }, 404);
+    const events = eventSnapshot.docs.map(doc => ({ ...doc.data(), eventId: doc.id }));
+    const preview = projectPublicShipmentPreview({ shipment, events });
+    const journey = projectPublicShipmentJourney({ shipment, events });
+    if (!preview || !journey) return response({ error: "We couldn't find a shipment with that reference. Check it and try again." }, 404);
 
-    return response({ success: true, preview });
+    return response({ success: true, preview, journey });
   } catch (error) {
     console.error("Public landing-page shipment preview failed:", error);
     return response({ error: "Tracking is temporarily unavailable. Please try again shortly." }, 503);
