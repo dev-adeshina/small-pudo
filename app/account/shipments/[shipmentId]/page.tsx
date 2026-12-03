@@ -65,6 +65,7 @@ export default function CustomerShipmentDetailPage() {
   const [error, setError] = useState("");
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState("");
+  const [documentDownloadingId, setDocumentDownloadingId] = useState<string | null>(null);
   const paymentIdempotencyKey = useRef<string | null>(null);
 
   const load = useCallback(async (currentUser: User) => {
@@ -116,6 +117,27 @@ export default function CustomerShipmentDetailPage() {
     }
   }
 
+  async function downloadDocument(documentId: string) {
+    if (!user || documentDownloadingId) return;
+    setDocumentDownloadingId(documentId);
+    setError("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(
+        `/api/account/shipments/${encodeURIComponent(shipmentId)}/documents/${encodeURIComponent(documentId)}`,
+        { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
+      );
+      const data = await response.json();
+      if (!response.ok || !data.success || typeof data.url !== "string") {
+        throw new Error(data.error ?? "Unable to prepare this document.");
+      }
+      window.location.assign(data.url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to download this document.");
+      setDocumentDownloadingId(null);
+    }
+  }
+
   async function signOut() { await signOutCustomer(); router.replace("/account/sign-in"); }
 
   if (checking || !user) return <main className="vl-workspace"><div className="vl-workspace__content"><FeedbackState variant="loading" title="Checking your customer account" description="Verifying your sign-in before opening shipment tracking." /></div></main>;
@@ -161,7 +183,7 @@ export default function CustomerShipmentDetailPage() {
             {(shipment.events ?? []).length === 0 ? <p>No tracking events have been recorded yet.</p> : <div className="shipment-draft-list">{shipment.events.map(event => <article className="shipment-draft-row" key={event.eventId}><div><span className="shipment-draft-status">{pretty(event.eventType)}</span><strong>{event.summary}</strong><small>{date(event.occurredAt)}</small></div></article>)}</div>}
           </section>
           <section className="customer-panel shipment-detail-card shipment-detail-documents"><div className="customer-panel-heading"><div><span className="section-label">05 / DOCUMENTS</span><h2>Shipment documents</h2></div><FileText size={22}/></div>
-            {(shipment.documents ?? []).length === 0 ? <p>Documents will appear here when they are issued for your shipment.</p> : (shipment.documents ?? []).map(document => <article className="shipment-draft-row" key={document.documentId}><div><strong>{pretty(document.documentType)}</strong><small>Version {document.version} · {date(document.generatedAt)}</small></div></article>)}
+            {(shipment.documents ?? []).length === 0 ? <p>Documents will appear here when they are issued for your shipment.</p> : (shipment.documents ?? []).map(document => <article className="shipment-draft-row" key={document.documentId}><div><strong>{pretty(document.documentType)}</strong><small>Version {document.version} · {date(document.generatedAt)}</small></div><button type="button" className="customer-secondary-action" disabled={documentDownloadingId !== null} onClick={() => void downloadDocument(document.documentId)}>{documentDownloadingId === document.documentId ? "Preparing PDF..." : "Download PDF"}</button></article>)}
           </section>
         </> : <section className="customer-panel"><h2>Shipment not found</h2><p>This shipment is unavailable or does not belong to your customer account.</p></section>}
       </div></div>
