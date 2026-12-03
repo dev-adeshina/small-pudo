@@ -426,3 +426,39 @@
   .vl-tracking-gate .vl-button,
   .vl-tracking-gate .vl-tracking-create{min-height:48px}
 }
+
+
+/* Live landing-page route estimate and customer-account handoff. */
+.vl-quote-estimate-card{
+  display:grid;
+  gap:8px;
+  max-width:420px;
+  margin:18px auto 16px;
+  padding:22px;
+  text-align:center;
+  background:#f2f6f2;
+  border:1px solid #dce7df;
+  border-radius:4px;
+}
+.vl-quote-estimate-card small{
+  color:#718078;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.12em;
+}
+.vl-quote-estimate-card>strong:not(.vl-estimate){
+  color:#1c3832;
+  font-size:25px;
+  letter-spacing:-.04em;
+}
+.vl-quote-estimate-card .vl-estimate{
+  margin:0;
+  color:#9a7416;
+  font-size:clamp(27px,5vw,36px);
+}
+.vl-journey-auth-gate{max-width:460px}
+.vl-journey-auth-gate .vl-tracking-create{min-height:50px}
+.vl-demo-result .vl-demo-disclaimer{max-width:470px}
+@media(max-width:600px){
+  .vl-quote-estimate-card{padding:18px 14px}
+}
