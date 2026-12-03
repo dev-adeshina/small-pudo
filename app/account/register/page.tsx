@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { FirebaseError } from "firebase/app";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 
@@ -17,6 +17,18 @@ export default function CustomerRegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [registered, setRegistered] = useState(false);
+  const [signInHref, setSignInHref] = useState("/account/sign-in");
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("next");
+    if (!requested) return;
+    try {
+      const safe = new URL(requested, window.location.origin);
+      if (safe.origin === window.location.origin && safe.pathname.startsWith("/") && !safe.pathname.startsWith("//")) {
+        setSignInHref(`/account/sign-in?next=${encodeURIComponent(safe.pathname + safe.search + safe.hash)}`);
+      }
+    } catch { /* Ignore an invalid return path. */ }
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 
@@ -142,7 +154,7 @@ export default function CustomerRegisterPage() {
               </p>
 
               <Link
-                href="/account/sign-in"
+                href={signInHref}
                 className="verify-login-button"
               >
                 Continue to sign in
@@ -260,7 +272,7 @@ export default function CustomerRegisterPage() {
 
               <p className="auth-footer">
                 Already have an account?{" "}
-                <Link href="/account/sign-in">Sign in</Link>
+                <Link href={signInHref}>Sign in</Link>
               </p>
             </>
           )}
