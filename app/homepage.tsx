@@ -12,6 +12,7 @@ import NigerianLocationField from './components/nigerian-location-field';
 import './homepage.css';
 
 type Journey = 'send' | 'pickup' | 'quote' | 'track' | null;
+type TrackingPreview = { shipmentReference: string; latestUpdate: string; lastUpdatedAt: string | null };
 
 const journeys = [
   { id: 'send' as const, label: 'Send an item', detail: 'Arrange a delivery', icon: Package, action: 'Start sending' },
@@ -34,17 +35,39 @@ export default function HomePage() {
   const [trackingRef, setTrackingRef] = useState('');
   const [itemType, setItemType] = useState('');
   const [boxSize, setBoxSize] = useState('');
+  const [trackingPreview, setTrackingPreview] = useState<TrackingPreview | null>(null);
+  const [trackingError, setTrackingError] = useState('');
+  const [trackingLoading, setTrackingLoading] = useState(false);
 
   function openJourney(next: Journey) {
     setResult(false);
+    setTrackingPreview(null);
+    setTrackingError('');
     setItemType('');
     setBoxSize('');
     setJourney(next);
     setMobileOpen(false);
   }
 
-  function submitDemo(event: FormEvent<HTMLFormElement>) {
+  async function submitDemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (journey === 'track') {
+      setTrackingError('');
+      setTrackingPreview(null);
+      setTrackingLoading(true);
+      try {
+        const response = await fetch(`/api/public/shipment-tracking?reference=${encodeURIComponent(trackingRef.trim().toUpperCase())}`, { method: 'GET', cache: 'no-store', headers: { Accept: 'application/json' } });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success || !data.preview) throw new Error(data.error || 'Unable to retrieve this tracking preview. Please try again.');
+        setTrackingPreview(data.preview as TrackingPreview);
+        setResult(true);
+      } catch (error) {
+        setTrackingError(error instanceof Error ? error.message : 'Unable to retrieve this tracking preview. Please try again.');
+      } finally {
+        setTrackingLoading(false);
+      }
+      return;
+    }
     const unselected = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('[data-location-input]'))
       .find((input) => input.dataset.locationValid !== 'true');
     if (unselected) {
@@ -179,12 +202,12 @@ export default function HomePage() {
       {journey && <div className="vl-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeJourney(); }}>
         <section className="vl-modal" role="dialog" aria-modal="true" aria-labelledby="vl-modal-title">
           <button className="vl-modal-close" onClick={closeJourney} aria-label="Close"><X size={20} /></button>
-          <div className="vl-modal-heading"><span className="vl-eyebrow">VERILYFT SERVICE PREVIEW</span><h2 id="vl-modal-title">{journey === 'send' ? 'Send an item' : journey === 'pickup' ? 'Request a pickup' : journey === 'quote' ? 'Get an estimate' : 'Track an item'}</h2><p>This is a demonstration only. Nothing will be booked, charged or saved.</p></div>
-          {result ? <div className="vl-demo-result"><span className="vl-result-icon"><CheckCircle2 size={28} /></span><h3>{journey === 'track' ? 'Demo tracking preview' : journey === 'quote' ? 'Your illustrative estimate' : 'Your details look good'}</h3>
-            {journey === 'quote' ? <><strong className="vl-estimate">₦4,500 – ₦7,500</strong><p>Illustrative demo range only. This is not a live quote and is not valid for booking.</p></> : journey === 'track' ? <><p>Reference <strong>{trackingRef || 'DEMO-12345'}</strong> is being shown as a sample tracking journey.</p><div className="vl-demo-timeline"><span className="done">Request received <small>Sample event</small></span><span>In transit <small>Sample event</small></span><span>Ready for collection <small>Sample event</small></span></div><p className="vl-demo-disclaimer">These are example statuses, not the location or status of a real parcel.</p></> : <p>Your information has only been checked in this page preview. No request or booking has been created.</p>}
+          <div className="vl-modal-heading"><span className="vl-eyebrow">VERILYFT SERVICE PREVIEW</span><h2 id="vl-modal-title">{journey === 'send' ? 'Send an item' : journey === 'pickup' ? 'Request a pickup' : journey === 'quote' ? 'Get an estimate' : 'Track an item'}</h2><p>{journey === 'track' ? 'See a brief shipment update. Sign in or create an account to follow the full journey.' : 'This is a demonstration only. Nothing will be booked, charged or saved.'}</p></div>
+          {result ? <div className="vl-demo-result"><span className="vl-result-icon"><CheckCircle2 size={28} /></span><h3>{journey === 'track' ? 'Your shipment update' : journey === 'quote' ? 'Your illustrative estimate' : 'Your details look good'}</h3>
+            {journey === 'quote' ? <><strong className="vl-estimate">₦4,500 – ₦7,500</strong><p>Illustrative demo range only. This is not a live quote and is not valid for booking.</p></> : journey === 'track' ? <><p className="vl-tracking-reference">Tracking reference <strong>{trackingPreview?.shipmentReference}</strong></p><div className="vl-public-tracking-status"><span className="vl-public-tracking-dot" /><div><small>Latest shipment update</small><strong>{trackingPreview?.latestUpdate}</strong><small>{trackingPreview?.lastUpdatedAt ? new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(trackingPreview.lastUpdatedAt)) : 'Update time unavailable'}</small></div></div><p className="vl-demo-disclaimer">This is a limited tracking preview. Sign in to see the full shipment timeline, movement details and available documents.</p><div className="vl-tracking-gate"><Link href="/account/sign-in" className="vl-button vl-button-dark">Sign in to view full tracking <ArrowRight size={17} /></Link><Link href="/account/register" className="vl-tracking-create">Create an account <ArrowUpRight size={16} /></Link></div></> : <p>Your information has only been checked in this page preview. No request or booking has been created.</p>}
             <button className="vl-button vl-button-dark" onClick={closeJourney}>Close preview <ArrowRight size={17} /></button>
           </div> : <form className="vl-demo-form" onSubmit={submitDemo}>
-            {journey === 'track' ? <label>Tracking reference<input required value={trackingRef} onChange={(e) => setTrackingRef(e.target.value)} placeholder="e.g. VL-123456" /></label> : <>
+            {journey === 'track' ? <label>Tracking reference<input required value={trackingRef} onChange={(e) => setTrackingRef(e.target.value.toUpperCase())} placeholder="e.g. VLY-20261203-ABC234" maxLength={19} autoCapitalize="characters" autoComplete="off" /></label>{trackingError && <p className="vl-tracking-error" role="alert">{trackingError}</p>} : <>
               <div className="vl-form-row"><label>{journey === 'pickup' ? 'Your name' : 'Full name'}<input required minLength={2} placeholder="Enter your name" /></label><label>Phone number<input required type="tel" minLength={7} placeholder="+234 ..." /></label></div>
               <label>Email address<input required type="email" placeholder="you@example.com" /></label>
               {journey !== 'pickup' && <div className="vl-form-row vl-location-row"><NigerianLocationField variant="landing" label="From" placeholder="Start typing a Nigerian city" /><NigerianLocationField variant="landing" label="To" placeholder="Start typing a Nigerian city" /></div>}
@@ -209,8 +232,8 @@ export default function HomePage() {
                 </div>}
               </>}
             </>}
-            <button className="vl-button vl-button-dark vl-form-submit" type="submit">{journey === 'track' ? 'View demo tracking' : journey === 'quote' ? 'Show illustrative estimate' : 'Preview details'} <ArrowUpRight size={18} /></button>
-            <small className="vl-form-footnote"><ShieldCheck size={14} /> Demo only · Your entries are not sent to a server or stored.</small>
+            <button className="vl-button vl-button-dark vl-form-submit" type="submit" disabled={journey === 'track' && trackingLoading}>{journey === 'track' ? trackingLoading ? 'Checking reference…' : 'Preview shipment update' : journey === 'quote' ? 'Show illustrative estimate' : 'Preview details'} <ArrowUpRight size={18} /></button>
+            <small className="vl-form-footnote"><ShieldCheck size={14} /> {journey === 'track' ? 'Limited public preview · Full tracking requires an account.' : 'Demo only · Your entries are not sent to a server or stored.'}</small>
           </form>}
         </section>
       </div>}
