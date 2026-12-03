@@ -11,6 +11,7 @@ test("PUDO to PUDO provider pickup journey uses confirmed physical milestones", 
   const milestones = projectShipmentMilestones({
     shipment: { serviceType: "pudo_to_pudo", origin: { type: "pudo" }, destination: { type: "pudo" } },
     events: [
+      at("shipment_submitted", null, "2026-12-01T07:30:00.000Z"),
       at("payment_verified_booking_confirmed", null, "2026-12-01T08:00:00.000Z"),
       at("intake_accepted", null, "2026-12-01T09:00:00.000Z"),
       at("custody_handover_recorded", "provider_pickup", "2026-12-01T10:00:00.000Z"),
@@ -19,7 +20,7 @@ test("PUDO to PUDO provider pickup journey uses confirmed physical milestones", 
     ],
   });
   assert.deepEqual(milestones.map(item => item.id), [
-    "confirmed", "origin_intake", "provider_pickup", "in_transit",
+    "submitted", "confirmed", "origin_intake", "provider_pickup", "in_transit",
     "destination_pudo", "destination_inspection", "ready_for_collection", "recipient_collection",
   ]);
   assert.equal(milestones.find(item => item.id === "in_transit").status, "completed");
