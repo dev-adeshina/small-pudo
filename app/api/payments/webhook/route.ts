@@ -132,7 +132,7 @@ export async function POST(request: Request) {
         providerReference: reference,
         idempotencyKey: `paystack_webhook_${shipmentEventKey}`,
       });
-      if (shipmentResult.eventId) {
+      if (shipmentResult.status === "Confirmed") {
         try { await processShipmentMilestone({ runtime: shipmentRuntime, shipmentId: shipmentResult.shipmentId, eventId: shipmentResult.eventId }); }
         catch (deliveryError) { console.error("Shipment confirmation document/email processing failed:", deliveryError); }
       }
