@@ -38,6 +38,15 @@ function number(value: unknown, label: string): number {
 function normalized(value: string) {
   return value.toLocaleLowerCase("en-NG").replace(/[^a-z0-9]+/g, " ").trim();
 }
+function normalizeLandingState(value: string) {
+  const canonical = normalizeNigerianState(value);
+  if (canonical) return canonical;
+  const withoutSuffix = value.trim().replace(/\\s+state$/i, "");
+  return normalizeNigerianState(withoutSuffix) ??
+    (["fct", "abuja", "federal capital territory"].includes(normalized(value))
+      ? "Federal Capital Territory"
+      : null);
+}
 async function resolveCity(city: string, state: string): Promise<Coordinates> {
   const candidates = await searchOpenRouteServiceAddressCandidates({
     query: city + ", " + state + ", Nigeria",
@@ -115,9 +124,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The estimate request contains unsupported fields." }, { status: 400 });
     }
     const originCity = normalizePudoCity(clean(origin.city, "Origin city"));
-    const originState = normalizeNigerianState(clean(origin.state, "Origin state"));
+    const originState = normalizeLandingState(clean(origin.state, "Origin state"));
     const destinationCity = normalizePudoCity(clean(destination.city, "Destination city"));
-    const destinationState = normalizeNigerianState(clean(destination.state, "Destination state"));
+    const destinationState = normalizeLandingState(clean(destination.state, "Destination state"));
     if (!originCity || !originState || !destinationCity || !destinationState) {
       throw new TypeError("Choose valid Nigerian cities and states.");
     }
