@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { getParcelHandoverRule, isSelectedProviderHandover, transitionParcelCustody } from "@/lib/shipment/parcel-movement.mjs";
+import { shipmentEventVisibility } from "@/lib/shipment/customer-tracking.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -187,7 +188,7 @@ export async function POST(request: Request) {
           measurements: body.measurements, condition: body.condition, packagingCondition: body.packagingCondition,
           inspectionResult: body.inspectionResult, contentsMatch: body.contentsMatch === true,
           visibleDamage: body.visibleDamage === true, discrepancy: body.discrepancy ?? null,
-          photoEvidenceIds: photos, visibility: ["pudo", "admin"],
+          photoEvidenceIds: photos, visibility: shipmentEventVisibility("destination_inspection_recorded"),
           summary: "Destination PUDO physical inspection recorded; parcel custody remains with the destination PUDO.",
         };
         tx.update(parcelRef, { destinationInspection: {
@@ -294,7 +295,8 @@ export async function POST(request: Request) {
         recipientName: body.recipientName ?? null, recipientPhone: body.recipientPhone ?? null,
         receivedByWorkerId: receivingWorkerId || null,
         receivedByWorkerName: otherWorker?.data()?.name ?? (receiverType === "pudo" ? worker.data()?.name : null),
-        receiverAcknowledged: true, photoEvidenceIds: photos, occurredAt: now, visibility: ["pudo", "admin"],
+        receiverAcknowledged: true, photoEvidenceIds: photos, occurredAt: now,
+        visibility: shipmentEventVisibility(handoverType === "origin_collection_arrived" ? "pudo_arrival_recorded" : "custody_handover_recorded"),
         summary: changesCustody
           ? "Physical parcel handover recorded; custody transferred to the acknowledged receiving party."
           : "Collected parcel arrived at the origin PUDO for inspection; the assigned collection worker remains responsible until intake acceptance.",
