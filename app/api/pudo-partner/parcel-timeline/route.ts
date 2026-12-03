@@ -5,6 +5,7 @@ import { authorizePudoPartner } from "@/lib/server/pudo-partner-workspace-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
 import { custodyTransition, isAssignedParcelWorker, validateParcelActivity } from "@/lib/shipment/parcel-timeline.mjs";
 import { evaluatePrepaymentInspection } from "@/lib/shipment/prepayment-inspection.mjs";
+import { shipmentEventVisibility } from "@/lib/shipment/customer-tracking.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -315,7 +316,7 @@ export async function POST(request: Request) {
         eventType: activityType, actor: { type: "pudo_partner", id: auth.uid },
         performedByWorkerId: workerId, performedByWorkerName: worker.data()?.name ?? null,
         performedByWorkerRole: worker.data()?.role ?? null, locationId, occurredAt: now,
-        visibility: ["pudo", "admin"], photoEvidenceIds: body.photoEvidenceIds ?? [],
+        visibility: shipmentEventVisibility(activityType), photoEvidenceIds: body.photoEvidenceIds ?? [],
       };
       if (activityType === "worker_assigned") {
         tx.update(parcelRef, { assignedWorkerId: workerId, assignedWorkerLocationId: locationId, assignedWorkerAt: now });
