@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { projectShipmentTrackingEvent, resolveShipmentTrackingAccess } from "@/lib/shipment/customer-tracking.mjs";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ shipmentId: string }> };
@@ -21,15 +22,21 @@ export async function GET(request: Request, context: Context) {
     const runtime = createShipmentFirestoreRuntime();
     const shipmentRef = runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(shipmentId);
     const shipmentSnapshot = await shipmentRef.get();
-    if (!shipmentSnapshot.exists || shipmentSnapshot.data()?.customerId !== customer.uid) {
-      return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
-    }
+    if (!shipmentSnapshot.exists) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
+    const shipmentData = shipmentSnapshot.data()!;
+    const authenticatedUser = await adminAuth.getUser(customer.uid);
+    const accessRoles = resolveShipmentTrackingAccess({
+      shipment: shipmentData,
+      userId: customer.uid,
+      verifiedEmail: authenticatedUser.emailVerified ? authenticatedUser.email : null,
+    });
+    if (accessRoles.length === 0) return NextResponse.json({ error: "Shipment not found." }, { status: 404 });
+    const isBookingCustomer = accessRoles.includes("booking_customer");
     const [parcels, events, documents] = await Promise.all([
       runtime.db.collection("verilyftShipmentData").doc("v1").collection("parcels").where("shipmentId", "==", shipmentId).get(),
       shipmentRef.collection("events").orderBy("occurredAt", "asc").get(),
       shipmentRef.collection("documents").orderBy("generatedAt", "asc").get(),
     ]);
-    const shipmentData = shipmentSnapshot.data()!;
     const [originPudo, destinationPudo] = await Promise.all([
       shipmentData.origin?.type === "pudo" && typeof shipmentData.origin.pudoLocationId === "string"
         ? runtime.db.collection("pudoLocations").doc(shipmentData.origin.pudoLocationId).get()
@@ -93,24 +100,33 @@ export async function GET(request: Request, context: Context) {
         createdAt: shipmentData.createdAt,
         submittedAt: shipmentData.submittedAt,
         updatedAt: shipmentData.updatedAt,
-        sender: shipmentData.sender,
-        recipient: shipmentData.recipient,
-        origin: displayEndpoint(shipmentData.origin, originPudo),
-        destination: displayEndpoint(shipmentData.destination, destinationPudo),
-        paymentStatus: shipmentData.paymentStatus,
-        bookingConfirmedAt: shipmentData.bookingConfirmedAt,
-        currentQuote,
-        parcels: parcels.docs.map((item: { id: string; data(): Record<string, unknown> }) => ({ ...item.data(), parcelId: item.id })),
-        events: events.docs.map((item: { id: string; data(): Record<string, unknown> }) => {
+        sender: isBookingCustomer || accessRoles.includes("sender")
+          ? { fullName: shipmentData.sender?.fullName ?? null, phone: isBookingCustomer ? shipmentData.sender?.phone ?? null : null, email: isBookingCustomer ? shipmentData.sender?.email ?? null : authenticatedUser.email ?? null }
+          : { fullName: null, phone: null, email: null },
+        recipient: isBookingCustomer || accessRoles.includes("recipient")
+          ? { fullName: shipmentData.recipient?.fullName ?? null, phone: isBookingCustomer ? shipmentData.recipient?.phone ?? null : null, email: isBookingCustomer ? shipmentData.recipient?.email ?? null : authenticatedUser.email ?? null }
+          : { fullName: null, phone: null, email: null },
+        origin: isBookingCustomer ? displayEndpoint(shipmentData.origin, originPudo) : { type: "address", addressDescription: "Origin", city: "", state: "", country: "" },
+        destination: isBookingCustomer ? displayEndpoint(shipmentData.destination, destinationPudo) : { type: "address", addressDescription: "Destination", city: "", state: "", country: "" },
+        accessRoles,
+        paymentStatus: isBookingCustomer ? shipmentData.paymentStatus : null,
+        bookingConfirmedAt: isBookingCustomer ? shipmentData.bookingConfirmedAt : null,
+        currentQuote: isBookingCustomer ? currentQuote : null,
+        parcels: parcels.docs.map((item: { id: string; data(): Record<string, unknown> }) => {
           const record = item.data();
-          return { eventId: item.id, eventType: record.eventType, occurredAt: record.occurredAt, summary: record.summary, visibility: record.visibility };
-        }).filter((item: Record<string, unknown>) => Array.isArray(item.visibility) && item.visibility.includes("customer"))
-          .map((item: Record<string, unknown>) => { const customerEvent = { ...item }; delete customerEvent.visibility; return customerEvent; }),
+          return isBookingCustomer
+            ? { ...record, parcelId: item.id }
+            : { parcelId: item.id, packageType: record.packageType, description: record.description, quantity: record.quantity };
+        }),
+        events: events.docs.map((item: { id: string; data(): Record<string, unknown> }) =>
+          projectShipmentTrackingEvent({ ...item.data(), eventId: item.id }, accessRoles)
+        ).filter(Boolean),
         documents: documents.docs.map((item: { id: string; data(): Record<string, unknown> }) => {
           const record = item.data();
           return { documentId: item.id, documentType: record.documentType, version: record.version, contentType: record.contentType, sizeBytes: record.sizeBytes, generatedAt: record.generatedAt, access: record.access };
-        }).filter((item: Record<string, unknown>) => Array.isArray(item.access) && item.access.includes("customer"))
-          .map((item: Record<string, unknown>) => { const customerDocument = { ...item }; delete customerDocument.access; return customerDocument; }),
+        }).filter((item: Record<string, unknown>) => Array.isArray(item.access) &&
+          (isBookingCustomer ? item.access.includes("customer") : accessRoles.some(role => item.access?.includes(role))))
+          .map((item: Record<string, unknown>) => { const partyDocument = { ...item }; delete partyDocument.access; return partyDocument; }),
       },
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
