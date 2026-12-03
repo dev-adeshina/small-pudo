@@ -2,7 +2,7 @@
 
 **Implementation branch:** `feat/phase7-shipment-tracking-documents-notifications`  
 **Parent implementation:** PR #192, `feat/phase7-address-routing-and-parcel-pricing`  
-**Status:** M7.1 tracking, M7.2 shipment PDFs and M7.3 milestone email delivery are implemented on this branch. Updated automated tests, production build and staging verification are pending.
+**Status:** M7.1 tracking, M7.2 shipment PDFs and M7.3 milestone email delivery are implemented on this branch. GitHub Actions run #36 passed all 111 focused tests and the production build; staging end-to-end verification remains pending.
 
 ## Product deliverable
 
@@ -101,9 +101,15 @@ M7.2 and M7.3 implementation record:
 - No real-time in-app notification centre, chat, Realtime Database or custom WebSocket service is included. Email is the Phase 7 notification channel.
 - No Firestore rules, Firebase project/database provisioning, migration, direct live record edit or deployment was performed. Document and notification records use the existing shipment namespace and adapter paths; per-shipment document-generation failure records are created on demand for operational follow-up. Cloudinary remains the existing asset provider.
 
-Updated validation still required:
-- `node --test tests/customer-tracking.test.mjs tests/phase7-delivery.test.mjs tests/parcel-timeline.test.mjs tests/parcel-movement.test.mjs`
-- `npm run build`
-- Staging verification of booking confirmation, payer receipt isolation, sender/recipient document access, intake receipt, final delivery confirmation, and email failure/deduplication behaviour.
+Automated validation:
+- GitHub Actions “Shipment workflow validation” run #36: 111 tests passed, 0 failed.
+- Production build passed.
+
+Staging verification still required:
+- Booking confirmation and sender/recipient-specific waybills.
+- Payer-only receipt access and email.
+- PUDO intake receipt after accepted custody.
+- Delivery confirmation after recipient collection/delivery.
+- Verified-account email recipient checks, notification deduplication and bounded failure handling.
 
 The sender/recipient document email policy continues to respect verified account relationships and the payer's separate receipt entitlement.
