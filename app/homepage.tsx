@@ -71,10 +71,10 @@ export default function HomePage() {
           <a href="#services" onClick={() => setMobileOpen(false)}>Our services</a>
           <a href="#how-it-works" onClick={() => setMobileOpen(false)}>How it works</a>
           <Link href="/products" onClick={() => setMobileOpen(false)}>Online store</Link>
-          <Link href="/products" className="vl-nav-store" onClick={() => setMobileOpen(false)}>Explore the store <ArrowUpRight size={15} /></Link>
           <Link href="/about" onClick={() => setMobileOpen(false)}>About us</Link>
           <Link href="/contact" onClick={() => setMobileOpen(false)}>Contact</Link>
           <Link href="/account/sign-in" className="vl-signin" onClick={() => setMobileOpen(false)}>Sign in</Link>
+          <Link href="/products" className="vl-nav-store" onClick={() => setMobileOpen(false)}>Explore the store <ArrowUpRight size={15} /></Link>
           <Link href="/account/register" className="vl-nav-cta" onClick={() => setMobileOpen(false)}>Get started <ArrowUpRight size={16} /></Link>
         </nav>
       </header>
