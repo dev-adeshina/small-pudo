@@ -127,7 +127,9 @@ export async function GET(request: Request, context: Context) {
         }).filter((item: Record<string, unknown>) => {
           const access = item.access;
           if (!Array.isArray(access)) return false;
-          return isBookingCustomer ? access.includes("customer") : accessRoles.some(role => access.includes(role));
+          return (isBookingCustomer && access.includes("customer")) ||
+            accessRoles.some(role => access.includes(role)) ||
+            (record.payerUid === customer.uid && access.includes("payer"));
         })
           .map((item: Record<string, unknown>) => { const partyDocument = { ...item }; delete partyDocument.access; return partyDocument; }),
       },
