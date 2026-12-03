@@ -122,3 +122,13 @@ Staging verification still required:
 - Verified-account email recipient checks, notification deduplication and bounded failure handling.
 
 The sender/recipient document email policy continues to respect verified account relationships and the payer's separate receipt entitlement.
+
+
+## Landing-page send and quote handoff
+
+- The landing-page **Get a quote** form resolves the selected Nigerian cities server-side, calculates a driving-road route using the currently published Admin routing provider, and reuses the canonical parcel transport-pricing calculation.
+- The preview returns road distance and an indicative intercity transport component only. It is not a payable quote and does not include partner-configured PUDO service fees, optional local collection/delivery services, or the final operational endpoint selections. The customer workspace remains authoritative for the complete quotation.
+- The public estimate endpoint is read-only: it creates no shipment, quote, pricing snapshot, or Firestore write. It accepts city/state and declared parcel inputs only; it never accepts client-supplied coordinates, distance, rate, or amount.
+- The landing-page **Send an item** form offers account sign-in or registration after the user completes the initial details. A short-lived browser session draft carries sender details, selected cities and declared measurements into /account/shipments/new; it is removed after the booking workspace reads it.
+- Customer sign-in and the post-registration sign-in link preserve a same-origin return path to the shipment workspace. Registration still requires email verification before sign-in.
+- No Admin authentication is exposed or bypassed, no Admin route endpoint is made public, and no Firebase rules, resources, or stored records are changed by this landing-page flow.
