@@ -71,6 +71,7 @@ export default function HomePage() {
           <a href="#services" onClick={() => setMobileOpen(false)}>Our services</a>
           <a href="#how-it-works" onClick={() => setMobileOpen(false)}>How it works</a>
           <Link href="/products" onClick={() => setMobileOpen(false)}>Online store</Link>
+          <Link href="/products" className="vl-nav-store" onClick={() => setMobileOpen(false)}>Explore the store <ArrowUpRight size={15} /></Link>
           <Link href="/about" onClick={() => setMobileOpen(false)}>About us</Link>
           <Link href="/contact" onClick={() => setMobileOpen(false)}>Contact</Link>
           <Link href="/account/sign-in" className="vl-signin" onClick={() => setMobileOpen(false)}>Sign in</Link>
@@ -92,7 +93,7 @@ export default function HomePage() {
           <div className="vl-hero-actions">
             <button className="vl-button vl-button-dark" onClick={() => openJourney('send')}>Send an item <ArrowUpRight size={18} /></button>
             <button className="vl-button vl-quote-cta" onClick={() => openJourney('quote')}>Get a quote <ArrowUpRight size={18} /></button>
-            <Link className="vl-button vl-store-cta" href="/products">Explore the store <ArrowRight size={17} /></Link>
+            <button className="vl-button vl-receive-cta" onClick={() => openJourney('track')}>Receive an item <ArrowRight size={17} /></button>
           </div>
           <form className="vl-track-search" onSubmit={(event) => { event.preventDefault(); openJourney('track'); }}><Search size={19} /><input aria-label="Tracking reference" value={trackingRef} onChange={(event) => setTrackingRef(event.target.value)} placeholder="Enter your tracking number" /><button type="submit">Track item <ArrowRight size={16} /></button></form><div className="vl-hero-trust"><ShieldCheck size={17} /><span>A clearer, more convenient way to move items.</span></div>
         </div>
