@@ -329,3 +329,18 @@
   }
   .vl-nav-links .vl-signin{margin-left:0}
 }
+
+
+/* Stronger, distinct accent for the Receive an item hero action. */
+.vl-receive-cta{
+  background:#91d8c0;
+  color:#173b36;
+  border:1px solid #70c5a8;
+  box-shadow:0 6px 16px #398f7426;
+}
+.vl-receive-cta:hover{
+  background:#79cbae;
+  border-color:#5bb995;
+  box-shadow:0 9px 20px #398f7433;
+}
+.vl-receive-cta svg{color:#245c4d}
