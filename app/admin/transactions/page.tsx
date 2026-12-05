@@ -43,7 +43,9 @@ export default function AdminTransactionsPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [sourceFilter, setSourceFilter] = useState("all");\n  const [currentPage, setCurrentPage] = useState(1);\n  const pageSize = 10;
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   const load = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -88,7 +90,12 @@ export default function AdminTransactionsPage() {
     );
   }, [transactions, search, statusFilter, sourceFilter]);
 
-  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, sourceFilter]);\n\n  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));\n  const pageTransactions = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);\n\n  const totals = useMemo(() => ({
+  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, sourceFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageTransactions = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const totals = useMemo(() => ({
     successful: transactions.filter(item => item.status === "successful").length,
     pending: transactions.filter(item => item.status === "pending").length,
     attention: transactions.filter(item => ["failed", "abandoned", "expired", "review_required"].includes(item.status)).length,
@@ -144,7 +151,14 @@ export default function AdminTransactionsPage() {
               </tr>)}</tbody>
             </table>
           </div>
-          <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">\n            <p className="text-sm text-slate-500">Showing <span className="font-semibold text-slate-800">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)}</span> of <span className="font-semibold text-slate-800">{filtered.length}</span> matching payments</p>\n            <div className="flex items-center justify-between gap-2 sm:justify-end">\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" leadingIcon={<ChevronLeft size={15} />} disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Previous</Button>\n              <span className="min-w-20 text-center text-sm font-medium text-slate-700">Page {currentPage} of {totalPages}</span>\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" trailingIcon={<ChevronRight size={15} />} disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Next</Button>\n            </div>\n          </div>
+          <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-500">Showing <span className="font-semibold text-slate-800">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)}</span> of <span className="font-semibold text-slate-800">{filtered.length}</span> matching payments</p>
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" leadingIcon={<ChevronLeft size={15} />} disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Previous</Button>
+              <span className="min-w-20 text-center text-sm font-medium text-slate-700">Page {currentPage} of {totalPages}</span>
+              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" trailingIcon={<ChevronRight size={15} />} disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Next</Button>
+            </div>
+          </div>
         </SurfaceCard>}
       <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={() => void logout()}>Sign out</Button></div>
     </WorkspaceShell>
