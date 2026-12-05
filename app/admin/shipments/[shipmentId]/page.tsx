@@ -484,11 +484,11 @@ export default function AdminShipmentDetailPage() {
               </div>
               <div className="vl-admin-preparation-progress-track" role="progressbar" aria-label="Preparation progress" aria-valuemin={0} aria-valuemax={7} aria-valuenow={completedStepCount}><span style={{ width: `${(completedStepCount / 7) * 100}%` }} /></div>
               <nav className="vl-admin-preparation-stepper" aria-label="Preparation steps">
-                {workflowSteps.map((step) => <button key={step.id} type="button" className={`vl-admin-preparation-stepper-item ${activePreparationStep === step.id ? "is-active" : ""} ${step.complete ? "is-complete" : ""}`} onClick={() => goToPreparationStep(step.id)} aria-current={activePreparationStep === step.id ? "step" : undefined}>
-                  <span className="vl-admin-preparation-stepper-icon">{step.complete ? <CheckCircle2 size={17} /> : <Circle size={17} />}</span><span className="vl-admin-preparation-stepper-copy"><strong>{step.short}</strong><small>{step.complete ? "Completed" : `Step ${step.id}`}</small></span>
+                {workflowSteps.map((step) => <button key={step.id} type="button" className={`vl-admin-preparation-stepper-item ${activePreparationStep === step.id ? "is-active" : ""} ${step.complete ? "is-complete" : ""}`} onClick={() => goToPreparationStep(step.id)} disabled={step.id > firstIncompleteStep} aria-current={activePreparationStep === step.id ? "step" : undefined}>
+                  <span className="vl-admin-preparation-stepper-icon">{step.complete ? <CheckCircle2 size={17} /> : <Circle size={17} />}</span><span className="vl-admin-preparation-stepper-copy"><strong>{step.short}</strong><small>{step.complete ? "Completed" : step.id === firstIncompleteStep ? "Current step" : "Waiting"}</small></span>
                 </button>)}
               </nav>
-              <div className="vl-admin-preparation-active-heading"><div><span>STEP {activeStepInfo.id} OF 7</span><h3>{activeStepInfo.title}</h3><p>{activeStepInfo.description}</p></div><StatusBadge label={activeStepInfo.complete ? "Completed" : "In progress"} tone={activeStepInfo.complete ? "success" : "warning"} /></div>
+              <div className="vl-admin-preparation-active-heading"><div><span>STEP {activeStepInfo.id} OF 7</span><h3>{activeStepInfo.title}</h3><p>{activeStepInfo.description}</p></div><StatusBadge label={activeStepInfo.complete ? "Completed" : "Action required"} tone={activeStepInfo.complete ? "success" : "warning"} /></div>
               <div className="vl-admin-preparation-step-content">
                 {activePreparationStep === 1 && <section className="vl-admin-shipment-card">
                   <h2>Shipment at a glance</h2>
