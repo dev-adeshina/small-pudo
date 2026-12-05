@@ -68,8 +68,6 @@ export default function PudoPartnerActivityHistoryPage() {
     if (!current) router.replace("/pudo-partner/sign-in");
   }), [router]);
 
-  useEffect(() => { if (user) void load(user, locationId, eventType, search); }, [user, locationId, eventType, load]);
-
   useEffect(() => {
     if (!user) return;
     const timer = window.setTimeout(() => void load(user, locationId, eventType, search), 250);
@@ -99,9 +97,9 @@ export default function PudoPartnerActivityHistoryPage() {
           <Button variant="secondary" onClick={() => user && void load(user, locationId, eventType, search)} disabled={loading}><RefreshCw size={16} /> Refresh</Button>
         </div>
       </SurfaceCard>
-      {error && <FeedbackState tone="error" title="Activity history unavailable" description={error} />}
-      {loading ? <FeedbackState title="Loading activity history" description="Retrieving parcel events from your authorised PUDO locations." /> :
-        activities.length === 0 ? <FeedbackState title="No parcel activity found" description="Activities recorded at your active PUDO locations will appear here. Incoming identification is shown separately from physical receipt and custody." /> :
+      {error && <FeedbackState variant="error" title="Activity history unavailable" description={error} />}
+      {loading ? <FeedbackState variant="loading" title="Loading activity history" description="Retrieving parcel events from your authorised PUDO locations." /> :
+        activities.length === 0 ? <FeedbackState variant="empty" title="No parcel activity found" description="Activities recorded at your active PUDO locations will appear here. Incoming identification is shown separately from physical receipt and custody." /> :
         <div className="grid gap-3">
           {activities.map(item => (
             <SurfaceCard key={item.eventId}>
