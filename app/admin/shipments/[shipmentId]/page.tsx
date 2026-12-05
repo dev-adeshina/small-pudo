@@ -714,32 +714,13 @@ export default function AdminShipmentDetailPage() {
               <div className="vl-admin-preparation-wizard-footer">
                 <Button type="button" variant="secondary" leadingIcon={<ChevronLeft size={16} />} onClick={() => goToPreparationStep(activePreparationStep - 1)} disabled={activePreparationStep === 1}>Previous step</Button>
                 <span>{activeStepInfo.complete ? "This step is complete." : activeStepInfo.detail}</span>
-                <Button type="button" trailingIcon={<ChevronRight size={16} />} onClick={() => goToPreparationStep(activePreparationStep + 1)} disabled={activePreparationStep === 7}>Next step</Button>
+                <Button type="button" trailingIcon={<ChevronRight size={16} />} onClick={() => goToPreparationStep(activePreparationStep + 1)} disabled={activePreparationStep === 7 || !activeStepInfo.complete}>Next step</Button>
               </div>
               </div>
             </section>
 
             <div className="vl-admin-shipment-detail-grid">
-              <section className="vl-admin-shipment-card">
-                <h2>Customer information</h2>
-                <strong>{text(shipment.customer?.displayName, "Customer profile unavailable")}</strong>
-                <p>Email: {text(shipment.customer?.email)}</p>
-                <p>Phone: {text(shipment.customer?.phone)}</p>
-                <p>Customer account ID: {text(shipment.customerId)}</p>
-                <p>Submission channel: {readable(shipment.createdVia)}</p>
-              </section>
-              <section className="vl-admin-shipment-card">
-                <h2>Shipment endpoints</h2>
-                <div className="vl-admin-shipment-two-col"><div><span>ORIGIN</span><strong>{endpointDescription(shipment.origin)}</strong></div><div><span>DESTINATION</span><strong>{endpointDescription(shipment.destination)}</strong></div></div>
-              </section>
 
-              <section className="vl-admin-shipment-card">
-                <h2>Sender and recipient</h2>
-                <div className="vl-admin-shipment-two-col">
-                  <div><span>SENDER</span><strong>{text(shipment.sender?.fullName)}</strong><p>{text(shipment.sender?.phone)}</p><p>{text(shipment.sender?.email)}</p></div>
-                  <div><span>RECIPIENT</span><strong>{text(shipment.recipient?.fullName)}</strong><p>{text(shipment.recipient?.phone)}</p><p>{text(shipment.recipient?.email)}</p></div>
-                </div>
-              </section>
 
 
 
