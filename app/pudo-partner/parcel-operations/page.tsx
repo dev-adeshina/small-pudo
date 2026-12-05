@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarClock, LayoutDashboard, ClipboardList, Truck } from "lucide-react";
+import { Activity, CalendarClock, LayoutDashboard, ClipboardList, Truck, Search, PackageSearch } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { WorkspaceShell, type WorkspaceNavigationItem } from "@/components/design-system/WorkspaceShell";
 import { PageHeader } from "@/components/design-system/PageHeader";
@@ -15,6 +15,8 @@ type Location = { locationId: string; locationName: string; lifecycle?: string; 
 type Worker = { personnelId: string; name: string; role: string; status: "active" | "inactive" };
 type Parcel = { parcelId: string; parcelReference: string; packageType: string; description: string; declaredWeight?: number | null; dimensions?: unknown };
 type Lookup = { shipmentId: string; shipmentReference: string; endpoint: "origin" | "destination"; prepaymentInspectionOnly?: boolean; parcels: Parcel[] };
+type PendingIdentification = { shipmentId: string; shipmentReference: string; parcels: Parcel[]; idempotencyKey: string };
+type Identification = { shipmentId: string; shipmentReference: string; status: string; parcels: Array<{ parcelId: string; parcelReference: string; packageType: string; description: string; quantity: number; declaredWeight: number | null; weightUnit: string | null }>; identifiedByWorker: { workerId: string; name: string; role: string }; custodyAccepted: false };
 type Event = { eventId: string; eventType: string; handoverType?: string; inspectionPhase?: string; occurredAt: string; performedByWorkerName?: string; performedByWorkerRole?: string; measurements?: Record<string, unknown>; condition?: string; packagingCondition?: string; inspectionResult?: string; intakeOutcome?: string; reason?: string; photoEvidenceIds?: string[]; assignment?: { driverName?: string; assignedWorkerId?: string; assignedWorkerName?: string }; receivedByWorkerId?: string; receiverAcknowledged?: boolean };
 type ActivityType = "worker_assigned" | "inspection_recorded" | "intake_accepted" | "intake_refused" | "intake_held" | "intake_resolution_recorded" | "driver_assigned" | "custody_transferred_to_driver" | "destination_received";
 
@@ -49,6 +51,10 @@ export default function ParcelOperationsPage() {
   const [workerId, setWorkerId] = useState("");
   const [driverWorkerId, setDriverWorkerId] = useState("");
   const [reference, setReference] = useState("");
+  const [identifyReference, setIdentifyReference] = useState("");
+  const [pendingIdentification, setPendingIdentification] = useState<PendingIdentification | null>(null);
+  const [identification, setIdentification] = useState<Identification | null>(null);
+  const [identificationPhotos, setIdentificationPhotos] = useState<Record<string, File[]>>({});
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [parcelId, setParcelId] = useState("");
   const [activityType, setActivityType] = useState<ActivityType>("inspection_recorded");
@@ -112,6 +118,53 @@ export default function ParcelOperationsPage() {
     })();
     return () => { cancelled = true; };
   }, [headers, loadWorkers, user]);
+
+  async function identifyIncomingParcel(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!locationId || !workerId) { setError("Select an active PUDO location and registered worker."); return; }
+    setBusy(true); setError(""); setNotice(""); setIdentification(null);
+    try {
+      if (!pendingIdentification) {
+        const response = await fetch(`/api/pudo-partner/parcel-timeline?reference=${encodeURIComponent(identifyReference.trim())}&locationId=${encodeURIComponent(locationId)}`, { headers: await headers(), cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Unable to find this parcel.");
+        if (data.endpoint !== "origin") throw new Error("Incoming parcel identification must be recorded at the booked origin PUDO.");
+        const parcels = (data.parcels ?? []) as Parcel[];
+        if (!parcels.length) throw new Error("No parcel items were found for this shipment.");
+        setPendingIdentification({ shipmentId: data.shipmentId, shipmentReference: data.shipmentReference, parcels, idempotencyKey: crypto.randomUUID() });
+        setIdentificationPhotos({});
+        setNotice("Shipment found. Add at least one photograph for every parcel before recording identification.");
+        return;
+      }
+      const photoEvidenceIdsByParcel: Record<string, string[]> = {};
+      for (const parcel of pendingIdentification.parcels) {
+        const selectedFiles = identificationPhotos[parcel.parcelId] ?? [];
+        if (selectedFiles.length < 1 || selectedFiles.length > 8) throw new Error(`Add between one and eight photographs for ${parcel.parcelReference}.`);
+        const ids: string[] = [];
+        for (const file of selectedFiles) {
+          const form = new FormData();
+          form.append("locationId", locationId); form.append("workerId", workerId);
+          form.append("shipmentId", pendingIdentification.shipmentId); form.append("parcelId", parcel.parcelId); form.append("file", file);
+          const upload = await fetch("/api/pudo-partner/parcel-evidence", { method: "POST", headers: await headers(), body: form });
+          const uploaded = await upload.json();
+          if (!upload.ok || !uploaded.evidenceId) throw new Error(uploaded.error || `Unable to upload a photograph for ${parcel.parcelReference}.`);
+          ids.push(uploaded.evidenceId);
+        }
+        photoEvidenceIdsByParcel[parcel.parcelId] = ids;
+      }
+      const response = await fetch("/api/pudo-partner/incoming-parcels", {
+        method: "POST",
+        headers: { ...(await headers()), "Content-Type": "application/json", "Idempotency-Key": pendingIdentification.idempotencyKey },
+        body: JSON.stringify({ locationId, workerId, reference: identifyReference.trim(), photoEvidenceIdsByParcel }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to identify this parcel.");
+      setIdentification(data.identification as Identification);
+      setPendingIdentification(null); setIdentificationPhotos({});
+      setNotice(data.alreadyRecorded ? "This identification was already recorded." : "Parcel identification recorded. Physical intake and custody remain separate steps.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to identify this parcel."); }
+    finally { setBusy(false); }
+  }
 
   async function lookupParcel() {
     setBusy(true); setError(""); setNotice(""); setLookup(null); setTimeline([]); setActivityIdempotencyKey("");
