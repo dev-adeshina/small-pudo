@@ -1,3 +1,6 @@
+> **HISTORICAL SOURCE TRACE — NOT STAGING AUTHORITY**
+> This trace contains references to the retired Staff API and permission architecture. It is retained for historical provenance only. Use the Phase 6 staging architecture reset audit and current Admin/Partner/Worker/Customer implementation for staging decisions.
+
 # VeriLyft Implementation-to-SDD Source Traceability
 
 **Document status:** Read-only source inventory — historical platform pass plus focused M1 shipper-portal source review; policy reconciliation remains separate  

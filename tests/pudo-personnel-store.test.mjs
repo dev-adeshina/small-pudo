@@ -49,43 +49,64 @@ function createFirestore(seed = {}) {
 
 function setup() {
   const db = createFirestore({
-    "pudoPartnerAccounts/partner-1": { accountStatus: "active" },
-    "pudoPartnerAccounts/partner-2": { accountStatus: "active" },
-    "pudoLocations/location-1": { partnerUid: "partner-1" },
+    "pudoPartnerAccounts/partner-1": { accountStatus: "approved" },
+    "pudoPartnerAccounts/partner-2": { accountStatus: "approved" },
+    "pudoLocations/location-1": { partnerUid: "partner-1", lifecycle: "active" },
+    "pudoLocationActivations/location-1": { status: "active" },
+    "pudoLocationApprovals/location-1": { status: "approved" },
   });
   const store = createPudoPersonnelStore({ db, serverTimestamp: () => new Date("2026-11-27T12:00:00Z") });
   return { db, store };
 }
 
-describe("PUDO personnel roster", () => {
-  it("creates roster entries beneath a location owned by the authenticated partner", async () => {
+const worker = { name: "Ada Worker", phone: "+234 801 234 5678", email: "Ada@example.com", role: "bike_rider" };
+
+describe("PUDO partner worker profiles", () => {
+  it("creates location-scoped worker profiles with contact and role details", async () => {
     const { db, store } = setup();
-    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "Station staff" });
+    const created = await store.create("partner-1", "location-1", worker);
     assert.equal(created.status, "active");
-    assert.equal(db.records.get(`pudoLocations/location-1/personnel/${created.personnelId}`).createdBy, "partner-1");
+    assert.equal(created.phone, worker.phone);
+    assert.equal(created.email, "ada@example.com");
+    const record = db.records.get(`pudoLocations/location-1/personnel/${created.personnelId}`);
+    assert.equal(record.createdBy, "partner-1");
+    assert.equal(record.locationId, "location-1");
     assert.equal((await store.list("partner-1", "location-1")).length, 1);
   });
 
   it("prevents a different partner from reading or managing the location roster", async () => {
     const { store } = setup();
-    await assert.rejects(
-      store.list("partner-2", "location-1"),
-      /not available to your partner account/,
-    );
-    await assert.rejects(
-      store.create("partner-2", "location-1", { name: "Ada Worker", role: "Station staff" }),
-      /not available to your partner account/,
-    );
+    await assert.rejects(store.list("partner-2", "location-1"), /not available to your partner account|Admin-approved PUDO partner account/);
+    await assert.rejects(store.create("partner-2", "location-1", worker), /not available to your partner account/);
   });
 
-  it("updates records and deactivates without deleting the audit trail or roster entry", async () => {
+  it("validates worker contact information and supported roles", async () => {
+    const { store } = setup();
+    await assert.rejects(store.create("partner-1", "location-1", { ...worker, phone: "bad" }), /valid worker phone/);
+    await assert.rejects(store.create("partner-1", "location-1", { ...worker, email: "not-an-email" }), /valid worker email/);
+    await assert.rejects(store.create("partner-1", "location-1", { ...worker, role: "admin" }), /valid PUDO operational role/);
+  });
+
+  it("updates worker profiles and retains a full audit trail across deactivation and reactivation", async () => {
     const { db, store } = setup();
-    const created = await store.create("partner-1", "location-1", { name: "Ada Worker", role: "Station staff" });
-    await store.update("partner-1", "location-1", created.personnelId, { name: "Ada A.", role: "Bike man" });
-    await store.deactivate("partner-1", "location-1", created.personnelId);
+    const created = await store.create("partner-1", "location-1", worker);
+    await store.update("partner-1", "location-1", created.personnelId, {
+      ...worker, name: "Ada A.", phone: "+234 802 111 2222", role: "driver",
+    });
+    await store.setStatus("partner-1", "location-1", created.personnelId, "inactive");
+    await store.setStatus("partner-1", "location-1", created.personnelId, "active");
     const path = `pudoLocations/location-1/personnel/${created.personnelId}`;
-    assert.equal(db.records.get(path).name, "Ada A.");
-    assert.equal(db.records.get(path).status, "inactive");
-    assert.ok([...db.records.keys()].some(key => key.startsWith("pudoLocations/location-1/auditEvents/")));
+    const record = db.records.get(path);
+    assert.equal(record.name, "Ada A.");
+    assert.equal(record.phone, "+234 802 111 2222");
+    assert.equal(record.status, "active");
+    const events = [...db.records.entries()].filter(([key]) => key.startsWith("pudoLocations/location-1/auditEvents/")).map(([, value]) => value.action);
+    assert.deepEqual(events, ["pudo_worker_registered", "pudo_worker_profile_updated", "pudo_worker_deactivated", "pudo_worker_reactivated"]);
+  });
+
+  it("does not allow an unapproved partner to manage worker profiles", async () => {
+    const { db, store } = setup();
+    db.records.set("pudoPartnerAccounts/partner-1", { accountStatus: "pending" });
+    await assert.rejects(store.create("partner-1", "location-1", worker), /Admin-approved PUDO partner account/);
   });
 });

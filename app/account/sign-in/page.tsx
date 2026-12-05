@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { FirebaseError } from "firebase/app";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
@@ -16,6 +16,18 @@ export default function CustomerSignInPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [returnPath, setReturnPath] = useState("");
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("next");
+    if (!requested) return;
+    try {
+      const safe = new URL(requested, window.location.origin);
+      if (safe.origin === window.location.origin && safe.pathname.startsWith("/") && !safe.pathname.startsWith("//")) {
+        setReturnPath(safe.pathname + safe.search + safe.hash);
+      }
+    } catch { /* Ignore an invalid return path. */ }
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,7 +38,17 @@ export default function CustomerSignInPage() {
     try {
       await signInCustomer(email, password);
 
-      router.replace("/account");
+      const requested = new URLSearchParams(window.location.search).get("next");
+      let destination = "/account";
+      if (requested) {
+        try {
+          const safe = new URL(requested, window.location.origin);
+          if (safe.origin === window.location.origin && safe.pathname.startsWith("/") && !safe.pathname.startsWith("//")) {
+            destination = safe.pathname + safe.search + safe.hash;
+          }
+        } catch { /* Fall back to the customer dashboard. */ }
+      }
+      router.replace(destination);
     } catch (err) {
       if (err instanceof Error && err.name === "EmailNotVerified") {
         setError(
@@ -164,7 +186,7 @@ export default function CustomerSignInPage() {
 
           <p className="auth-footer">
             Don&apos;t have an account?{" "}
-            <Link href="/account/register">Create an account</Link>
+            <Link href={returnPath ? `/account/register?next=${encodeURIComponent(returnPath)}` : "/account/register"}>Create an account</Link>
           </p>
         </section>
       </div>

@@ -12,6 +12,12 @@ import NigerianLocationField from './components/nigerian-location-field';
 import './homepage.css';
 
 type Journey = 'send' | 'pickup' | 'quote' | 'track' | null;
+type TrackingPreview = { shipmentReference: string; latestUpdate: string; lastUpdatedAt: string | null };
+type LandingLocation = { city: string; state: string; country: 'Nigeria' };
+type LandingEstimate = { distanceKm: number; estimatedTransportNgn: number; currency: 'NGN'; note: string; origin?: { pudo?: { name: string; city: string; state: string } }; destination?: { pudo?: { name: string; city: string; state: string } } };
+const SHIPMENT_WORKSPACE = '/account/shipments/new';
+const SIGN_IN_TO_SHIPMENT = '/account/sign-in?next=' + encodeURIComponent(SHIPMENT_WORKSPACE);
+const REGISTER_TO_SHIPMENT = '/account/register?next=' + encodeURIComponent(SHIPMENT_WORKSPACE);
 
 const journeys = [
   { id: 'send' as const, label: 'Send an item', detail: 'Arrange a delivery', icon: Package, action: 'Start sending' },
@@ -33,24 +39,119 @@ export default function HomePage() {
   const [result, setResult] = useState(false);
   const [trackingRef, setTrackingRef] = useState('');
   const [itemType, setItemType] = useState('');
-  const [boxSize, setBoxSize] = useState('');
+  const [originLocation, setOriginLocation] = useState<LandingLocation | null>(null);
+  const [destinationLocation, setDestinationLocation] = useState<LandingLocation | null>(null);
+  const [weightKg, setWeightKg] = useState('');
+  const [lengthCm, setLengthCm] = useState('');
+  const [widthCm, setWidthCm] = useState('');
+  const [heightCm, setHeightCm] = useState('');
+  const [quoteEstimate, setQuoteEstimate] = useState<LandingEstimate | null>(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [trackingPreview, setTrackingPreview] = useState<TrackingPreview | null>(null);
+  const [trackingError, setTrackingError] = useState('');
+  const [trackingLoading, setTrackingLoading] = useState(false);
 
   function openJourney(next: Journey) {
     setResult(false);
+    setTrackingPreview(null);
+    setTrackingError('');
     setItemType('');
-    setBoxSize('');
+    setOriginLocation(null);
+    setDestinationLocation(null);
+    setWeightKg('');
+    setLengthCm('');
+    setWidthCm('');
+    setHeightCm('');
+    setQuoteEstimate(null);
+    setQuoteError('');
+    setQuoteLoading(false);
     setJourney(next);
     setMobileOpen(false);
   }
 
-  function submitDemo(event: FormEvent<HTMLFormElement>) {
+  async function submitDemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const unselected = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('[data-location-input]'))
+    if (journey === 'track') {
+      setTrackingError('');
+      setTrackingPreview(null);
+      setTrackingLoading(true);
+      try {
+        const response = await fetch(`/api/public/shipment-tracking?reference=${encodeURIComponent(trackingRef.trim().toUpperCase())}`, { method: 'GET', cache: 'no-store', headers: { Accept: 'application/json' } });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success || !data.preview) throw new Error(data.error || 'Unable to retrieve this tracking preview. Please try again.');
+        setTrackingPreview(data.preview as TrackingPreview);
+        setResult(true);
+      } catch (error) {
+        setTrackingError(error instanceof Error ? error.message : 'Unable to retrieve this tracking preview. Please try again.');
+      } finally {
+        setTrackingLoading(false);
+      }
+      return;
+    }
+    const form = event.currentTarget;
+    const unselected = Array.from(form.querySelectorAll<HTMLInputElement>('[data-location-input]'))
       .find((input) => input.dataset.locationValid !== 'true');
     if (unselected) {
       unselected.setCustomValidity('Choose a city from the suggestions so its state can be confirmed.');
       unselected.reportValidity();
       unselected.focus();
+      return;
+    }
+
+    if (journey === 'quote' || journey === 'send') {
+      const formData = new FormData(form);
+      const draft = {
+        fullName: String(formData.get('fullName') ?? '').trim(),
+        phone: String(formData.get('phone') ?? '').trim(),
+        email: String(formData.get('email') ?? '').trim(),
+        originCity: originLocation?.city ?? '',
+        originState: originLocation?.state ?? '',
+        destinationCity: destinationLocation?.city ?? '',
+        destinationState: destinationLocation?.state ?? '',
+        itemType,
+        weightKg,
+        lengthCm,
+        widthCm,
+        heightCm,
+      };
+      try { window.sessionStorage.setItem('verilyft:landing-send-draft', JSON.stringify(draft)); } catch { /* Continue without local draft carry-over. */ }
+    }
+
+    if (journey === 'quote') {
+      setQuoteError('');
+      setQuoteEstimate(null);
+      setQuoteLoading(true);
+      try {
+        if (!originLocation || !destinationLocation) throw new Error('Select both cities from the suggestions before calculating the route.');
+        const packageType = itemType === 'Document' ? 'document' : itemType === 'Parcel' ? 'parcel' : itemType === 'Box or package' ? 'box' : 'other';
+        const parcel: Record<string, unknown> = { packageType };
+        const measurements = [weightKg, lengthCm, widthCm, heightCm].map(Number);
+        if (measurements.some((value) => !Number.isFinite(value) || value <= 0)) {
+          throw new Error('Enter the approximate weight and all three dimensions for this item.');
+        }
+        if (packageType !== 'document') {
+          Object.assign(parcel, { weightKg: measurements[0], lengthCm: measurements[1], widthCm: measurements[2], heightCm: measurements[3] });
+        }
+        const response = await fetch('/api/public/route-estimate', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            origin: { city: originLocation.city, state: originLocation.state },
+            destination: { city: destinationLocation.city, state: destinationLocation.state },
+            parcel,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) throw new Error(data.error || 'Unable to calculate this route estimate. Please try again.');
+        setQuoteEstimate(data as LandingEstimate);
+        setResult(true);
+      } catch (error) {
+        setQuoteError(error instanceof Error ? error.message : 'Unable to calculate this route estimate. Please try again.');
+      } finally {
+        setQuoteLoading(false);
+      }
       return;
     }
     setResult(true);
@@ -74,6 +175,7 @@ export default function HomePage() {
           <Link href="/about" onClick={() => setMobileOpen(false)}>About us</Link>
           <Link href="/contact" onClick={() => setMobileOpen(false)}>Contact</Link>
           <Link href="/account/sign-in" className="vl-signin" onClick={() => setMobileOpen(false)}>Sign in</Link>
+          <Link href="/products" className="vl-nav-store" onClick={() => setMobileOpen(false)}>Explore the store <ArrowUpRight size={15} /></Link>
           <Link href="/account/register" className="vl-nav-cta" onClick={() => setMobileOpen(false)}>Get started <ArrowUpRight size={16} /></Link>
         </nav>
       </header>
@@ -92,7 +194,7 @@ export default function HomePage() {
           <div className="vl-hero-actions">
             <button className="vl-button vl-button-dark" onClick={() => openJourney('send')}>Send an item <ArrowUpRight size={18} /></button>
             <button className="vl-button vl-quote-cta" onClick={() => openJourney('quote')}>Get a quote <ArrowUpRight size={18} /></button>
-            <Link className="vl-button vl-store-cta" href="/products">Explore the store <ArrowRight size={17} /></Link>
+            <button className="vl-button vl-receive-cta" onClick={() => openJourney('track')}>Receive an item <ArrowRight size={17} /></button>
           </div>
           <form className="vl-track-search" onSubmit={(event) => { event.preventDefault(); openJourney('track'); }}><Search size={19} /><input aria-label="Tracking reference" value={trackingRef} onChange={(event) => setTrackingRef(event.target.value)} placeholder="Enter your tracking number" /><button type="submit">Track item <ArrowRight size={16} /></button></form><div className="vl-hero-trust"><ShieldCheck size={17} /><span>A clearer, more convenient way to move items.</span></div>
         </div>
@@ -178,38 +280,33 @@ export default function HomePage() {
       {journey && <div className="vl-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeJourney(); }}>
         <section className="vl-modal" role="dialog" aria-modal="true" aria-labelledby="vl-modal-title">
           <button className="vl-modal-close" onClick={closeJourney} aria-label="Close"><X size={20} /></button>
-          <div className="vl-modal-heading"><span className="vl-eyebrow">VERILYFT SERVICE PREVIEW</span><h2 id="vl-modal-title">{journey === 'send' ? 'Send an item' : journey === 'pickup' ? 'Request a pickup' : journey === 'quote' ? 'Get an estimate' : 'Track an item'}</h2><p>This is a demonstration only. Nothing will be booked, charged or saved.</p></div>
-          {result ? <div className="vl-demo-result"><span className="vl-result-icon"><CheckCircle2 size={28} /></span><h3>{journey === 'track' ? 'Demo tracking preview' : journey === 'quote' ? 'Your illustrative estimate' : 'Your details look good'}</h3>
-            {journey === 'quote' ? <><strong className="vl-estimate">₦4,500 – ₦7,500</strong><p>Illustrative demo range only. This is not a live quote and is not valid for booking.</p></> : journey === 'track' ? <><p>Reference <strong>{trackingRef || 'DEMO-12345'}</strong> is being shown as a sample tracking journey.</p><div className="vl-demo-timeline"><span className="done">Request received <small>Sample event</small></span><span>In transit <small>Sample event</small></span><span>Ready for collection <small>Sample event</small></span></div><p className="vl-demo-disclaimer">These are example statuses, not the location or status of a real parcel.</p></> : <p>Your information has only been checked in this page preview. No request or booking has been created.</p>}
-            <button className="vl-button vl-button-dark" onClick={closeJourney}>Close preview <ArrowRight size={17} /></button>
+          <div className="vl-modal-heading"><span className="vl-eyebrow">VERILYFT SERVICE PREVIEW</span><h2 id="vl-modal-title">{journey === 'send' ? 'Send an item' : journey === 'pickup' ? 'Request a pickup' : journey === 'quote' ? 'Get an estimate' : 'Track an item'}</h2><p>{journey === 'track' ? 'See a brief shipment update. Sign in or create an account to follow the full journey.' : 'This is a demonstration only. Nothing will be booked, charged or saved.'}</p></div>
+          {result ? <div className="vl-demo-result"><span className="vl-result-icon"><CheckCircle2 size={28} /></span><h3>{journey === 'track' ? 'Your shipment update' : journey === 'quote' ? 'Your route estimate' : journey === 'send' ? 'Continue to send your item' : 'Your details look good'}</h3>
+            {journey === 'quote' ? <><div className="vl-quote-estimate-card"><small>ESTIMATED ROAD DISTANCE</small><strong>{quoteEstimate?.distanceKm?.toLocaleString('en-NG', { maximumFractionDigits: 1 })} km</strong><div className="vl-estimate-pudo-pair"><span><small>ORIGIN PUDO</small><strong>{quoteEstimate?.origin?.pudo?.name ?? '—'}</strong><small>{quoteEstimate?.origin?.pudo ? quoteEstimate.origin.pudo.city + ', ' + quoteEstimate.origin.pudo.state : ''}</small></span><span><small>DESTINATION PUDO</small><strong>{quoteEstimate?.destination?.pudo?.name ?? '—'}</strong><small>{quoteEstimate?.destination?.pudo ? quoteEstimate.destination.pudo.city + ', ' + quoteEstimate.destination.pudo.state : ''}</small></span></div><small>INDICATIVE INTERCITY TRANSPORT COMPONENT</small><strong className="vl-estimate">{quoteEstimate ? new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(quoteEstimate.estimatedTransportNgn) : '—'}</strong></div><p className="vl-demo-disclaimer">{quoteEstimate?.note} This is an estimate only, not a payable quotation.</p></> : journey === 'track' ? <><p className="vl-tracking-reference">Tracking reference <strong>{trackingPreview?.shipmentReference}</strong></p><div className="vl-public-tracking-status"><span className="vl-public-tracking-dot" /><div><small>Latest shipment update</small><strong>{trackingPreview?.latestUpdate}</strong><small>{trackingPreview?.lastUpdatedAt ? new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(trackingPreview.lastUpdatedAt)) : 'Update time unavailable'}</small></div></div><p className="vl-demo-disclaimer">This is a brief tracking preview. Sign in or create an account with the recipient email address supplied by the sender to view the full shipment journey.</p><div className="vl-tracking-gate vl-journey-auth-gate"><Link href={`/account/sign-in?next=${encodeURIComponent(`/account/shipment-history?reference=${trackingPreview?.shipmentReference ?? ''}`)}`} className="vl-button vl-button-dark">Sign in to view full tracking <ArrowRight size={17} /></Link><Link href={`/account/register?next=${encodeURIComponent(`/account/shipment-history?reference=${trackingPreview?.shipmentReference ?? ''}`)}`} className="vl-tracking-create">Create an account <ArrowRight size={16} /></Link></div></> : journey === 'send' ? <p>Your details are ready. Sign in or create an account to continue in your shipment workspace. We’ll carry your sender details, selected cities and item measurements into the booking form.</p> : <p>Your information has only been checked in this page preview. No request or booking has been created.</p>}
+            {(journey === 'send' || journey === 'quote') && <div className="vl-tracking-gate vl-journey-auth-gate"><Link href={SIGN_IN_TO_SHIPMENT} className="vl-button vl-button-dark">Sign in to continue <ArrowRight size={17} /></Link><Link href={REGISTER_TO_SHIPMENT} className="vl-tracking-create">Create an account <ArrowUpRight size={16} /></Link></div>}
+            {journey !== 'send' && journey !== 'quote' && <button className="vl-button vl-button-dark" onClick={closeJourney}>Close preview <ArrowRight size={17} /></button>}
           </div> : <form className="vl-demo-form" onSubmit={submitDemo}>
-            {journey === 'track' ? <label>Tracking reference<input required value={trackingRef} onChange={(e) => setTrackingRef(e.target.value)} placeholder="e.g. VL-123456" /></label> : <>
-              <div className="vl-form-row"><label>{journey === 'pickup' ? 'Your name' : 'Full name'}<input required minLength={2} placeholder="Enter your name" /></label><label>Phone number<input required type="tel" minLength={7} placeholder="+234 ..." /></label></div>
-              <label>Email address<input required type="email" placeholder="you@example.com" /></label>
-              {journey !== 'pickup' && <div className="vl-form-row vl-location-row"><NigerianLocationField label="From" placeholder="Start typing a Nigerian city" /><NigerianLocationField label="To" placeholder="Start typing a Nigerian city" /></div>}
+            {journey === 'track' ? <><label>Tracking reference<input required value={trackingRef} onChange={(e) => setTrackingRef(e.target.value.toUpperCase())} placeholder="e.g. VLY-20261203-ABC234" maxLength={19} autoCapitalize="characters" autoComplete="off" /></label>{trackingError && <p className="vl-tracking-error" role="alert">{trackingError}</p>}</> : <>
+              {quoteError && <p className="vl-tracking-error" role="alert">{quoteError}</p>}
+              <div className="vl-form-row"><label>{journey === 'pickup' ? 'Your name' : 'Full name'}<input name="fullName" required minLength={2} placeholder="Enter your name" /></label><label>Phone number<input name="phone" required type="tel" minLength={7} placeholder="+234 ..." /></label></div>
+              <label>Email address<input name="email" required type="email" placeholder="you@example.com" /></label>
+              {journey !== 'pickup' && <div className="vl-form-row vl-location-row"><NigerianLocationField variant="landing" label="From" placeholder="Start typing a Nigerian city" onChange={setOriginLocation} /><NigerianLocationField variant="landing" label="To" placeholder="Start typing a Nigerian city" onChange={setDestinationLocation} /></div>}
               {journey === 'pickup' && <><label>Pickup location<input required placeholder="Enter pickup address or area" /></label><label>Preferred collection date<input required type="date" min={new Date().toISOString().split('T')[0]} /></label></>}
               {(journey === 'send' || journey === 'quote') && <>
-                <div className="vl-form-row">
-                  <label>Item type<select required value={itemType} onChange={(event) => { setItemType(event.target.value); setBoxSize(''); }}><option value="" disabled>Select item</option><option value="Document">Document</option><option value="Parcel">Parcel</option><option value="Box or package">Box or package</option><option value="Other">Other</option></select></label>
-                  <label>Approx. weight<select defaultValue=""><option value="" disabled>Select weight</option><option>Under 1 kg</option><option>1–5 kg</option><option>5–10 kg</option><option>10–20 kg</option><option>Above 20 kg</option></select></label>
+                <label>Item type<select required value={itemType} onChange={(event) => setItemType(event.target.value)}><option value="" disabled>Select item</option><option value="Document">Document</option><option value="Parcel">Parcel</option><option value="Box or package">Box or package</option><option value="Other">Other</option></select></label>
+                <div className="vl-package-options">
+                  <label>Approximate weight (kg)<input required type="number" min="0.1" max="100000" step="0.1" value={weightKg} onChange={(event) => setWeightKg(event.target.value)} placeholder="e.g. 2.5" /></label>
+                  <span>Enter approximate dimensions in centimetres. Package estimates use the greater of actual and volumetric weight. Documents use the per-kilometre rate; these measurements are carried into the booking for handling.</span>
+                  <div className="vl-form-row vl-custom-dimensions">
+                    <label>Length (cm)<input required type="number" min="1" step="0.1" value={lengthCm} onChange={(event) => setLengthCm(event.target.value)} placeholder="Length" /></label>
+                    <label>Width (cm)<input required type="number" min="1" step="0.1" value={widthCm} onChange={(event) => setWidthCm(event.target.value)} placeholder="Width" /></label>
+                    <label>Height (cm)<input required type="number" min="1" step="0.1" value={heightCm} onChange={(event) => setHeightCm(event.target.value)} placeholder="Height" /></label>
+                  </div>
                 </div>
-                {itemType === 'Box or package' && <div className="vl-package-options">
-                  <label>Choose a box size<select required value={boxSize} onChange={(event) => setBoxSize(event.target.value)}><option value="" disabled>Select package size</option><option value="Small Box">Small Box</option><option value="Medium Box">Medium Box</option><option value="Large Box">Large Box</option><option value="Extra-Large Box">Extra-Large Box</option><option value="Custom Size">Custom Size</option><option value="Custom Dimensions">Custom Dimensions</option></select></label>
-                  {boxSize && boxSize !== 'Custom Size' && boxSize !== 'Custom Dimensions' && <div className="vl-box-size-summary">
-                    <strong>{boxSize}</strong>
-                    <span>{boxSize === 'Small Box' ? 'Phone accessories, jewelry, shoes' : boxSize === 'Medium Box' ? 'Books, kitchenware, folded clothes' : boxSize === 'Large Box' ? 'Backpack, home decor, toys' : 'Household appliances, bulky apparel'}</span>
-                    <small>L × W × H: {boxSize === 'Small Box' ? '33.7 × 18.2 × 10' : boxSize === 'Medium Box' ? '33.7 × 32.2 × 18' : boxSize === 'Large Box' ? '33.7 × 32.2 × 34.5' : '41.7 × 35.9 × 36.9'} cm</small>
-                  </div>}
-                  {boxSize === 'Custom Size' && <label>Describe your custom package size<input required placeholder="e.g. Long narrow carton" /></label>}
-                  {boxSize === 'Custom Dimensions' && <div className="vl-custom-dimensions">
-                    <span>Enter dimensions in centimetres (cm)</span>
-                    <div className="vl-form-row"><label>Length (cm)<input required type="number" min="1" step="0.1" placeholder="Length" /></label><label>Width (cm)<input required type="number" min="1" step="0.1" placeholder="Width" /></label><label>Height (cm)<input required type="number" min="1" step="0.1" placeholder="Height" /></label></div>
-                  </div>}
-                </div>}
               </>}
             </>}
-            <button className="vl-button vl-button-dark vl-form-submit" type="submit">{journey === 'track' ? 'View demo tracking' : journey === 'quote' ? 'Show illustrative estimate' : 'Preview details'} <ArrowUpRight size={18} /></button>
-            <small className="vl-form-footnote"><ShieldCheck size={14} /> Demo only · Your entries are not sent to a server or stored.</small>
+            <button className="vl-button vl-button-dark vl-form-submit" type="submit" disabled={(journey === 'track' && trackingLoading) || (journey === 'quote' && quoteLoading)}>{journey === 'track' ? trackingLoading ? 'Checking reference…' : 'Preview shipment update' : journey === 'quote' ? quoteLoading ? 'Calculating road distance…' : 'Calculate route & estimate' : journey === 'send' ? 'Continue to account access' : 'Preview details'} <ArrowUpRight size={18} /></button>
+            <small className="vl-form-footnote"><ShieldCheck size={14} /> {journey === 'track' ? 'Limited public preview · Full tracking requires an account.' : journey === 'quote' ? 'Live road-distance estimate · Not a payable quotation.' : journey === 'send' ? 'Your details are carried into the secure shipment workspace after sign-in.' : 'Demo only · Your entries are not sent to a server or stored.'}</small>
           </form>}
         </section>
       </div>}

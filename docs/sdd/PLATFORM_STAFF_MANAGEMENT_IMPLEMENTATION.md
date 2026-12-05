@@ -1,3 +1,6 @@
+> **HISTORICAL / RETIRED FOR STAGING**
+> This document records the legacy Staff identity and permission-grant implementation. It is retained only as historical provenance. It is not an implementation guide for staging; the staging actor model is Admin, PUDO Partner, Worker and Customer. Do not recreate Staff identities, APIs, routes or permission grants.
+
 # Staff invitation and permission-management implementation
 
 **Implementation branch:** `feat/staff-invitation-permission-management`  
