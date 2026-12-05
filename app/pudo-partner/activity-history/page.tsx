@@ -73,11 +73,16 @@ export default function PudoPartnerActivityHistoryPage() {
     if (!current) router.replace("/pudo-partner/sign-in");
   }), [router]);
 
+  useEffect(() => { setCurrentPage(1); }, [locationId, eventType, search]);
+
   useEffect(() => {
     if (!user) return;
     const timer = window.setTimeout(() => void load(user, locationId, eventType, search), 250);
     return () => window.clearTimeout(timer);
   }, [search, user, locationId, eventType, load]);
+
+  const totalPages = Math.max(1, Math.ceil(activities.length / pageSize));
+  const pageActivities = activities.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER WORKSPACE" navigation={navigation}>
