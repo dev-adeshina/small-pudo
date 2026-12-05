@@ -199,7 +199,7 @@ export async function POST(request: Request) {
 
   try {
     const input = body as Record<string, unknown>;
-    const allowed = ["serviceType", "serviceCode", "sender", "recipient", "origin", "destination", "serviceOptions", "parcels"];
+    const allowed = ["serviceType", "serviceCode", "recipient", "origin", "destination", "serviceOptions", "parcels"];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new TypeError("The shipment contains unsupported fields.");
     if (!SERVICE_TYPES.includes(input.serviceType as typeof SERVICE_TYPES[number])) throw new TypeError("Choose a supported shipment endpoint arrangement.");
     if (!["standard", "express", "scheduled"].includes(String(input.serviceCode))) throw new TypeError("Choose Standard, Express or Scheduled as your requested service level.");
@@ -233,6 +233,18 @@ export async function POST(request: Request) {
     }
 
     const runtime = createShipmentFirestoreRuntime();
+    const [profileSnapshot, authenticatedUser] = await Promise.all([
+      runtime.db.collection("users").doc(customer.uid).get(),
+      adminAuth.getUser(customer.uid),
+    ]);
+    const profile = profileSnapshot.data() ?? {};
+    const sender = validateContact({
+      fullName: typeof profile.displayName === "string" && profile.displayName.trim()
+        ? profile.displayName
+        : authenticatedUser.displayName ?? "",
+      phone: typeof profile.phone === "string" ? profile.phone : "",
+      email: authenticatedUser.emailVerified ? authenticatedUser.email ?? null : null,
+    }, "Your account profile");
     const hydrateAddressEndpoint = async (endpoint: ReturnType<typeof validateEndpoint>, label: "Origin" | "Destination") => {
       if (endpoint.type !== "address") return endpoint;
       const addressSnapshot = await runtime.db.collection("users").doc(customer.uid)
@@ -354,7 +366,7 @@ export async function POST(request: Request) {
         serviceType: input.serviceType,
         serviceCode: input.serviceCode,
         serviceOptions,
-        sender: validateContact(input.sender, "Sender"),
+        sender,
         recipient: validateContact(input.recipient, "Recipient"),
         origin,
         destination,
