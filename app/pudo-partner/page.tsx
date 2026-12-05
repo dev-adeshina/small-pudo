@@ -49,8 +49,8 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Parcel intake", href: "/pudo-partner#intake", section: "OPERATIONS", icon: Camera },
   { label: "Door pickup", href: "/pudo-partner#door-pickup", section: "OPERATIONS", icon: Bike },
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
-  { label: "Incoming parcels", href: "/pudo-partner/incoming-parcels", section: "OPERATIONS", icon: PackageSearch },
   { label: "Parcel timeline", href: "/pudo-partner/parcel-operations", section: "OPERATIONS", icon: ClipboardList },
+  { label: "Parcel movements", href: "/pudo-partner/parcel-movements", section: "OPERATIONS", icon: Bike },
   { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
@@ -372,14 +372,14 @@ export default function PudoPartnerDashboard() {
           )}
         </SurfaceCard>
 
-        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Identify confirmed incoming bookings, record physical intake and manage dispatch handovers.</p></div></div>
+        <div className="vl-pudo-section-heading" id="shipments"><div><span className="vl-page-header__eyebrow">DAILY OPERATIONS</span><h2>Station operations</h2><p>Use the parcel timeline for identification, intake and inspection, and parcel movements for collections, handovers and delivery.</p></div></div>
         <section className="vl-pudo-operations-grid">
-          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><Package size={19} /></span><div><h3>Incoming parcels</h3><p>Match a confirmed shipment or parcel reference to a booking for this origin PUDO.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/incoming-parcels">Identify incoming parcel</Link></div></article>
-          <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Record physical receipt, photographs, measured weight, dimensions and condition.</p><span className="vl-pudo-coming">Physical intake workflow is scheduled for M6.5</span></div></article>
-          <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>See pickup requests, customer addresses, schedules and responsible personnel.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
+          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><PackageSearch size={19} /></span><div><h3>Incoming parcels</h3><p>Find a confirmed booking, identify each parcel and attach its identification photographs.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/parcel-operations?stage=incoming">Identify incoming parcel</Link></div></article>
+          <article className="vl-pudo-operation-card" id="intake"><span className="vl-pudo-operation-icon"><Camera size={19} /></span><div><h3>Parcel intake</h3><p>Record physical receipt, photographs, actual measurements, condition and intake decisions.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/parcel-operations?stage=intake">Open parcel intake</Link></div></article>
+          <article className="vl-pudo-operation-card" id="door-pickup"><span className="vl-pudo-operation-icon"><Bike size={19} /></span><div><h3>Door pickup</h3><p>Record and review local collection and delivery movements carried out by your registered personnel.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/parcel-movements">Manage collection movements</Link></div></article>
           <article className="vl-pudo-operation-card" id="personnel"><span className="vl-pudo-operation-icon"><Activity size={19} /></span><div><h3>Personnel</h3><p>Maintain the people registered to work for this PUDO location and their operational roles.</p>{profile.accountStatus === "approved" ? <Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/personnel">Manage personnel</Link> : <span className="vl-pudo-coming">Available after Admin approval</span>}</div></article>
-          <article className="vl-pudo-operation-card" id="assignments"><span className="vl-pudo-operation-icon"><CalendarClock size={19} /></span><div><h3>Assignments</h3><p>See who is assigned, the activity and the scheduled start and end times.</p><span className="vl-pudo-coming">Operational module upcoming</span></div></article>
-          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><ClipboardList size={19} /></span><div><h3>Custody and dispatch</h3><p>Review assignments, confirmed handovers, dispatch and delivery events.</p><span className="vl-pudo-coming">Custody workflow is scheduled for M6.6</span></div></article>
+          <article className="vl-pudo-operation-card" id="assignments"><span className="vl-pudo-operation-icon"><CalendarClock size={19} /></span><div><h3>Assignments</h3><p>Assign registered personnel to parcel handling and review who is responsible for each recorded activity.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/parcel-operations">Manage parcel assignments</Link></div></article>
+          <article className="vl-pudo-operation-card"><span className="vl-pudo-operation-icon"><ClipboardList size={19} /></span><div><h3>Custody and dispatch</h3><p>Record physical handovers, dispatch to transport providers, destination receipt and recipient fulfilment.</p><Link className="vl-button vl-button--secondary vl-button--sm" href="/pudo-partner/parcel-movements">Open parcel movements</Link></div></article>
         </section>
 
 
