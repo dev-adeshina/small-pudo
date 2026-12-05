@@ -583,7 +583,7 @@ export default function AdminShipmentDetailPage() {
                 }) : <p className="vl-admin-shipment-muted">No parcel records were found.</p>}
               </section>}
 
-            <section className="vl-admin-shipment-card">
+            {activePreparationStep >= 4 && <section className="vl-admin-shipment-card">
               <h2>Quotation readiness</h2>
               <StatusBadge
                 label={shipment.quotationPreflight?.preparationAllowed ? "Non-payable preparation ready" : "Preparation blocked"}
@@ -638,7 +638,7 @@ export default function AdminShipmentDetailPage() {
                   })}
                 </div> : null}
               </div>}
-              {activePreparationStep === 4 && shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
+              {activePreparationStep === 4 && (shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
                 <strong>Eligibility assessment</strong>
                 {shipment.quotationPreflight.eligibility.request ? <p>
                   Checked combination: {readable(text(shipment.quotationPreflight.eligibility.request.serviceCode))} ·
@@ -651,7 +651,7 @@ export default function AdminShipmentDetailPage() {
                 {shipment.quotationPreflight.eligibility.recordId ? <small>Decision record: {shipment.quotationPreflight.eligibility.recordId}</small> : null}
                 {shipment.quotationPreflight.eligibility.evidenceReferences.length ? <p>Decision evidence: {shipment.quotationPreflight.eligibility.evidenceReferences.join(", ")}</p> : <p>No current decision evidence references were returned.</p>}
                 {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
-              </div> : null}
+              </div> : <div className="vl-admin-shipment-parcel"><strong>Eligibility assessment</strong><p>The current DEC-047 assessment is not available yet. Review the shipment and refresh this page to retrieve the latest eligibility result.</p></div>)}
               {activePreparationStep === 6 && <div className="vl-admin-shipment-parcel">
                 <strong>Quotation preparation</strong>
                 <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact provider-generated road-route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
@@ -680,6 +680,7 @@ export default function AdminShipmentDetailPage() {
               {activePreparationStep === 7 && <div className="vl-admin-shipment-parcel">
                 <strong>Issue customer quotation</strong>
                 <p>Review the immutable preparation snapshot and issue the payable customer quotation. Once issued, the customer has 30 minutes to accept and pay.</p>
+                {!quotationPreparations.length && !shipment.quote ? <p className="vl-admin-shipment-muted">No quotation preparation is available yet. Complete the previous step first.</p> : null}
                 {quotationPreparations.map((preparation, index) => <article className="mt-3 rounded-lg border p-3" key={String(preparation.preparationId ?? index)}>
                   <strong>{readable(preparation.status)} · {formatDate(preparation.createdAt)}</strong><p>Preparation ID: {text(preparation.preparationId)}</p>
                   {Array.isArray(preparation.blockers) && preparation.blockers.length > 0 ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : <Button type="button" size="sm" onClick={() => void issueCustomerQuote(String(preparation.preparationId))} loading={issuingPreparationId === String(preparation.preparationId)} disabled={!preparation.preparationId || shipment.status === "Awaiting Payment" || shipment.status === "Confirmed" || shipment.quotationPreflight?.checks?.eligibility !== "passed" || shipment.quotationPreflight?.checks?.review !== "passed"}>Issue customer quotation · 30 minutes</Button>}
@@ -698,6 +699,7 @@ export default function AdminShipmentDetailPage() {
               </> : <p className="vl-admin-shipment-muted">No preflight blockers were reported.</p>}
               <p className="vl-admin-shipment-muted">The service level above is the customer’s request only. DEC-047 is read against this exact service and endpoint combination; this page does not create or approve an eligibility decision. Pricing approval and quote authorisation remain separate.</p>
               </div>}
+              </section>}
               <div className="vl-admin-preparation-wizard-footer">
                 <Button type="button" variant="secondary" leadingIcon={<ChevronLeft size={16} />} onClick={() => goToPreparationStep(activePreparationStep - 1)} disabled={activePreparationStep === 1}>Previous step</Button>
                 <span>{activeStepInfo.complete ? "This step is complete." : activeStepInfo.detail}</span>
