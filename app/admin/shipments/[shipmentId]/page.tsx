@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Clock3, FileText, RefreshCw } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock3, FileText, RefreshCw } from "lucide-react";
 
 import { auth } from "@/lib/firebase";
 import { verifyAdminAccess } from "@/lib/admin-auth";
@@ -167,6 +167,7 @@ export default function AdminShipmentDetailPage() {
   const [issuingPreparationId, setIssuingPreparationId] = useState("");
   const [quoteIssuanceError, setQuoteIssuanceError] = useState("");
   const [savingMeasurementParcelId, setSavingMeasurementParcelId] = useState("");
+  const [selectedPreparationStep, setSelectedPreparationStep] = useState<number | null>(null);
 
   const loadShipment = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true);
@@ -181,6 +182,7 @@ export default function AdminShipmentDetailPage() {
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to load shipment.");
       setShipment(data.shipment as ShipmentDetail);
+      setSelectedPreparationStep(null);
       const preparationResponse = await fetch(`/api/admin/shipments/${encodeURIComponent(shipmentId)}/quotation-preparations`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
@@ -420,6 +422,30 @@ export default function AdminShipmentDetailPage() {
     return <main className="vl-workspace"><div className="vl-workspace__content"><FeedbackState variant="loading" title="Verifying administrator access" description="Confirming your Admin session and permissions." /></div></main>;
   }
 
+  const allParcelsMeasured = Boolean(shipment?.parcels?.length) && shipment!.parcels!.every((parcel) => {
+    const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
+    return review.status === "closed" && Boolean(review.lockedAt) && Boolean(parcel.intakeMeasurements);
+  });
+  const reviewComplete = shipment?.quotationPreflight?.checks.review === "passed";
+  const eligibilityComplete = shipment?.quotationPreflight?.checks.eligibility === "passed";
+  const routeComplete = Boolean(shipment?.roadRouteSnapshots?.length);
+  const preparationComplete = quotationPreparations.some((preparation) => Array.isArray(preparation.blockers) && preparation.blockers.length === 0 && Boolean(preparation.preparationId));
+  const quoteComplete = Boolean(shipment?.quote);
+  const workflowSteps = [
+    { id: 1, title: "Shipment overview", short: "Overview", description: "Confirm the customer request, endpoints and parcel details.", complete: true, detail: "Shipment information is available for review." },
+    { id: 2, title: "Admin review", short: "Review", description: "Check the submission, record your decision and resolve any flags.", complete: Boolean(reviewComplete), detail: shipment?.status === "Submitted" ? "Start the review before proceeding." : "Resolve open review flags and record a completed review decision." },
+    { id: 3, title: "Parcel measurements", short: "Measurements", description: "Compare declared details with the worker's inspection and lock actual measurements.", complete: allParcelsMeasured, detail: "Every parcel needs a passed pre-payment inspection with photo evidence and Admin-locked measurements." },
+    { id: 4, title: "Operational eligibility", short: "Eligibility", description: "Check the DEC-047 result for this exact service and endpoint combination.", complete: Boolean(eligibilityComplete), detail: shipment?.quotationPreflight?.eligibility?.reason ?? "The current DEC-047 eligibility result is not available or has not passed." },
+    { id: 5, title: "Route and pricing", short: "Route & pricing", description: "Calculate the provider-generated road route and customer charge.", complete: routeComplete, detail: "Calculate and save a final route/pricing snapshot using the locked parcel measurements." },
+    { id: 6, title: "Quotation preparation", short: "Preparation", description: "Create the immutable Admin-only, non-payable preparation record.", complete: preparationComplete, detail: "Prepare only after review, eligibility and final route/pricing prerequisites pass." },
+    { id: 7, title: "Issue customer quotation", short: "Issue quote", description: "Review the payable amount and issue the 30-minute customer quotation.", complete: quoteComplete, detail: "A customer quotation has not yet been issued." },
+  ];
+  const firstIncompleteStep = workflowSteps.find((step) => !step.complete)?.id ?? 7;
+  const activePreparationStep = selectedPreparationStep ?? firstIncompleteStep;
+  const activeStepInfo = workflowSteps.find((step) => step.id === activePreparationStep) ?? workflowSteps[0];
+  const completedStepCount = workflowSteps.filter((step) => step.complete).length;
+  const goToPreparationStep = (step: number) => setSelectedPreparationStep(Math.min(7, Math.max(1, step)));
+
   return (
     <WorkspaceShell
       workspaceName="VeriLyft"
@@ -446,6 +472,33 @@ export default function AdminShipmentDetailPage() {
 
             {actionError && <div className="vl-admin-shipment-alert" role="alert">{actionError}</div>}
 
+            <section className="vl-admin-preparation-wizard" aria-label="Shipment preparation progress">
+              <div className="vl-admin-preparation-wizard-heading">
+                <div><span className="vl-admin-section-label">ADMIN WORKSPACE</span><h2>Prepare this shipment</h2><p>Work through each stage. Progress is calculated from the shipment's saved records.</p></div>
+                <div className="vl-admin-preparation-progress-count"><strong>{completedStepCount}/7</strong><span>steps complete</span></div>
+              </div>
+              <div className="vl-admin-preparation-progress-track" role="progressbar" aria-label="Preparation progress" aria-valuemin={0} aria-valuemax={7} aria-valuenow={completedStepCount}><span style={{ width: `${(completedStepCount / 7) * 100}%` }} /></div>
+              <nav className="vl-admin-preparation-stepper" aria-label="Preparation steps">
+                {workflowSteps.map((step) => <button key={step.id} type="button" className={`vl-admin-preparation-stepper-item ${activePreparationStep === step.id ? "is-active" : ""} ${step.complete ? "is-complete" : ""}`} onClick={() => goToPreparationStep(step.id)} aria-current={activePreparationStep === step.id ? "step" : undefined}>
+                  <span className="vl-admin-preparation-stepper-icon">{step.complete ? <CheckCircle2 size={17} /> : <Circle size={17} />}</span><span className="vl-admin-preparation-stepper-copy"><strong>{step.short}</strong><small>{step.complete ? "Completed" : `Step ${step.id}`}</small></span>
+                </button>)}
+              </nav>
+              <div className="vl-admin-preparation-active-heading"><div><span>STEP {activeStepInfo.id} OF 7</span><h3>{activeStepInfo.title}</h3><p>{activeStepInfo.description}</p></div><StatusBadge label={activeStepInfo.complete ? "Completed" : "In progress"} tone={activeStepInfo.complete ? "success" : "warning"} /></div>
+              <div className="vl-admin-preparation-step-content">
+                {activePreparationStep === 1 && <section className="vl-admin-shipment-card">
+                  <h2>Shipment at a glance</h2>
+                  <div className="vl-admin-shipment-two-col">
+                    <div><span>CUSTOMER</span><strong>{text(shipment.customer?.displayName, "Customer profile unavailable")}</strong><p>{text(shipment.customer?.email)}</p></div>
+                    <div><span>SERVICE</span><strong>{SERVICE_LABELS[String(shipment.serviceType)] ?? readable(shipment.serviceType)}</strong><p>{readable(shipment.serviceCode)}</p></div>
+                    <div><span>ORIGIN</span><strong>{endpointDescription(shipment.origin)}</strong></div>
+                    <div><span>DESTINATION</span><strong>{endpointDescription(shipment.destination)}</strong></div>
+                    <div><span>SENDER</span><strong>{text(shipment.sender?.fullName)}</strong><p>{text(shipment.sender?.phone)} · {text(shipment.sender?.email)}</p></div>
+                    <div><span>RECIPIENT</span><strong>{text(shipment.recipient?.fullName)}</strong><p>{text(shipment.recipient?.phone)} · {text(shipment.recipient?.email)}</p></div>
+                    <div><span>PARCELS</span><strong>{shipment.parcels?.length ?? 0} parcel(s)</strong><p>{(shipment.parcels ?? []).map((parcel) => text(parcel.description, "Parcel")).join(", ")}</p></div>
+                    <div><span>SUBMITTED</span><strong>{formatDate(shipment.submittedAt)}</strong></div>
+                  </div>
+                </section>}
+                {activePreparationStep === 2 && <>
             <section className="vl-admin-shipment-action-bar">
               <div><strong>Review status</strong><p>{shipment.status === "Submitted" ? "This shipment is awaiting its initial Admin review." : shipment.status === "Under Review" ? "Review is in progress. Completing review does not establish service eligibility; separate DEC-047 eligibility and staging transport-pricing checks must pass before a quotation can be issued." : "Review actions are controlled by the current shipment lifecycle state."}</p></div>
               {shipment.status === "Submitted" && <Button onClick={() => void startReview()} loading={startingReview}>Start shipment review</Button>}
@@ -492,6 +545,7 @@ export default function AdminShipmentDetailPage() {
                 <strong>{readable(decision.decision)}</strong><p>{text(decision.reason)}</p><small>{text((decision.createdBy as RecordValue | undefined)?.id)} · {formatDate(decision.createdAt)}</small>
               </article>) : <p className="vl-admin-shipment-muted">No review decisions have been recorded.</p>}
             </section>
+                </>}
 
 
             <section className="vl-admin-shipment-card">
@@ -511,7 +565,7 @@ export default function AdminShipmentDetailPage() {
                 <div><span>OPEN REVIEW FLAGS</span><strong>{text(shipment.quotationPreflight?.openReviewFlagCount, "—")}</strong></div>
                 <div><span>DEC-047 ELIGIBILITY</span><strong>{readable(shipment.quotationPreflight?.eligibility?.outcome ?? "not evaluated")}</strong></div>
               </div>
-              <div className="vl-admin-shipment-parcel">
+              {activePreparationStep === 5 && <div className="vl-admin-shipment-parcel">
                 <strong>Road distance and transport charge</strong>
                 <p>Uses confirmed endpoint coordinates and provider-generated driving routes. Address endpoints are mapped to operational PUDOs; optional local collection and delivery legs are recorded separately from the intercity PUDO-to-PUDO road distance.</p>
                 <div className="flex flex-wrap gap-2">
@@ -548,8 +602,8 @@ export default function AdminShipmentDetailPage() {
                     </p>;
                   })}
                 </div> : null}
-              </div>
-              {shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
+              </div>}
+              {activePreparationStep === 4 && shipment.quotationPreflight?.eligibility ? <div className="vl-admin-shipment-parcel">
                 <strong>Eligibility assessment</strong>
                 {shipment.quotationPreflight.eligibility.request ? <p>
                   Checked combination: {readable(text(shipment.quotationPreflight.eligibility.request.serviceCode))} ·
@@ -563,7 +617,7 @@ export default function AdminShipmentDetailPage() {
                 {shipment.quotationPreflight.eligibility.evidenceReferences.length ? <p>Decision evidence: {shipment.quotationPreflight.eligibility.evidenceReferences.join(", ")}</p> : <p>No current decision evidence references were returned.</p>}
                 {shipment.quotationPreflight.eligibility.conditions.length ? <p>Outstanding conditions: {shipment.quotationPreflight.eligibility.conditions.join(", ")}</p> : null}
               </div> : null}
-              <div className="vl-admin-shipment-parcel">
+              {activePreparationStep === 6 && <div className="vl-admin-shipment-parcel">
                 <strong>Quotation preparation</strong>
                 <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact provider-generated road-route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
                 <Button type="button" size="sm" onClick={() => void prepareQuotation()} loading={preparingQuotation}
@@ -584,17 +638,21 @@ export default function AdminShipmentDetailPage() {
                     <p>Payable calculation: {money(moneyRecord.totalMinor, moneyRecord.currency, moneyRecord.decimalPlaces)} · {readable(moneyRecord.conversionStatus)}</p>
                     {Array.isArray(preparation.blockers) ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : null}
                     <small>Preparation ID: {text(preparation.preparationId)}</small>
-                    <div className="mt-3">
-                      <Button type="button" size="sm" onClick={() => void issueCustomerQuote(String(preparation.preparationId))}
-                        loading={issuingPreparationId === String(preparation.preparationId)}
-                        disabled={!preparation.preparationId || shipment.status === "Awaiting Payment" || shipment.status === "Confirmed" || shipment.quotationPreflight?.checks?.eligibility !== "passed" || shipment.quotationPreflight?.checks?.review !== "passed"}>
-                        Issue customer quotation · 30 minutes
-                      </Button>
-                    </div>
+
                   </article>;
                 })}
-              </div>
-              <div className="vl-admin-shipment-parcel">
+              </div>}
+              {activePreparationStep === 7 && <div className="vl-admin-shipment-parcel">
+                <strong>Issue customer quotation</strong>
+                <p>Review the immutable preparation snapshot and issue the payable customer quotation. Once issued, the customer has 30 minutes to accept and pay.</p>
+                {quotationPreparations.map((preparation, index) => <article className="mt-3 rounded-lg border p-3" key={String(preparation.preparationId ?? index)}>
+                  <strong>{readable(preparation.status)} · {formatDate(preparation.createdAt)}</strong><p>Preparation ID: {text(preparation.preparationId)}</p>
+                  {Array.isArray(preparation.blockers) && preparation.blockers.length > 0 ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : <Button type="button" size="sm" onClick={() => void issueCustomerQuote(String(preparation.preparationId))} loading={issuingPreparationId === String(preparation.preparationId)} disabled={!preparation.preparationId || shipment.status === "Awaiting Payment" || shipment.status === "Confirmed" || shipment.quotationPreflight?.checks?.eligibility !== "passed" || shipment.quotationPreflight?.checks?.review !== "passed"}>Issue customer quotation · 30 minutes</Button>}
+                </article>)}
+                {quoteIssuanceError ? <p role="alert">{quoteIssuanceError}</p> : null}
+                {shipment.quote ? <p className="vl-admin-shipment-highlight">{money(shipment.quote.totalMinor, shipment.quote.currency, ((shipment.quote.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p> : null}
+              </div>}
+              {activePreparationStep === 7 && <div className="vl-admin-shipment-parcel">
                 <strong>Payable quotation status</strong>
                 <p>The customer total is (central parcel transport + origin PUDO collection fee + destination PUDO receiving fee) × 1.10. Central transport uses the active named Admin pricing profile and the exact provider-generated inter-PUDO road leg. Each PUDO partner owns its separately versioned service fees; route snapshots preserve the exact fee versions and amounts used.</p>
                 <p>Staging money policy: NGN, 2 decimal places, half-up on the final combined customer total, then 100 kobo per naira. Customer quotations are valid for 30 minutes. If the customer negotiates via chat, Admin must issue a new revision after agreement; chat alone does not change the payable amount or extend the current revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
@@ -604,6 +662,13 @@ export default function AdminShipmentDetailPage() {
                 <ul>{shipment.quotationPreflight.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>
               </> : <p className="vl-admin-shipment-muted">No preflight blockers were reported.</p>}
               <p className="vl-admin-shipment-muted">The service level above is the customer’s request only. DEC-047 is read against this exact service and endpoint combination; this page does not create or approve an eligibility decision. Pricing approval and quote authorisation remain separate.</p>
+              </div>}
+              <div className="vl-admin-preparation-wizard-footer">
+                <Button type="button" variant="secondary" leadingIcon={<ChevronLeft size={16} />} onClick={() => goToPreparationStep(activePreparationStep - 1)} disabled={activePreparationStep === 1}>Previous step</Button>
+                <span>{activeStepInfo.complete ? "This step is complete." : activeStepInfo.detail}</span>
+                <Button type="button" trailingIcon={<ChevronRight size={16} />} onClick={() => goToPreparationStep(activePreparationStep + 1)} disabled={activePreparationStep === 7}>Next step</Button>
+              </div>
+              </div>
             </section>
 
             <div className="vl-admin-shipment-detail-grid">
