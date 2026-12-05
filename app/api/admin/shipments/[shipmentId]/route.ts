@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { authorizeAdminRequest } from "@/lib/server/admin-authorization";
 import { createCommercialQuotationReadinessStore } from "@/lib/server/commercial-quotation-readiness-core";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { publishShipmentInAppNotifications } from "@/lib/shipment/in-app-notifications.mjs";
 import { buildShipmentEligibilityRequest, evaluateShipmentQuotationPreflight } from "@/lib/shipment/quotation-readiness.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { buildAddressPricingParcels, calculateSavedAddressRouteCharge, validatePudoServiceFeeSnapshot } from "@/lib/shipment/saved-route-pricing.mjs";
@@ -507,6 +508,10 @@ export async function PATCH(request: Request, context: RouteContext) {
         transaction.create(eventRef, { eventId, shipmentId, eventType: "shipment_review_started", actor: { type: "admin", id: authorization.uid }, occurredAt, visibility: ["customer", "admin"], summary: "Shipment review has started.", evidenceRefs: [], idempotencyKey });
         return { alreadyApplied: false };
       });
+      if (!result.alreadyApplied) {
+        try { await publishShipmentInAppNotifications({ runtime: shipmentRuntime, shipmentId, eventId }); }
+        catch (notificationError) { console.error("Customer shipment review notification failed:", notificationError); }
+      }
       return NextResponse.json({ success: true, shipmentId, status: "Under Review", ...result }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
