@@ -703,7 +703,6 @@ export default function AdminShipmentDetailPage() {
                 <strong>Payable quotation status</strong>
                 <p>The customer total is (central parcel transport + origin PUDO collection fee + destination PUDO receiving fee) × 1.10. Central transport uses the active named Admin pricing profile and the exact provider-generated inter-PUDO road leg. Each PUDO partner owns its separately versioned service fees; route snapshots preserve the exact fee versions and amounts used.</p>
                 <p>Staging money policy: NGN, 2 decimal places, half-up on the final combined customer total, then 100 kobo per naira. Customer quotations are valid for 30 minutes. If the customer negotiates via chat, Admin must issue a new revision after agreement; chat alone does not change the payable amount or extend the current revision. No legacy DEC-048 allocation or separate Finance approval is used here.</p>
-              </div>
               {shipment.quotationPreflight?.blockers?.length ? <>
                 <h3>Outstanding prerequisites</h3>
                 <ul>{shipment.quotationPreflight.blockers.map((blocker, index) => <li key={index}>{blocker}</li>)}</ul>
