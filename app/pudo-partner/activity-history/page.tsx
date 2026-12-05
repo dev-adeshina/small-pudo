@@ -94,7 +94,7 @@ export default function PudoPartnerActivityHistoryPage() {
           <label className="grid min-w-56 flex-1 gap-1 text-sm font-medium">Search shipment, parcel, worker or provider
             <input className="rounded-lg border border-slate-300 bg-white px-3 py-2" value={search} onChange={event => setSearch(event.target.value)} placeholder="Enter a reference or name" />
           </label>
-          <Button variant="secondary" size="md" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4" leadingIcon={<RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />} loading={refreshing} onClick={() => user && void load(user, locationId, eventType, search)} disabled={loading}>Refresh</Button>
+          <Button variant="secondary" size="md" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4" leadingIcon={<RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />} onClick={() => user && void load(user, locationId, eventType, search, true)} disabled={loading || refreshing}>Refresh</Button>
         </div>
       </SurfaceCard>
       {error && <FeedbackState variant="error" title="Activity history unavailable" description={error} />}
