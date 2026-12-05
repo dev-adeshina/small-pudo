@@ -96,7 +96,7 @@ export default function AdminTransactionsPage() {
 
   async function logout() { await logoutAdmin(); router.replace("/admin/sign-in"); }
 
-  if (checkingAuth) return <FeedbackState title="Verifying Admin access" description="Checking your authorised Admin session." />;
+  if (checkingAuth) return <FeedbackState variant="loading" title="Verifying Admin access" description="Checking your authorised Admin session." />;
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="ADMIN WORKSPACE" navigation={adminWorkspaceNavigation}>
@@ -124,9 +124,9 @@ export default function AdminTransactionsPage() {
           <Button variant="secondary" disabled={loading || refreshing || !admin} onClick={() => admin && void load(admin, true)}><RefreshCw size={16} /> Refresh</Button>
         </div>
       </SurfaceCard>
-      {error && <FeedbackState tone="error" title="Transactions unavailable" description={error} />}
-      {loading ? <FeedbackState title="Loading transactions" description="Retrieving recorded Paystack payment attempts." /> :
-        filtered.length === 0 ? <FeedbackState title="No transactions found" description="Recorded payment attempts will appear here after a payment reference has been created." /> :
+      {error && <FeedbackState variant="error" title="Transactions unavailable" description={error} />}
+      {loading ? <FeedbackState variant="loading" title="Loading transactions" description="Retrieving recorded Paystack payment attempts." /> :
+        filtered.length === 0 ? <FeedbackState variant="empty" title="No transactions found" description="Recorded payment attempts will appear here after a payment reference has been created." /> :
         <SurfaceCard>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1050px] text-left text-sm">
