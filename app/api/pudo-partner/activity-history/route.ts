@@ -38,13 +38,7 @@ export async function GET(request: Request) {
     }
     const locations = new Map<string, string>();
     for (const document of locationsSnapshot.docs) {
-      const [approval, activation] = await Promise.all([
-        db.collection("pudoLocationApprovals").doc(document.id).get(),
-        db.collection("pudoLocationActivations").doc(document.id).get(),
-      ]);
-      if (document.data().lifecycle === "active" && approval.data()?.status === "approved" && activation.data()?.status === "active") {
-        locations.set(document.id, String(document.data().name ?? "PUDO location"));
-      }
+      locations.set(document.id, String(document.data().name ?? "PUDO location"));
     }
     const requestedLocation = new URL(request.url).searchParams.get("locationId");
     if (requestedLocation && !locations.has(requestedLocation)) return response({ error: "This location is not an active location belonging to your partner account." }, 403);
