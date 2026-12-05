@@ -112,9 +112,6 @@ export default function NewShipmentPage() {
       if (matchedDestinationState) setDestinationState(matchedDestinationState);
       setOriginCity(text("originCity"));
       setDestinationCity(text("destinationCity"));
-      setSenderName(text("fullName"));
-      setSenderPhone(text("phone"));
-      setSenderEmail(text("email"));
       const selectedItem = text("itemType");
       if (["Document", "Parcel", "Box or package", "Other"].includes(selectedItem)) setItemType(selectedItem);
       const weightValue = text("weightKg");
@@ -149,10 +146,25 @@ export default function NewShipmentPage() {
       try {
         const token = await currentUser.getIdToken();
         const headers = { Authorization: `Bearer ${token}` };
-        const [addressResult, pudoResult] = await Promise.allSettled([
+        const [profileResult, addressResult, pudoResult] = await Promise.allSettled([
+          fetch("/api/account/profile", { headers, cache: "no-store" }),
           fetch("/api/account/addresses", { headers, cache: "no-store" }),
           fetch("/api/account/available-pudo-locations", { headers, cache: "no-store" }),
         ]);
+        if (profileResult.status === "fulfilled") {
+          const response = profileResult.value;
+          const data = await response.json().catch(() => null);
+          if (response.ok) {
+            const profile = data?.profile ?? data;
+            setSenderName(typeof profile?.displayName === "string" ? profile.displayName : currentUser.displayName ?? "");
+            setSenderPhone(typeof profile?.phone === "string" ? profile.phone : "");
+            setSenderEmail(typeof profile?.email === "string" ? profile.email : currentUser.email ?? "");
+          } else {
+            referenceErrors.push(data?.error ?? "Your sender profile could not be loaded.");
+          }
+        } else {
+          referenceErrors.push("Your sender profile could not be loaded.");
+        }
         const referenceErrors: string[] = [];
         if (addressResult.status === "fulfilled") {
           const response = addressResult.value;
@@ -246,7 +258,7 @@ export default function NewShipmentPage() {
     setCollectionPudos([]);
     setOriginOperationalPudoId("");
     const address = addresses.find(item => item.addressId === id);
-    if (address) { setSenderName(address.fullName); setSenderPhone(address.phone); setSenderEmail(address.email ?? ""); }
+
   }
   function prefillRecipient(id: string) {
     setRecipientAddressId(id);
@@ -298,7 +310,6 @@ export default function NewShipmentPage() {
         body: JSON.stringify({
           serviceType,
           serviceCode,
-          sender: { fullName: senderName, phone: senderPhone, email: senderEmail || null },
           recipient: { fullName: recipientName, phone: recipientPhone, email: recipientEmail || null },
           origin,
           destination,
@@ -385,10 +396,10 @@ export default function NewShipmentPage() {
             <div className="shipment-people-grid">
               <div className="shipment-person-card">
                 <div className="shipment-person-heading"><span className="shipment-person-icon"><UserRound size={17}/></span><div><strong>Sender</strong><small>Person handing over the item</small></div></div>
-                <label className="shipment-field"><span>Full name</span><input required maxLength={160} value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Sender's full name"/></label>
-                <label className="shipment-field"><span>Phone number</span><input required maxLength={40} value={senderPhone} onChange={e => setSenderPhone(e.target.value)} placeholder="+234"/></label>
-                <label className="shipment-field"><span>Email address <small>(optional)</small></span><input type="email" value={senderEmail} onChange={e => setSenderEmail(e.target.value)} placeholder="sender@example.com"/></label>
-                {addressOptions(senderAddressId, prefillSender, "Use saved sender details")}
+                <label className="shipment-field"><span>Full name</span><input value={senderName} readOnly disabled placeholder="Loading your profile name"/></label>
+                <label className="shipment-field"><span>Phone number</span><input value={senderPhone} readOnly disabled placeholder="Add a phone number to your account profile"/></label>
+                <label className="shipment-field"><span>Account email</span><input type="email" value={senderEmail} readOnly disabled/></label>
+                <p className="text-xs text-slate-500">These details are loaded from your signed-in account and locked for this shipment. <Link href="/account/profile" className="font-semibold text-emerald-700 underline">Update your profile</Link> if anything needs correcting.</p>
               </div>
               <div className="shipment-person-card">
                 <div className="shipment-person-heading"><span className="shipment-person-icon"><UserRound size={17}/></span><div><strong>Recipient</strong><small>Person receiving the item</small></div></div>
