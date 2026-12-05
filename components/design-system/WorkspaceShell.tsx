@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/design-system/Breadcrumbs";
+import { WorkspaceNotifications } from "@/components/design-system/WorkspaceNotifications";
 
 export interface WorkspaceNavigationItem {
   label: string;
@@ -88,6 +89,7 @@ export function WorkspaceShell({
         <header className="vl-workspace__topbar">
           <span className="vl-workspace__topbar-label">{workspaceLabel}</span>
           {topbarContent}
+          <WorkspaceNotifications />
         </header>
         <main className="vl-workspace__content">
           {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
