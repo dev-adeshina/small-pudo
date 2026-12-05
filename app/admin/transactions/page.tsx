@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, RefreshCw, Search } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { verifyAdminAccess } from "@/lib/admin-auth";
 import { logoutAdmin } from "@/lib/auth";
@@ -43,7 +43,7 @@ export default function AdminTransactionsPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [sourceFilter, setSourceFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");\n  const [currentPage, setCurrentPage] = useState(1);\n  const pageSize = 10;
 
   const load = useCallback(async (user: User, quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
@@ -88,7 +88,7 @@ export default function AdminTransactionsPage() {
     );
   }, [transactions, search, statusFilter, sourceFilter]);
 
-  const totals = useMemo(() => ({
+  useEffect(() => { setCurrentPage(1); }, [search, statusFilter, sourceFilter]);\n\n  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));\n  const pageTransactions = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);\n\n  const totals = useMemo(() => ({
     successful: transactions.filter(item => item.status === "successful").length,
     pending: transactions.filter(item => item.status === "pending").length,
     attention: transactions.filter(item => ["failed", "abandoned", "expired", "review_required"].includes(item.status)).length,
@@ -121,7 +121,7 @@ export default function AdminTransactionsPage() {
               <option value="all">All payments</option><option value="shipment">Shipment</option><option value="store_order">Store order</option>
             </select>
           </label>
-          <Button variant="secondary" disabled={loading || refreshing || !admin} onClick={() => admin && void load(admin, true)}><RefreshCw size={16} /> Refresh</Button>
+          <Button variant="secondary" size="md" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4" leadingIcon={<RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />} loading={refreshing} disabled={loading || !admin} onClick={() => admin && void load(admin, true)}>Refresh</Button>
         </div>
       </SurfaceCard>
       {error && <FeedbackState variant="error" title="Transactions unavailable" description={error} />}
@@ -133,7 +133,7 @@ export default function AdminTransactionsPage() {
               <thead><tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                 <th className="px-3 py-3">Date</th><th className="px-3 py-3">Customer</th><th className="px-3 py-3">Payment for</th><th className="px-3 py-3">Provider reference</th><th className="px-3 py-3">Amount</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Provider</th>
               </tr></thead>
-              <tbody>{filtered.map(item => <tr key={item.id} className="border-b border-slate-100 align-top last:border-0">
+              <tbody>{pageTransactions.map(item => <tr key={item.id} className="border-b border-slate-100 align-top last:border-0">
                 <td className="whitespace-nowrap px-3 py-4 text-slate-600">{formatDate(item.createdAt)}</td>
                 <td className="px-3 py-4"><p className="font-medium text-slate-900">{item.customerName || "Customer unavailable"}</p><p className="text-xs text-slate-500">{item.customerEmail || "—"}</p></td>
                 <td className="px-3 py-4"><p className="font-medium text-slate-900">{item.source === "shipment" ? "Shipment" : "Store order"}</p><p className="text-xs text-slate-500">{item.sourceReference}</p><Link className="mt-1 inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline" href={item.source === "shipment" ? `/admin/shipments/${item.sourceId}` : "/admin/orders"}>Open record <ArrowUpRight size={12} /></Link></td>
@@ -144,7 +144,7 @@ export default function AdminTransactionsPage() {
               </tr>)}</tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-slate-500">Showing {filtered.length} of {transactions.length} retrieved payment records. Older records beyond the current retrieval window are not included.</p>
+          <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">\n            <p className="text-sm text-slate-500">Showing <span className="font-semibold text-slate-800">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)}</span> of <span className="font-semibold text-slate-800">{filtered.length}</span> matching payments</p>\n            <div className="flex items-center justify-between gap-2 sm:justify-end">\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" leadingIcon={<ChevronLeft size={15} />} disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Previous</Button>\n              <span className="min-w-20 text-center text-sm font-medium text-slate-700">Page {currentPage} of {totalPages}</span>\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" trailingIcon={<ChevronRight size={15} />} disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Next</Button>\n            </div>\n          </div>
         </SurfaceCard>}
       <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={() => void logout()}>Sign out</Button></div>
     </WorkspaceShell>
