@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { Activity, CalendarClock, LayoutDashboard, ClipboardList, Truck, Search, PackageSearch } from "lucide-react";
@@ -119,7 +119,7 @@ export default function ParcelOperationsPage() {
     return () => { cancelled = true; };
   }, [headers, loadWorkers, user]);
 
-  async function identifyIncomingParcel(event: React.FormEvent<HTMLFormElement>) {
+  async function identifyIncomingParcel(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!locationId || !workerId) { setError("Select an active PUDO location and registered worker."); return; }
     setBusy(true); setError(""); setNotice(""); setIdentification(null);
