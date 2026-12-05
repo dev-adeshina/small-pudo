@@ -5,6 +5,7 @@ import { adminAuth } from "@/lib/firebase-admin";
 import { authenticateVerifiedCustomer } from "@/lib/server/customer-auth";
 import { createShipmentCommands } from "@/lib/shipment/commands.mjs";
 import { createShipmentFirestoreRuntime } from "@/lib/shipment/firestore-runtime.mjs";
+import { publishShipmentInAppNotifications } from "@/lib/shipment/in-app-notifications.mjs";
 import { hasPudoBookingAuthority } from "@/lib/shipment/pudo-booking-authority.mjs";
 import { createTransportPricingStore } from "@/lib/server/transport-pricing-store";
 import { findNearestOperationalPudosForAddress } from "@/lib/server/address-operational-pudo";
@@ -373,6 +374,13 @@ export async function POST(request: Request) {
       },
       parcels: validateParcels(input.parcels),
     });
+    try {
+      const submittedEvent = await runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(result.shipmentId)
+        .collection("events").where("eventType", "==", "shipment_submitted").orderBy("occurredAt", "desc").limit(1).get();
+      if (!submittedEvent.empty) await publishShipmentInAppNotifications({ runtime, shipmentId: result.shipmentId, eventId: submittedEvent.docs[0].id });
+    } catch (notificationError) {
+      console.error("New shipment Admin notification failed:", notificationError);
+    }
     return NextResponse.json({ success: true, shipment: result }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to submit this shipment.";
