@@ -264,7 +264,12 @@ export default function PudoPartnerDashboard() {
       workspaceName="VeriLyft"
       workspaceLabel="PUDO PARTNER"
       navigation={profile.accountStatus === "approved" ? navigation : navigation.filter((item) => item.section === "WORKSPACE" || item.label === "Station profile")}
-      topbarContent={<Button variant="outline" size="sm" leadingIcon={<LogOut size={15} />} onClick={handleSignOut} loading={signingOut}>Sign out</Button>}
+      topbarContent={
+        <div className="vl-pudo-topbar" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="vl-pudo-topbar__identity">PUDO PARTNER</span>
+          <Button variant="outline" size="sm" leadingIcon={<LogOut size={15} />} onClick={handleSignOut} loading={signingOut}>Sign out</Button>
+        </div>
+      }
       breadcrumbs={[{ label: "PUDO workspace" }, { label: "Overview" }]}
     >
       <div className="vl-pudo-dashboard" id="overview">
