@@ -121,7 +121,7 @@ export default function AdminTransactionsPage() {
               <option value="all">All payments</option><option value="shipment">Shipment</option><option value="store_order">Store order</option>
             </select>
           </label>
-          <Button variant="secondary" size="md" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4" leadingIcon={<RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />} loading={refreshing} disabled={loading || !admin} onClick={() => admin && void load(admin, true)}>Refresh</Button>
+          <Button variant="secondary" size="md" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4" leadingIcon={<RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />} disabled={loading || refreshing || !admin} onClick={() => admin && void load(admin, true)}>Refresh</Button>
         </div>
       </SurfaceCard>
       {error && <FeedbackState variant="error" title="Transactions unavailable" description={error} />}
