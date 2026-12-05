@@ -8997,3 +8997,33 @@ footer {
     width: 100%;
   }
 }
+
+
+/* Guided Admin shipment preparation wizard */
+.vl-admin-preparation-wizard{margin:18px 0 22px;padding:22px;border:1px solid var(--vl-border,#e5e7eb);border-radius:18px;background:var(--vl-surface,#fff);box-shadow:0 8px 28px rgba(16,24,40,.055)}
+.vl-admin-preparation-wizard-heading,.vl-admin-preparation-active-heading,.vl-admin-preparation-wizard-footer{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.vl-admin-preparation-wizard-heading h2{margin:5px 0 0;color:var(--vl-text,#101828);font-size:21px;font-weight:760}
+.vl-admin-preparation-wizard-heading p,.vl-admin-preparation-active-heading p{margin:5px 0 0;color:var(--vl-muted,#667085);font-size:13px}
+.vl-admin-preparation-progress-count{display:grid;gap:2px;text-align:right}
+.vl-admin-preparation-progress-count strong{color:var(--vl-text,#101828);font-size:25px;line-height:1}
+.vl-admin-preparation-progress-count span{color:var(--vl-muted,#667085);font-size:11px}
+.vl-admin-preparation-progress-track{height:7px;margin:18px 0;overflow:hidden;border-radius:999px;background:#eef2f6}
+.vl-admin-preparation-progress-track span{display:block;height:100%;border-radius:inherit;background:#12a878;transition:width .25s ease}
+.vl-admin-preparation-stepper{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:22px}
+.vl-admin-preparation-stepper-item{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 8px;border:1px solid var(--vl-border,#e5e7eb);border-radius:11px;background:#fff;color:var(--vl-muted,#667085);text-align:left;cursor:pointer;transition:border-color .18s ease,background .18s ease,transform .18s ease}
+.vl-admin-preparation-stepper-item:hover{border-color:#98a2b3;transform:translateY(-1px)}
+.vl-admin-preparation-stepper-item.is-active{border-color:#168b68;background:#effaf5;color:#08734f;box-shadow:0 0 0 2px rgba(18,168,120,.10)}
+.vl-admin-preparation-stepper-item.is-complete:not(.is-active){background:#f5fbf8;color:#08734f}
+.vl-admin-preparation-stepper-icon{display:inline-flex;flex:0 0 auto}
+.vl-admin-preparation-stepper-copy{display:grid;min-width:0;gap:2px}
+.vl-admin-preparation-stepper-copy strong{overflow:hidden;color:inherit;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.vl-admin-preparation-stepper-copy small{color:var(--vl-muted,#667085);font-size:9px}
+.vl-admin-preparation-active-heading{align-items:center;padding:17px 18px;border:1px solid #dbece5;border-radius:13px 13px 0 0;background:#f7fcf9}
+.vl-admin-preparation-active-heading>div>span{color:#08734f;font-size:10px;font-weight:800;letter-spacing:.1em}
+.vl-admin-preparation-active-heading h3{margin:3px 0 0;color:var(--vl-text,#101828);font-size:17px;font-weight:740}
+.vl-admin-preparation-step-content{display:grid;gap:14px;padding:16px;border:1px solid #dbece5;border-top:0;border-radius:0 0 13px 13px;background:#fff}
+.vl-admin-preparation-step-content>.vl-admin-shipment-card,.vl-admin-preparation-step-content>.vl-admin-shipment-action-bar{box-shadow:none}
+.vl-admin-preparation-wizard-footer{align-items:center;margin-top:16px;padding-top:15px;border-top:1px solid var(--vl-border,#eef0f3)}
+.vl-admin-preparation-wizard-footer>span{flex:1;color:var(--vl-muted,#667085);font-size:11px;line-height:1.5;text-align:center}
+@media(max-width:1100px){.vl-admin-preparation-stepper{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.vl-admin-preparation-wizard{padding:14px}.vl-admin-preparation-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}.vl-admin-preparation-wizard-footer{flex-wrap:wrap}.vl-admin-preparation-wizard-footer>span{order:-1;flex-basis:100%;text-align:left}.vl-admin-preparation-active-heading{align-items:flex-start;flex-direction:column}}
