@@ -9012,6 +9012,7 @@ footer {
 .vl-admin-preparation-stepper{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:22px}
 .vl-admin-preparation-stepper-item{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 8px;border:1px solid var(--vl-border,#e5e7eb);border-radius:11px;background:#fff;color:var(--vl-muted,#667085);text-align:left;cursor:pointer;transition:border-color .18s ease,background .18s ease,transform .18s ease}
 .vl-admin-preparation-stepper-item:hover{border-color:#98a2b3;transform:translateY(-1px)}
+.vl-admin-preparation-stepper-item:disabled{cursor:not-allowed;opacity:.48;transform:none}
 .vl-admin-preparation-stepper-item.is-active{border-color:#168b68;background:#effaf5;color:#08734f;box-shadow:0 0 0 2px rgba(18,168,120,.10)}
 .vl-admin-preparation-stepper-item.is-complete:not(.is-active){background:#f5fbf8;color:#08734f}
 .vl-admin-preparation-stepper-icon{display:inline-flex;flex:0 0 auto}
