@@ -46,8 +46,10 @@ export default function PudoPartnerActivityHistoryPage() {
   const pageSize = 10;
   const [error, setError] = useState("");
 
-  const load = useCallback(async (currentUser: User, selectedLocation: string, selectedType: string, term: string) => {
-    setLoading(true); setRefreshing(true); setError("");
+  const load = useCallback(async (currentUser: User, selectedLocation: string, selectedType: string, term: string, quiet = false) => {
+    if (!quiet) setLoading(true);
+    setRefreshing(true);
+    setError("");
     try {
       const token = await currentUser.getIdToken();
       const params = new URLSearchParams();
