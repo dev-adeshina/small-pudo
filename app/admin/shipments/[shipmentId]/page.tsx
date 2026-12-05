@@ -428,15 +428,20 @@ export default function AdminShipmentDetailPage() {
   });
   const reviewComplete = shipment?.quotationPreflight?.checks.review === "passed";
   const eligibilityComplete = shipment?.quotationPreflight?.checks.eligibility === "passed";
-  const routeComplete = Boolean(shipment?.roadRouteSnapshots?.length);
-  const preparationComplete = quotationPreparations.some((preparation) => Array.isArray(preparation.blockers) && preparation.blockers.length === 0 && Boolean(preparation.preparationId));
+  const latestRouteSnapshot = shipment?.roadRouteSnapshots?.[0];
+  const latestRoutePricing = latestRouteSnapshot?.pricing && typeof latestRouteSnapshot.pricing === "object" ? latestRouteSnapshot.pricing as RecordValue : {};
+  const routeComplete = latestRoutePricing.pricingBasis === "final";
+  const preparationComplete = quotationPreparations.some((preparation) => {
+    const moneyRecord = preparation.money && typeof preparation.money === "object" ? preparation.money as RecordValue : {};
+    return preparation.status === "prepared_non_payable" && moneyRecord.conversionStatus === "ready_for_quote_issuance";
+  });
   const quoteComplete = Boolean(shipment?.quote);
   const workflowSteps = [
     { id: 1, title: "Shipment overview", short: "Overview", description: "Confirm the customer request, endpoints and parcel details.", complete: true, detail: "Shipment information is available for review." },
     { id: 2, title: "Admin review", short: "Review", description: "Check the submission, record your decision and resolve any flags.", complete: Boolean(reviewComplete), detail: shipment?.status === "Submitted" ? "Start the review before proceeding." : "Resolve open review flags and record a completed review decision." },
     { id: 3, title: "Parcel measurements", short: "Measurements", description: "Compare declared details with the worker's inspection and lock actual measurements.", complete: allParcelsMeasured, detail: "Every parcel needs a passed pre-payment inspection with photo evidence and Admin-locked measurements." },
     { id: 4, title: "Operational eligibility", short: "Eligibility", description: "Check the DEC-047 result for this exact service and endpoint combination.", complete: Boolean(eligibilityComplete), detail: shipment?.quotationPreflight?.eligibility?.reason ?? "The current DEC-047 eligibility result is not available or has not passed." },
-    { id: 5, title: "Route and pricing", short: "Route & pricing", description: "Calculate the provider-generated road route and customer charge.", complete: routeComplete, detail: "Calculate and save a final route/pricing snapshot using the locked parcel measurements." },
+    { id: 5, title: "Route and pricing", short: "Route & pricing", description: "Calculate the provider-generated road route and customer charge.", complete: routeComplete, detail: "Save a final route/pricing snapshot using the locked parcel measurements. The latest saved snapshot must be final." },
     { id: 6, title: "Quotation preparation", short: "Preparation", description: "Create the immutable Admin-only, non-payable preparation record.", complete: preparationComplete, detail: "Prepare only after review, eligibility and final route/pricing prerequisites pass." },
     { id: 7, title: "Issue customer quotation", short: "Issue quote", description: "Review the payable amount and issue the 30-minute customer quotation.", complete: quoteComplete, detail: "A customer quotation has not yet been issued." },
   ];
@@ -656,7 +661,7 @@ export default function AdminShipmentDetailPage() {
                 <strong>Quotation preparation</strong>
                 <p>This creates an immutable Admin-only preparation record from the current DEC-047 decision, completed shipment review, exact provider-generated road-route snapshot and published transport-pricing version. It is not a customer quote and cannot be accepted or paid.</p>
                 <Button type="button" size="sm" onClick={() => void prepareQuotation()} loading={preparingQuotation}
-                  disabled={!["Under Review", "Quoted"].includes(String(shipment.status)) || shipment.quotationPreflight?.checks.review !== "passed" || shipment.quotationPreflight?.checks.eligibility !== "passed" || !shipment.roadRouteSnapshots?.length}>
+                  disabled={!["Under Review", "Quoted"].includes(String(shipment.status)) || shipment.quotationPreflight?.checks.review !== "passed" || shipment.quotationPreflight?.checks.eligibility !== "passed" || latestRoutePricing.pricingBasis !== "final"}>
                   Prepare non-payable quotation
                 </Button>
                 {quotationPreparationError ? <p role="alert">{quotationPreparationError}</p> : null}
@@ -671,7 +676,7 @@ export default function AdminShipmentDetailPage() {
                     <p>Transport charge calculation: {text(transport.total)}</p>
                     <p>Pricing profile: {text(transport.pricingProfileName)} · Version: {text(transport.pricingConfigurationVersionId)}</p>
                     <p>Payable calculation: {money(moneyRecord.totalMinor, moneyRecord.currency, moneyRecord.decimalPlaces)} · {readable(moneyRecord.conversionStatus)}</p>
-                    {Array.isArray(preparation.blockers) ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : null}
+                    {Array.isArray(preparation.blockers) && preparation.blockers.length > 0 ? <><strong>Preparation notes</strong><ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul></> : null}
                     <small>Preparation ID: {text(preparation.preparationId)}</small>
 
                   </article>;
@@ -681,10 +686,16 @@ export default function AdminShipmentDetailPage() {
                 <strong>Issue customer quotation</strong>
                 <p>Review the immutable preparation snapshot and issue the payable customer quotation. Once issued, the customer has 30 minutes to accept and pay.</p>
                 {!quotationPreparations.length && !shipment.quote ? <p className="vl-admin-shipment-muted">No quotation preparation is available yet. Complete the previous step first.</p> : null}
-                {quotationPreparations.map((preparation, index) => <article className="mt-3 rounded-lg border p-3" key={String(preparation.preparationId ?? index)}>
-                  <strong>{readable(preparation.status)} · {formatDate(preparation.createdAt)}</strong><p>Preparation ID: {text(preparation.preparationId)}</p>
-                  {Array.isArray(preparation.blockers) && preparation.blockers.length > 0 ? <ul>{(preparation.blockers as string[]).map((blocker, blockerIndex) => <li key={blockerIndex}>{blocker}</li>)}</ul> : <Button type="button" size="sm" onClick={() => void issueCustomerQuote(String(preparation.preparationId))} loading={issuingPreparationId === String(preparation.preparationId)} disabled={!preparation.preparationId || shipment.status === "Awaiting Payment" || shipment.status === "Confirmed" || shipment.quotationPreflight?.checks?.eligibility !== "passed" || shipment.quotationPreflight?.checks?.review !== "passed"}>Issue customer quotation · 30 minutes</Button>}
-                </article>)}
+                {quotationPreparations.map((preparation, index) => {
+                  const moneyRecord = preparation.money && typeof preparation.money === "object" ? preparation.money as RecordValue : {};
+                  const readyToIssue = moneyRecord.conversionStatus === "ready_for_quote_issuance";
+                  return <article className="mt-3 rounded-lg border p-3" key={String(preparation.preparationId ?? index)}>
+                    <strong>{readable(preparation.status)} · {formatDate(preparation.createdAt)}</strong>
+                    <p>Payable amount: <strong>{money(moneyRecord.totalMinor, moneyRecord.currency, moneyRecord.decimalPlaces)}</strong></p>
+                    <p>Preparation ID: {text(preparation.preparationId)}</p>
+                    {readyToIssue ? <Button type="button" size="sm" onClick={() => void issueCustomerQuote(String(preparation.preparationId))} loading={issuingPreparationId === String(preparation.preparationId)} disabled={!preparation.preparationId || shipment.status === "Awaiting Payment" || shipment.status === "Confirmed" || shipment.quotationPreflight?.checks?.eligibility !== "passed" || shipment.quotationPreflight?.checks?.review !== "passed"}>Issue customer quotation · 30 minutes</Button> : <p className="vl-admin-shipment-muted">This preparation uses estimate pricing. Complete and lock final parcel measurements, then prepare the quotation again before issuing.</p>}
+                  </article>;
+                })}
                 {quoteIssuanceError ? <p role="alert">{quoteIssuanceError}</p> : null}
                 {shipment.quote ? <p className="vl-admin-shipment-highlight">{money(shipment.quote.totalMinor, shipment.quote.currency, ((shipment.quote.authoritySnapshot as RecordValue | undefined)?.money as RecordValue | undefined)?.decimalPlaces)}</p> : null}
               </div>}
