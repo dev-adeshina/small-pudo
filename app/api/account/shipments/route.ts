@@ -375,9 +375,7 @@ export async function POST(request: Request) {
       parcels: validateParcels(input.parcels),
     });
     try {
-      const submittedEvent = await runtime.db.collection("verilyftShipmentData").doc("v1").collection("shipments").doc(result.shipmentId)
-        .collection("events").where("eventType", "==", "shipment_submitted").orderBy("occurredAt", "desc").limit(1).get();
-      if (!submittedEvent.empty) await publishShipmentInAppNotifications({ runtime, shipmentId: result.shipmentId, eventId: submittedEvent.docs[0].id });
+      await publishShipmentInAppNotifications({ runtime, shipmentId: result.shipmentId, eventId: result.eventId });
     } catch (notificationError) {
       console.error("New shipment Admin notification failed:", notificationError);
     }
