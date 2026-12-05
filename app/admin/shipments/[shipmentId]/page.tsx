@@ -546,7 +546,42 @@ export default function AdminShipmentDetailPage() {
               </article>) : <p className="vl-admin-shipment-muted">No review decisions have been recorded.</p>}
             </section>
                 </>}
-
+                {activePreparationStep === 3 && <section className="vl-admin-shipment-card">
+                <h2>Parcel information</h2>
+                {shipment.parcels?.length ? shipment.parcels.map((parcel, index) => {
+                  const dimensions = parcel.dimensions && typeof parcel.dimensions === "object" ? parcel.dimensions as RecordValue : {};
+                  const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
+                  const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase !== "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const inspectionMeasurements = inspection?.measurements && typeof inspection.measurements === "object" ? inspection.measurements as RecordValue : {};
+                  const inspectionPhotos = Array.isArray(inspection?.photoEvidenceIds) ? inspection.photoEvidenceIds as string[] : [];
+                  const intakeInspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase === "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const intakeMeasurements = intakeInspection?.measurements && typeof intakeInspection.measurements === "object" ? intakeInspection.measurements as RecordValue : {};
+                  const intakePhotos = Array.isArray(intakeInspection?.photoEvidenceIds) ? intakeInspection.photoEvidenceIds as string[] : [];
+                  const intakeDecision = (shipment.events ?? []).filter((event) => ["intake_accepted", "intake_held", "intake_refused", "intake_resolution_recorded"].includes(String(event.eventType)) && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const destinationInspection = (shipment.events ?? []).filter((event) => event.eventType === "destination_inspection_recorded" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
+                  const destinationMeasurements = destinationInspection?.measurements && typeof destinationInspection.measurements === "object" ? destinationInspection.measurements as RecordValue : {};
+                  const destinationPhotos = Array.isArray(destinationInspection?.photoEvidenceIds) ? destinationInspection.photoEvidenceIds as string[] : [];
+                  const isLocked = review.status === "closed" && Boolean(review.lockedAt);
+                  return <article className="vl-admin-shipment-parcel" key={String(parcel.parcelId ?? index)}>
+                    <strong>{text(parcel.description, `Parcel ${index + 1}`)}</strong>
+                    <p>Quantity: {text(parcel.quantity, "1")} · Declared weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
+                    <p>Declared dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
+                    <p>Declared value: {money(parcel.declaredValueMinor, parcel.currency, null)}</p>
+                    <p>Measurement review: {isLocked ? "Locked by Admin" : "Awaiting Admin review"}</p>
+                    {inspection ? <>
+                      <strong>Pre-payment measurement inspection</strong>
+                      <p>Inspected: {formatDate(inspection.occurredAt)} · Worker: {text(inspection.performedByWorkerName)} · Result: {readable(inspection.inspectionResult)}</p>
+                      <p>Actual weight: {text(inspectionMeasurements.weight)} {text(inspectionMeasurements.weightUnit, "kg")} · Actual dimensions: {text(inspectionMeasurements.length)} × {text(inspectionMeasurements.width)} × {text(inspectionMeasurements.height)} {text(inspectionMeasurements.dimensionUnit, "cm")}</p>
+                      <p>Physical condition: {readable(inspection.condition)} · Packaging: {readable(inspection.packagingCondition)}</p>
+                      <p>Photographic evidence: {inspectionPhotos.length} attached {inspectionPhotos.length ? `(${inspectionPhotos.join(", ")})` : ""}</p>
+                      {!isLocked ? <Button type="button" size="sm" onClick={() => void lockParcelMeasurements(String(parcel.parcelId ?? ""), String(inspection.eventId ?? ""))} loading={savingMeasurementParcelId === String(parcel.parcelId ?? "")} disabled={savingMeasurementParcelId !== "" || inspection.inspectionResult !== "passed" || !inspection.eventId || inspectionPhotos.length === 0}>Review and lock inspected measurements</Button> : <p>Locked: {formatDate(String(review.lockedAt))}</p>}
+                    </> : <p className="vl-admin-shipment-muted">No pre-payment measurement inspection has been recorded for this parcel yet.</p>}
+                    {intakeInspection ? <div className="mt-3 border-t pt-3"><strong>Physical intake inspection</strong><p>Inspected: {formatDate(intakeInspection.occurredAt)} · Worker: {text(intakeInspection.performedByWorkerName)} · Result: {readable(intakeInspection.inspectionResult)}</p><p>Actual weight: {text(intakeMeasurements.weight)} {text(intakeMeasurements.weightUnit, "kg")} · Dimensions: {text(intakeMeasurements.length)} × {text(intakeMeasurements.width)} × {text(intakeMeasurements.height)} {text(intakeMeasurements.dimensionUnit, "cm")}</p><p>Physical condition: {readable(intakeInspection.condition)} · Packaging: {readable(intakeInspection.packagingCondition)}</p><p>Contents match: {intakeInspection.contentsMatch === true ? "Yes" : "No"} · Visible damage: {intakeInspection.visibleDamage === true ? "Yes" : "No"}</p>{typeof intakeInspection.discrepancy === "string" && intakeInspection.discrepancy.trim() ? <p>Discrepancy: {text(intakeInspection.discrepancy)}</p> : null}<p>Photographs: {intakePhotos.length} attached {intakePhotos.length ? `(${intakePhotos.join(", ")})` : ""}</p></div> : <p className="vl-admin-shipment-muted">No post-payment physical intake inspection has been recorded.</p>}
+                    {intakeDecision && <p className="mt-2">Latest intake decision: <strong>{readable(intakeDecision.intakeOutcome)}</strong> · {formatDate(intakeDecision.occurredAt)} · {text(intakeDecision.performedByWorkerName)}{intakeDecision.reason ? ` · ${text(intakeDecision.reason)}` : ""}</p>}
+                    {destinationInspection ? <div className="mt-3 border-t pt-3"><strong>Destination PUDO inspection</strong><p>Inspected: {formatDate(destinationInspection.occurredAt)} · Worker: {text(destinationInspection.performedByWorkerName)} · Result: {readable(destinationInspection.inspectionResult)}</p><p>Actual weight: {text(destinationMeasurements.weight)} {text(destinationMeasurements.weightUnit, "kg")} · Dimensions: {text(destinationMeasurements.length)} × {text(destinationMeasurements.width)} × {text(destinationMeasurements.height)} {text(destinationMeasurements.dimensionUnit, "cm")}</p><p>Condition: {readable(destinationInspection.condition)} · Packaging: {readable(destinationInspection.packagingCondition)}</p><p>Contents match: {destinationInspection.contentsMatch === true ? "Yes" : "No"} · Visible damage: {destinationInspection.visibleDamage === true ? "Yes" : "No"}</p>{typeof destinationInspection.discrepancy === "string" && destinationInspection.discrepancy.trim() ? <p>Discrepancy: {text(destinationInspection.discrepancy)}</p> : null}<p>Photographs: {destinationPhotos.length} attached {destinationPhotos.length ? `(${destinationPhotos.join(", ")})` : ""}</p></div> : null}
+                  </article>;
+                }) : <p className="vl-admin-shipment-muted">No parcel records were found.</p>}
+              </section>}
 
             <section className="vl-admin-shipment-card">
               <h2>Quotation readiness</h2>
@@ -693,42 +728,7 @@ export default function AdminShipmentDetailPage() {
                 </div>
               </section>
 
-              <section className="vl-admin-shipment-card">
-                <h2>Parcel information</h2>
-                {shipment.parcels?.length ? shipment.parcels.map((parcel, index) => {
-                  const dimensions = parcel.dimensions && typeof parcel.dimensions === "object" ? parcel.dimensions as RecordValue : {};
-                  const review = parcel.measurementReview && typeof parcel.measurementReview === "object" ? parcel.measurementReview as RecordValue : {};
-                  const inspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase !== "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
-                  const inspectionMeasurements = inspection?.measurements && typeof inspection.measurements === "object" ? inspection.measurements as RecordValue : {};
-                  const inspectionPhotos = Array.isArray(inspection?.photoEvidenceIds) ? inspection.photoEvidenceIds as string[] : [];
-                  const intakeInspection = (shipment.events ?? []).filter((event) => event.eventType === "inspection_recorded" && event.inspectionPhase === "physical_intake" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
-                  const intakeMeasurements = intakeInspection?.measurements && typeof intakeInspection.measurements === "object" ? intakeInspection.measurements as RecordValue : {};
-                  const intakePhotos = Array.isArray(intakeInspection?.photoEvidenceIds) ? intakeInspection.photoEvidenceIds as string[] : [];
-                  const intakeDecision = (shipment.events ?? []).filter((event) => ["intake_accepted", "intake_held", "intake_refused", "intake_resolution_recorded"].includes(String(event.eventType)) && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
-                  const destinationInspection = (shipment.events ?? []).filter((event) => event.eventType === "destination_inspection_recorded" && event.parcelId === parcel.parcelId).sort((a, b) => String(b.occurredAt ?? "").localeCompare(String(a.occurredAt ?? "")))[0];
-                  const destinationMeasurements = destinationInspection?.measurements && typeof destinationInspection.measurements === "object" ? destinationInspection.measurements as RecordValue : {};
-                  const destinationPhotos = Array.isArray(destinationInspection?.photoEvidenceIds) ? destinationInspection.photoEvidenceIds as string[] : [];
-                  const isLocked = review.status === "closed" && Boolean(review.lockedAt);
-                  return <article className="vl-admin-shipment-parcel" key={String(parcel.parcelId ?? index)}>
-                    <strong>{text(parcel.description, `Parcel ${index + 1}`)}</strong>
-                    <p>Quantity: {text(parcel.quantity, "1")} · Declared weight: {text(parcel.declaredWeight)} {text(parcel.weightUnit, "kg")}</p>
-                    <p>Declared dimensions: {text(dimensions.length)} × {text(dimensions.width)} × {text(dimensions.height)} {text(dimensions.unit, "cm")}</p>
-                    <p>Declared value: {money(parcel.declaredValueMinor, parcel.currency, null)}</p>
-                    <p>Measurement review: {isLocked ? "Locked by Admin" : "Awaiting Admin review"}</p>
-                    {inspection ? <>
-                      <strong>Pre-payment measurement inspection</strong>
-                      <p>Inspected: {formatDate(inspection.occurredAt)} · Worker: {text(inspection.performedByWorkerName)} · Result: {readable(inspection.inspectionResult)}</p>
-                      <p>Actual weight: {text(inspectionMeasurements.weight)} {text(inspectionMeasurements.weightUnit, "kg")} · Actual dimensions: {text(inspectionMeasurements.length)} × {text(inspectionMeasurements.width)} × {text(inspectionMeasurements.height)} {text(inspectionMeasurements.dimensionUnit, "cm")}</p>
-                      <p>Physical condition: {readable(inspection.condition)} · Packaging: {readable(inspection.packagingCondition)}</p>
-                      <p>Photographic evidence: {inspectionPhotos.length} attached {inspectionPhotos.length ? `(${inspectionPhotos.join(", ")})` : ""}</p>
-                      {!isLocked ? <Button type="button" size="sm" onClick={() => void lockParcelMeasurements(String(parcel.parcelId ?? ""), String(inspection.eventId ?? ""))} loading={savingMeasurementParcelId === String(parcel.parcelId ?? "")} disabled={savingMeasurementParcelId !== "" || inspection.inspectionResult !== "passed" || !inspection.eventId || inspectionPhotos.length === 0}>Review and lock inspected measurements</Button> : <p>Locked: {formatDate(String(review.lockedAt))}</p>}
-                    </> : <p className="vl-admin-shipment-muted">No pre-payment measurement inspection has been recorded for this parcel yet.</p>}
-                    {intakeInspection ? <div className="mt-3 border-t pt-3"><strong>Physical intake inspection</strong><p>Inspected: {formatDate(intakeInspection.occurredAt)} · Worker: {text(intakeInspection.performedByWorkerName)} · Result: {readable(intakeInspection.inspectionResult)}</p><p>Actual weight: {text(intakeMeasurements.weight)} {text(intakeMeasurements.weightUnit, "kg")} · Dimensions: {text(intakeMeasurements.length)} × {text(intakeMeasurements.width)} × {text(intakeMeasurements.height)} {text(intakeMeasurements.dimensionUnit, "cm")}</p><p>Physical condition: {readable(intakeInspection.condition)} · Packaging: {readable(intakeInspection.packagingCondition)}</p><p>Contents match: {intakeInspection.contentsMatch === true ? "Yes" : "No"} · Visible damage: {intakeInspection.visibleDamage === true ? "Yes" : "No"}</p>{typeof intakeInspection.discrepancy === "string" && intakeInspection.discrepancy.trim() ? <p>Discrepancy: {text(intakeInspection.discrepancy)}</p> : null}<p>Photographs: {intakePhotos.length} attached {intakePhotos.length ? `(${intakePhotos.join(", ")})` : ""}</p></div> : <p className="vl-admin-shipment-muted">No post-payment physical intake inspection has been recorded.</p>}
-                    {intakeDecision && <p className="mt-2">Latest intake decision: <strong>{readable(intakeDecision.intakeOutcome)}</strong> · {formatDate(intakeDecision.occurredAt)} · {text(intakeDecision.performedByWorkerName)}{intakeDecision.reason ? ` · ${text(intakeDecision.reason)}` : ""}</p>}
-                    {destinationInspection ? <div className="mt-3 border-t pt-3"><strong>Destination PUDO inspection</strong><p>Inspected: {formatDate(destinationInspection.occurredAt)} · Worker: {text(destinationInspection.performedByWorkerName)} · Result: {readable(destinationInspection.inspectionResult)}</p><p>Actual weight: {text(destinationMeasurements.weight)} {text(destinationMeasurements.weightUnit, "kg")} · Dimensions: {text(destinationMeasurements.length)} × {text(destinationMeasurements.width)} × {text(destinationMeasurements.height)} {text(destinationMeasurements.dimensionUnit, "cm")}</p><p>Condition: {readable(destinationInspection.condition)} · Packaging: {readable(destinationInspection.packagingCondition)}</p><p>Contents match: {destinationInspection.contentsMatch === true ? "Yes" : "No"} · Visible damage: {destinationInspection.visibleDamage === true ? "Yes" : "No"}</p>{typeof destinationInspection.discrepancy === "string" && destinationInspection.discrepancy.trim() ? <p>Discrepancy: {text(destinationInspection.discrepancy)}</p> : null}<p>Photographs: {destinationPhotos.length} attached {destinationPhotos.length ? `(${destinationPhotos.join(", ")})` : ""}</p></div> : null}
-                  </article>;
-                }) : <p className="vl-admin-shipment-muted">No parcel records were found.</p>}
-              </section>
+
 
               <section className="vl-admin-shipment-card">
                 <h2>Quotation</h2>
