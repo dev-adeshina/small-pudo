@@ -51,6 +51,7 @@ const navigation: WorkspaceNavigationItem[] = [
   { label: "Personnel", href: "/pudo-partner/personnel", section: "STATION", icon: Activity },
   { label: "Parcel timeline", href: "/pudo-partner/parcel-operations", section: "OPERATIONS", icon: ClipboardList },
   { label: "Parcel movements", href: "/pudo-partner/parcel-movements", section: "OPERATIONS", icon: Bike },
+  { label: "Activity history", href: "/pudo-partner/activity-history", section: "OPERATIONS", icon: Activity },
   { label: "Availability & capacity", href: "/pudo-partner/operations", section: "STATION", icon: CalendarClock },
   { label: "Assignments", href: "/pudo-partner#assignments", section: "STATION", icon: CalendarClock },
   { label: "Station profile", href: "/pudo-partner#locations", section: "STATION", icon: MapPin },
