@@ -76,12 +76,12 @@ export default function PudoPartnerActivityHistoryPage() {
 
   return (
     <WorkspaceShell workspaceName="VeriLyft" workspaceLabel="PUDO PARTNER WORKSPACE" navigation={navigation}>
-      <PageHeader eyebrow="PUDO OPERATIONS" title="Activity history" description="A chronological, read-only record of parcel identification, intake, inspections and physical handovers recorded at your active PUDO locations." />
+      <PageHeader eyebrow="PUDO OPERATIONS" title="Activity history" description="A chronological, read-only record of parcel identification, intake, inspections and physical handovers recorded at your PUDO locations." />
       <SurfaceCard>
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-sm font-medium">PUDO location
             <select className="min-w-56 rounded-lg border border-slate-300 bg-white px-3 py-2" value={locationId} onChange={event => setLocationId(event.target.value)}>
-              <option value="all">All active locations</option>
+              <option value="all">All partner locations</option>
               {locations.map(location => <option key={location.locationId} value={location.locationId}>{location.locationName}</option>)}
             </select>
           </label>
@@ -99,7 +99,7 @@ export default function PudoPartnerActivityHistoryPage() {
       </SurfaceCard>
       {error && <FeedbackState variant="error" title="Activity history unavailable" description={error} />}
       {loading ? <FeedbackState variant="loading" title="Loading activity history" description="Retrieving parcel events from your authorised PUDO locations." /> :
-        activities.length === 0 ? <FeedbackState variant="empty" title="No parcel activity found" description="Activities recorded at your active PUDO locations will appear here. Incoming identification is shown separately from physical receipt and custody." /> :
+        activities.length === 0 ? <FeedbackState variant="empty" title="No parcel activity found" description="Activities recorded at your PUDO locations will appear here. Incoming identification is shown separately from physical receipt and custody." /> :
         <div className="grid gap-3">
           {activities.map(item => (
             <SurfaceCard key={item.eventId}>
