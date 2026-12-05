@@ -157,7 +157,7 @@ export default function NewShipmentPage() {
           const data = await response.json().catch(() => null);
           if (response.ok) {
             const profile = data?.profile ?? data;
-            setSenderName(typeof profile?.displayName === "string" ? profile.displayName : currentUser.displayName ?? "");
+            setSenderName(typeof profile?.displayName === "string" && profile.displayName.trim() ? profile.displayName : currentUser.displayName ?? "");
             setSenderPhone(typeof profile?.phone === "string" ? profile.phone : "");
             setSenderEmail(typeof profile?.email === "string" ? profile.email : currentUser.email ?? "");
           } else {
