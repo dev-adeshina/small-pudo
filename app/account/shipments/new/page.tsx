@@ -146,6 +146,7 @@ export default function NewShipmentPage() {
       try {
         const token = await currentUser.getIdToken();
         const headers = { Authorization: `Bearer ${token}` };
+        const referenceErrors: string[] = [];
         const [profileResult, addressResult, pudoResult] = await Promise.allSettled([
           fetch("/api/account/profile", { headers, cache: "no-store" }),
           fetch("/api/account/addresses", { headers, cache: "no-store" }),
@@ -165,7 +166,6 @@ export default function NewShipmentPage() {
         } else {
           referenceErrors.push("Your sender profile could not be loaded.");
         }
-        const referenceErrors: string[] = [];
         if (addressResult.status === "fulfilled") {
           const response = addressResult.value;
           const data = await response.json().catch(() => null);
