@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     const db = runtime.db;
     const locationsSnapshot = await db.collection("pudoLocations").where("partnerUid", "==", auth.uid).limit(100).get();
     const partnerSnapshot = await db.collection("pudoPartnerAccounts").doc(auth.uid).get();
-    if (!partnerSnapshot.exists || !["approved", "pending"].includes(String(partnerSnapshot.data()?.accountStatus))) {
+    if (!partnerSnapshot.exists || partnerSnapshot.data()?.accountStatus !== "approved") {
       return response({ error: "A valid PUDO partner account is required." }, 403);
     }
     const locations = new Map<string, string>();
