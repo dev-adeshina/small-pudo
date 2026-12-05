@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
-import { Activity, CalendarClock, ClipboardList, History, LayoutDashboard, RefreshCw, Truck } from "lucide-react";
+import { Activity, CalendarClock, ChevronLeft, ChevronRight, ClipboardList, History, LayoutDashboard, RefreshCw, Truck } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { WorkspaceShell, type WorkspaceNavigationItem } from "@/components/design-system/WorkspaceShell";
 import { PageHeader } from "@/components/design-system/PageHeader";
@@ -40,11 +40,11 @@ export default function PudoPartnerActivityHistoryPage() {
   const [locationId, setLocationId] = useState("all");
   const [eventType, setEventType] = useState("all");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);\n  const [refreshing, setRefreshing] = useState(false);\n  const [currentPage, setCurrentPage] = useState(1);\n  const pageSize = 10;
   const [error, setError] = useState("");
 
   const load = useCallback(async (currentUser: User, selectedLocation: string, selectedType: string, term: string) => {
-    setLoading(true); setError("");
+    setLoading(true); setRefreshing(true); setError("");
     try {
       const token = await currentUser.getIdToken();
       const params = new URLSearchParams();
@@ -60,7 +60,7 @@ export default function PudoPartnerActivityHistoryPage() {
       setActivities(Array.isArray(data.activities) ? data.activities : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load activity history.");
-    } finally { setLoading(false); }
+    } finally { setLoading(false); setRefreshing(false); }
   }, []);
 
   useEffect(() => onAuthStateChanged(auth, current => {
@@ -94,14 +94,14 @@ export default function PudoPartnerActivityHistoryPage() {
           <label className="grid min-w-56 flex-1 gap-1 text-sm font-medium">Search shipment, parcel, worker or provider
             <input className="rounded-lg border border-slate-300 bg-white px-3 py-2" value={search} onChange={event => setSearch(event.target.value)} placeholder="Enter a reference or name" />
           </label>
-          <Button variant="secondary" onClick={() => user && void load(user, locationId, eventType, search)} disabled={loading}><RefreshCw size={16} /> Refresh</Button>
+          <Button variant="secondary" size="md" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap px-4" leadingIcon={<RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />} loading={refreshing} onClick={() => user && void load(user, locationId, eventType, search)} disabled={loading}>Refresh</Button>
         </div>
       </SurfaceCard>
       {error && <FeedbackState variant="error" title="Activity history unavailable" description={error} />}
       {loading ? <FeedbackState variant="loading" title="Loading activity history" description="Retrieving parcel events from your authorised PUDO locations." /> :
         activities.length === 0 ? <FeedbackState variant="empty" title="No parcel activity found" description="Activities recorded at your PUDO locations will appear here. Incoming identification is shown separately from physical receipt and custody." /> :
         <div className="grid gap-3">
-          {activities.map(item => (
+          {pageActivities.map(item => (
             <SurfaceCard key={item.eventId}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -121,7 +121,7 @@ export default function PudoPartnerActivityHistoryPage() {
               </div>
             </SurfaceCard>
           ))}
-          <p className="text-center text-xs text-slate-500">Showing up to 300 most recent matching activities across your active PUDO locations.</p>
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">\n            <p className="text-sm text-slate-500">Showing <span className="font-semibold text-slate-800">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, activities.length)}</span> of <span className="font-semibold text-slate-800">{activities.length}</span> activities</p>\n            <div className="flex items-center justify-between gap-2 sm:justify-end">\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" leadingIcon={<ChevronLeft size={15} />} disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Previous</Button>\n              <span className="min-w-20 text-center text-sm font-medium text-slate-700">Page {currentPage} of {totalPages}</span>\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" trailingIcon={<ChevronRight size={15} />} disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Next</Button>\n            </div>\n          </div>
         </div>}
     </WorkspaceShell>
   );
