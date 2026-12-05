@@ -40,7 +40,10 @@ export default function PudoPartnerActivityHistoryPage() {
   const [locationId, setLocationId] = useState("all");
   const [eventType, setEventType] = useState("all");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);\n  const [refreshing, setRefreshing] = useState(false);\n  const [currentPage, setCurrentPage] = useState(1);\n  const pageSize = 10;
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
   const [error, setError] = useState("");
 
   const load = useCallback(async (currentUser: User, selectedLocation: string, selectedType: string, term: string) => {
@@ -121,7 +124,14 @@ export default function PudoPartnerActivityHistoryPage() {
               </div>
             </SurfaceCard>
           ))}
-          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">\n            <p className="text-sm text-slate-500">Showing <span className="font-semibold text-slate-800">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, activities.length)}</span> of <span className="font-semibold text-slate-800">{activities.length}</span> activities</p>\n            <div className="flex items-center justify-between gap-2 sm:justify-end">\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" leadingIcon={<ChevronLeft size={15} />} disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Previous</Button>\n              <span className="min-w-20 text-center text-sm font-medium text-slate-700">Page {currentPage} of {totalPages}</span>\n              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" trailingIcon={<ChevronRight size={15} />} disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Next</Button>\n            </div>\n          </div>
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-500">Showing <span className="font-semibold text-slate-800">{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, activities.length)}</span> of <span className="font-semibold text-slate-800">{activities.length}</span> activities</p>
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" leadingIcon={<ChevronLeft size={15} />} disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Previous</Button>
+              <span className="min-w-20 text-center text-sm font-medium text-slate-700">Page {currentPage} of {totalPages}</span>
+              <Button variant="outline" size="sm" className="inline-flex items-center gap-2" trailingIcon={<ChevronRight size={15} />} disabled={currentPage >= totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Next</Button>
+            </div>
+          </div>
         </div>}
     </WorkspaceShell>
   );
