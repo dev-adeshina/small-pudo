@@ -87,9 +87,17 @@ export function WorkspaceShell({
       </aside>
       <div className="vl-workspace__main">
         <header className="vl-workspace__topbar">
-          <span className="vl-workspace__topbar-label">{workspaceLabel}</span>
-          {topbarContent}
-          <WorkspaceNotifications />
+          {topbarContent ? (
+            <div className="vl-workspace__topbar-actions" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
+              <WorkspaceNotifications />
+              {topbarContent}
+            </div>
+          ) : (
+            <>
+              <span className="vl-workspace__topbar-label">{workspaceLabel}</span>
+              <WorkspaceNotifications />
+            </>
+          )}
         </header>
         <main className="vl-workspace__content">
           {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
