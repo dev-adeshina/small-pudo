@@ -93,7 +93,7 @@ export function WorkspaceNotifications() {
   }
 
   return (
-    <div style={{ position: "relative", marginLeft: "auto", flexShrink: 0 }}>
+    <div style={{ position: "relative", flexShrink: 0 }}>
       <button
         type="button"
         aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
