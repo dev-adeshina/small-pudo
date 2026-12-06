@@ -162,7 +162,7 @@ export async function POST(request: Request) {
         process.env.FIREBASE_PROJECT_ID === shipmentRuntime.config.projectId,
     });
 
-    
+
     if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== shipmentRuntime.config.projectId) {
       return NextResponse.json({ error: "Route estimation is temporarily unavailable." }, { status: 503 });
     }
@@ -232,6 +232,10 @@ export async function POST(request: Request) {
     }, { headers: { "Cache-Control": "no-store, max-age=0", "X-Robots-Tag": "noindex, nofollow" } });
   } catch (error) {
     const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code?: unknown }).code) : "";
+    console.error("Landing route estimate provider diagnostic", {
+      code,
+      message: error instanceof Error ? error.message : String(error),
+    });
     if (code.endsWith("_RATE_LIMITED")) return NextResponse.json({ error: "The route service is busy. Please wait a moment and try again." }, { status: 503 });
     if (code.startsWith("OPENROUTESERVICE_") || code.startsWith("GOOGLE_MAPS_")) {
       return NextResponse.json({ error: "We could not calculate a road route for those PUDO locations right now. Please try again shortly." }, { status: 502 });
