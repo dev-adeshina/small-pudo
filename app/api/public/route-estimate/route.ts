@@ -94,8 +94,8 @@ async function loadOperationalPudos(runtime: ReturnType<typeof createShipmentFir
     const latitude = geo.latitude;
     const longitude = geo.longitude;
     if (!state || !city || typeof latitude !== "number" || !Number.isFinite(latitude) ||
-        latitude < -90 || latitude > 90 || typeof longitude !== "number" ||
-        !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+      latitude < -90 || latitude > 90 || typeof longitude !== "number" ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
     return {
       locationId: document.id,
       name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : "PUDO location",
@@ -119,8 +119,8 @@ export async function POST(request: Request) {
     const destination = row(body.destination);
     const parcel = row(body.parcel);
     if (Object.keys(origin).some((key) => !ALLOWED_ENDPOINT.has(key)) ||
-        Object.keys(destination).some((key) => !ALLOWED_ENDPOINT.has(key)) ||
-        Object.keys(parcel).some((key) => !ALLOWED_PARCEL.has(key))) {
+      Object.keys(destination).some((key) => !ALLOWED_ENDPOINT.has(key)) ||
+      Object.keys(parcel).some((key) => !ALLOWED_PARCEL.has(key))) {
       return NextResponse.json({ error: "The estimate request contains unsupported fields." }, { status: 400 });
     }
     const originCity = normalizePudoCity(clean(origin.city, "Origin city"));
@@ -149,7 +149,20 @@ export async function POST(request: Request) {
       };
     }
 
+
+
     const shipmentRuntime = createShipmentFirestoreRuntime();
+
+    console.error("Landing route estimate Firebase diagnostic", {
+      vercelEnvironment: process.env.VERCEL_ENV ?? null,
+      firebaseProjectId: process.env.FIREBASE_PROJECT_ID ?? null,
+      shipmentEnvironment: shipmentRuntime.config.environment,
+      shipmentProjectId: shipmentRuntime.config.projectId,
+      projectIdsMatch:
+        process.env.FIREBASE_PROJECT_ID === shipmentRuntime.config.projectId,
+    });
+
+    
     if (!process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID !== shipmentRuntime.config.projectId) {
       return NextResponse.json({ error: "Route estimation is temporarily unavailable." }, { status: 503 });
     }
