@@ -23,6 +23,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Each verified user may listen to their own server-created notification inbox.
+    // All notification writes remain server-only through the Firebase Admin SDK.
+    match /userNotifications/{userId}/items/{notificationId} {
+      allow read: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+      allow create, update, delete: if false;
+    }
+
     // Staff identity, invitation, designation, permission and audit records are
     // server-managed. Privileged APIs enforce the trusted administrator record.
     match /staffPermissionAdministrators/{userId} {

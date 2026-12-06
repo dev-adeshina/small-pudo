@@ -1,3 +1,6 @@
+> **LEGACY / RETIRED FOR STAGING**
+> This foundation describes the old Staff-permission and operational-cost-definition workflow. Staging uses Admin transport pricing and canonical shipment quotation workflows instead. Do not recreate Staff permissions, cost-definition approval or legacy quote dependencies from this document.
+
 # Operational Cost Definition Approval Foundation
 
 **Scope:** PR #122 implementation record.  

@@ -14,12 +14,9 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Clock3,
-  FileText,
   LogOut,
   MapPinned,
   Package,
-  Route,
-  Settings2,
   Wallet,
   ShieldCheck,
   ShoppingBag,
@@ -39,6 +36,8 @@ import { StatusBadge } from "@/components/design-system/StatusBadge";
 import { FeedbackState } from "@/components/design-system/FeedbackState";
 import { SurfaceCard } from "@/components/design-system/SurfaceCard";
 
+type ShipmentDashboardRecord = { status: string };
+
 type StoreOrder = {
   id: string;
   customer: { name?: string; email?: string; phone?: string } | null;
@@ -52,10 +51,9 @@ type StoreOrder = {
 
 const plannedAreas = [
   { title: "Customers", description: "Customer profiles, shipment history and authorised account details.", icon: Users },
-  { title: "Shipments", description: "Review and manage shipment requests across all approved channels.", icon: Package },
   { title: "Bookings", description: "Confirmed shipment bookings and their payment and fulfilment state.", icon: CalendarCheck },
   { title: "Transactions", description: "Store and shipment payment records, provider references and outcomes.", icon: Receipt },
-  { title: "PUDO network", description: "Partner locations, verification, station personnel and operational readiness.", icon: MapPinned },
+  { title: "PUDO operations", description: "Approved locations, partner accounts, station personnel, availability and capacity.", icon: MapPinned },
   { title: "Routing & delivery", description: "Collection, delivery and transfer assignments with operational progress.", icon: Truck },
   { title: "Messages & support", description: "Shipment conversations and basic customer enquiry or complaint cases.", icon: Headset },
   { title: "Documents", description: "Quotations, receipts, waybills, intake receipts and delivery confirmations.", icon: FileStack },
@@ -103,6 +101,9 @@ export default function AdminDashboard() {
   const [adminEmail, setAdminEmail] = useState("");
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [shipments, setShipments] = useState<ShipmentDashboardRecord[]>([]);
+  const [shipmentsLoading, setShipmentsLoading] = useState(true);
+  const [shipmentsError, setShipmentsError] = useState("");
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -132,6 +133,25 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const loadShipments = useCallback(async (currentUser: User) => {
+    setShipmentsLoading(true);
+    setShipmentsError("");
+    try {
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/admin/shipments", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Unable to load shipment overview.");
+      setShipments(Array.isArray(data?.shipments) ? data.shipments : []);
+    } catch (cause) {
+      setShipmentsError(cause instanceof Error ? cause.message : "Unable to load shipment overview.");
+    } finally {
+      setShipmentsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -152,6 +172,7 @@ export default function AdminDashboard() {
         setAdminEmail(email);
         setCheckingAuth(false);
         void loadOrders(user);
+        void loadShipments(user);
       } catch (error) {
         if (!active) return;
         if (error instanceof Error && error.name === "NotAdmin") {
@@ -166,7 +187,7 @@ export default function AdminDashboard() {
       active = false;
       unsubscribe();
     };
-  }, [loadOrders, router]);
+  }, [loadOrders, loadShipments, router]);
 
   async function handleLogout() {
     setSigningOut(true);
@@ -187,6 +208,16 @@ export default function AdminDashboard() {
     ).size;
     return { awaitingPayment, paid, inProgress, customers };
   }, [orders]);
+
+  const shipmentSummary = useMemo(() => {
+    const count = (status: string) => shipments.filter((shipment) => shipment.status.toLowerCase() === status.toLowerCase()).length;
+    return {
+      submitted: count("Submitted"),
+      underReview: count("Under Review"),
+      quoted: count("Quoted"),
+      awaitingPayment: count("Awaiting Payment"),
+    };
+  }, [shipments]);
 
   const firstName = admin?.displayName?.trim().split(/\s+/)[0] || adminEmail.split("@")[0] || "Administrator";
   const today = new Intl.DateTimeFormat("en-NG", { dateStyle: "full" }).format(new Date());
@@ -235,12 +266,12 @@ export default function AdminDashboard() {
         <PageHeader
           eyebrow="ADMINISTRATION"
           title={`Good to see you, ${firstName}.`}
-          description="A clear view of the store operations already available and the operational workspaces being brought online."
+          description="Monitor the customer shipment pipeline alongside the existing storefront operations."
           actions={
             <Button
               variant="secondary"
               leadingIcon={<Activity size={16} />}
-              onClick={() => admin && void loadOrders(admin, true)}
+              onClick={() => { if (admin) { void loadOrders(admin, true); void loadShipments(admin); } }}
               loading={refreshing}
             >
               Refresh overview
@@ -279,6 +310,14 @@ export default function AdminDashboard() {
             <Users size={19} />
           </article>
         </section>
+
+        <section className="vl-admin-shipment-metrics" aria-label="Canonical shipment overview">
+          <article><span>SUBMITTED SHIPMENTS</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.submitted}</strong><small>Awaiting initial Admin review</small></article>
+          <article><span>UNDER REVIEW</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.underReview}</strong><small>Being reviewed by Admin</small></article>
+          <article><span>QUOTED</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.quoted}</strong><small>Quotation issued to customer</small></article>
+          <article><span>AWAITING PAYMENT</span><strong>{shipmentsLoading || shipmentsError ? "—" : shipmentSummary.awaitingPayment}</strong><small>Customer accepted a quotation</small></article>
+        </section>
+        {shipmentsError && <p className="vl-admin-boundary-note" role="status">Shipment overview is temporarily unavailable: {shipmentsError}</p>}
 
         <section className="vl-admin-main-grid">
           <SurfaceCard className="vl-admin-recent-orders">
@@ -336,10 +375,11 @@ export default function AdminDashboard() {
               <div className="vl-admin-section-heading">
                 <div>
                   <span className="vl-admin-section-label">QUICK ACCESS</span>
-                  <h2>Store management</h2>
+                  <h2>Shipment &amp; store management</h2>
                 </div>
               </div>
               <div className="vl-admin-quick-links">
+                <Link href="/admin/shipments"><Package size={17} /><span>Review customer shipments</span><ArrowUpRight size={15} /></Link>
                 <Link href="/admin/orders"><ShoppingBag size={17} /><span>Manage store orders</span><ArrowUpRight size={15} /></Link>
                 <Link href="/admin/products"><Package size={17} /><span>Manage products</span><ArrowUpRight size={15} /></Link>
                 <Link href="/admin/categories"><Tags size={17} /><span>Manage categories</span><ArrowUpRight size={15} /></Link>
@@ -354,9 +394,8 @@ export default function AdminDashboard() {
                 </div>
               </div>
               <div className="vl-admin-quick-links">
-                <Link href="/admin/commercial-pricing-definitions"><Wallet size={17} /><span>Pricing definitions</span><ArrowUpRight size={15} /></Link>
-                <Link href="/admin/operational-cost-definitions"><Settings2 size={17} /><span>Operational costs</span><ArrowUpRight size={15} /></Link>
-                <Link href="/admin/commercial-route-distance"><Route size={17} /><span>Route distance evidence</span><ArrowUpRight size={15} /></Link>
+                <Link href="/admin/transport-pricing"><Wallet size={17} /><span>Configure transport pricing</span><ArrowUpRight size={15} /></Link>
+                <Link href="/admin/shipments"><Package size={17} /><span>Prepare shipment quotations</span><ArrowUpRight size={15} /></Link>
               </div>
             </SurfaceCard>
 
@@ -387,7 +426,7 @@ export default function AdminDashboard() {
         </section>
 
         <p className="vl-admin-boundary-note">
-          Commercial configuration is available within the Admin workspace. Individual actions remain subject to their existing server-side commercial and operational-cost permissions.
+          Commercial configuration is available within the Admin workspace. Transport pricing is configured by Admin. Shipment-specific road distance and non-payable quotation preparation are opened from each shipment record.
         </p>
         <p className="vl-admin-boundary-note">
           Store management shown here continues to use the existing store data. Shipment bookings, PUDO operations and store orders are separate workflows and will not be combined into one record type.

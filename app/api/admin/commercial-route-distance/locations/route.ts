@@ -1,30 +1,16 @@
 import { NextResponse } from "next/server";
 
-import { authorizeCommercialPricingRequest } from "@/lib/server/commercial-pricing-request-auth";
-import { commercialRouteDistanceStore } from "@/lib/server/commercial-route-distance-store";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  const authorization = await authorizeCommercialPricingRequest(
-    request,
-    "commercial_pricing.view",
-  );
-
-  if (!authorization.ok) {
-    return NextResponse.json(
-      { error: authorization.error },
-      { status: authorization.status },
-    );
-  }
-
-  try {
-    const locations = await commercialRouteDistanceStore.listActiveLocations(
-      authorization.uid,
-    );
-    return NextResponse.json({ locations });
-  } catch {
-    return NextResponse.json(
-      { error: "Active PUDO locations could not be loaded." },
-      { status: 503 },
-    );
-  }
+function disabled() {
+  return NextResponse.json({
+    error: "This legacy commercial pricing or route-distance API is disabled in staging. Use Admin transport pricing at /admin/transport-pricing and calculate Google Maps road distance from the exact shipment in /admin/shipments.",
+  }, { status: 410 });
 }
+
+export async function GET() { return disabled(); }
+export async function POST() { return disabled(); }
+export async function PUT() { return disabled(); }
+export async function PATCH() { return disabled(); }
+export async function DELETE() { return disabled(); }
